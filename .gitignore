@@ -1,0 +1,25 @@
+# build output
+bin/
+obj/
+out/
+*.user
+.vs/
+
+# Vendor binaries, installers and firmware (Samsung / Leia / Acer): analysed locally, never committed or redistributed
+extracted/
+downloads/
+*.msi
+*.msix
+*.msixbundle
+*.bin
+*.zip
+*.7z
+*.exe
+*.dll
+
+# Vendor keys and decrypted vendor assets: local only
+docs/re/local/
+
+
+# Reverse-engineering notes and data: kept private
+docs/re/

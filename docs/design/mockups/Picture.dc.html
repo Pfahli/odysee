@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OdySee Hub – Picture</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0D11}
+a{color:#7DF3FA}a:hover{color:#B6F9FC}
+</style>
+</helmet>
+<div style="min-height: 800px; display: flex; flex-wrap: wrap; background: radial-gradient(1200px 600px at 75% -10%, #0E2A33 0%, #0B0D11 60%); font-family: Inter, system-ui, sans-serif; color: #E8EBF0">
+  <nav aria-label="Main" style="flex: 1 1 220px; max-width: 240px; box-sizing: border-box; padding: 28px 16px; display: flex; flex-direction: column; gap: 6px; border-right: 1px solid #1C2029; background: rgba(13,15,20,0.85)">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 10px 24px">
+      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="3" y="6" width="24" height="16" rx="4" fill="none" stroke="{{accent}}" stroke-width="2"></rect><path d="M10 26h10" stroke="{{accent}}" stroke-width="2" stroke-linecap="round"></path><circle cx="12" cy="14" r="2.2" fill="{{accent}}"></circle><circle cx="18" cy="14" r="2.2" fill="{{accent}}" opacity="0.55"></circle></svg>
+      <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 21px">OdySee<span style="color: {{accent}}"> Hub</span></span>
+    </div>
+    <a href="Main.dc.html" style="padding: 12px 14px; border-radius: 12px; text-decoration: none; color: #C3C9D4; font-size: 14px">Dashboard</a>
+    <a href="Display3D.dc.html" style="padding: 12px 14px; border-radius: 12px; text-decoration: none; color: #C3C9D4; font-size: 14px">3D Display</a>
+    <a href="Picture.dc.html" style="padding: 12px 14px; border-radius: 12px; text-decoration: none; color: #0B0D11; background: {{accent}}; font-weight: 600; font-size: 14px; box-shadow: 0 0 24px rgba(0,229,240,0.35)">Picture</a>
+    <a href="Tracking.dc.html" style="padding: 12px 14px; border-radius: 12px; text-decoration: none; color: #C3C9D4; font-size: 14px">Tracking &amp; Weaving</a>
+    <span style="padding: 12px 14px; color: #8A93A3; font-size: 14px">Automation</span>
+    <span style="padding: 12px 14px; color: #8A93A3; font-size: 14px">Diagnostics</span>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px">
+      <div><div style="font-size: 13px; color: #9AA3B2; letter-spacing: 1.6px; text-transform: uppercase">DDC/CI · MCCS 2.1</div>
+      <h1 style="margin: 4px 0 0; font-family: 'Space Grotesk', sans-serif; font-size: 34px; font-weight: 600">Picture</h1></div>
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #C3C9D4">Monitor
+        <select style="min-height: 40px; min-width: 260px; border-radius: 12px; background: #0F1217; color: #E8EBF0; border: 1px solid #2A303B; padding: 0 12px"><option>Odyssey 3D · DISPLAY1</option></select></label>
+    </header>
+
+    <section style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+      <div style="padding: 24px; border-radius: 20px; background: #13161D; border: 1px solid #1F242E; display: flex; flex-direction: column; gap: 16px">
+        <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Light</h2>
+        <label for="p-b" style="display: flex; justify-content: space-between; font-size: 14px; color: #C3C9D4">Brightness<span style="color: #9FF6FB">70</span></label>
+        <input id="p-b" type="range" min="0" max="100" value="70" style="width: 100%; accent-color: {{accent}}">
+        <label for="p-c" style="display: flex; justify-content: space-between; font-size: 14px; color: #C3C9D4">Contrast<span style="color: #9FF6FB">75</span></label>
+        <input id="p-c" type="range" min="0" max="100" value="75" style="width: 100%; accent-color: {{accent}}">
+      </div>
+      <div style="padding: 24px; border-radius: 20px; background: #13161D; border: 1px solid #1F242E; display: flex; flex-direction: column; gap: 16px">
+        <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Colour gain</h2>
+        <label for="p-r" style="display: flex; justify-content: space-between; font-size: 14px; color: #FCA5A5">Red<span>50</span></label>
+        <input id="p-r" type="range" min="0" max="100" value="50" style="width: 100%; accent-color: #F87171">
+        <label for="p-g" style="display: flex; justify-content: space-between; font-size: 14px; color: #86EFAC">Green<span>50</span></label>
+        <input id="p-g" type="range" min="0" max="100" value="50" style="width: 100%; accent-color: #4ADE80">
+        <label for="p-bl" style="display: flex; justify-content: space-between; font-size: 14px; color: #93C5FD">Blue<span>50</span></label>
+        <input id="p-bl" type="range" min="0" max="100" value="50" style="width: 100%; accent-color: #60A5FA">
+      </div>
+    </section>
+
+    <section style="padding: 24px; border-radius: 20px; background: #13161D; border: 1px solid #1F242E; display: flex; flex-direction: column; gap: 16px">
+      <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Picture mode</h2>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+        <button type="button" style="min-height: 64px; border-radius: 16px; border: 1px solid #262C37; background: #0F1217; color: #E8EBF0; font-size: 15px">Standard</button>
+        <button type="button" style="min-height: 64px; border-radius: 16px; border: 1.5px solid {{accent}}; background: rgba(0,229,240,0.08); color: #9FF6FB; font-size: 15px; font-weight: 600; box-shadow: 0 0 24px rgba(0,229,240,0.2)">Games</button>
+        <button type="button" style="min-height: 64px; border-radius: 16px; border: 1px solid #262C37; background: #0F1217; color: #E8EBF0; font-size: 15px">Movie</button>
+        <button type="button" style="min-height: 64px; border-radius: 16px; border: 1px solid #262C37; background: #0F1217; color: #E8EBF0; font-size: 15px">Productivity</button>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #C3C9D4">Input source
+          <select style="min-height: 40px; border-radius: 12px; background: #0F1217; color: #E8EBF0; border: 1px solid #2A303B; padding: 0 12px"><option>DisplayPort 1 (3D)</option><option>HDMI 1</option><option>HDMI 2</option></select></label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #C3C9D4">Colour preset
+          <select style="min-height: 40px; border-radius: 12px; background: #0F1217; color: #E8EBF0; border: 1px solid #2A303B; padding: 0 12px"><option>6500 K</option><option>9300 K</option><option>User 1</option><option>User 2</option></select></label>
+      </div>
+    </section>
+
+    <section style="padding: 18px 24px; border-radius: 16px; background: #0F1217; border: 1px dashed #2A303B; font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: #9AA3B2; line-height: 1.6">vcp(02 04 05 08 10 12 14(05 08 0B 0C) 16 18 1A 52 60(11 12 0F) AC AE B2 B6 C6 C8 C9 D6(01 04 05) DC(00 02 03 05) DF FD) · mccs_ver 2.1</section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#00E5F0","options":["#00E5F0","#7C9CFF","#A78BFA","#5EEAD4"]},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { accent: this.props.accent ?? '#00E5F0' };
+  }
+}
+</script>
+</body>
+</html>

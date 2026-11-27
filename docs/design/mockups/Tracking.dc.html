@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OdySee Hub – Tracking and Weaving</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0D11}
+a{color:#7DF3FA}a:hover{color:#B6F9FC}
+</style>
+</helmet>
+<div style="min-height: 800px; display: flex; flex-wrap: wrap; background: radial-gradient(1200px 600px at 75% -10%, #0E2A33 0%, #0B0D11 60%); font-family: Inter, system-ui, sans-serif; color: #E8EBF0">
+  <nav aria-label="Main" style="flex: 1 1 220px; max-width: 240px; box-sizing: border-box; padding: 28px 16px; display: flex; flex-direction: column; gap: 6px; border-right: 1px solid #1C2029; background: rgba(13,15,20,0.85)">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 10px 24px">
+      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="3" y="6" width="24" height="16" rx="4" fill="none" stroke="{{accent}}" stroke-width="2"></rect><path d="M10 26h10" stroke="{{accent}}" stroke-width="2" stroke-linecap="round"></path><circle cx="12" cy="14" r="2.2" fill="{{accent}}"></circle><circle cx="18" cy="14" r="2.2" fill="{{accent}}" opacity="0.55"></circle></svg>
+      <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 21px">OdySee<span style="color: {{accent}}"> Hub</span></span>
+    </div>
+    <a href="Main.dc.html" style="padding: 12px 14px; border-radius: 12px; text-decoration: none; color: #C3C9D4; font-size: 14px">Dashboard</a>
+    <a href="Display3D.dc.html" style="padding: 12px 14px; border-radius: 12px; text-decoration: none; color: #C3C9D4; font-size: 14px">3D Display</a>
+    <a href="Picture.dc.html" style="padding: 12px 14px; border-radius: 12px; text-decoration: none; color: #C3C9D4; font-size: 14px">Picture</a>
+    <a href="Tracking.dc.html" style="padding: 12px 14px; border-radius: 12px; text-decoration: none; color: #0B0D11; background: {{accent}}; font-weight: 600; font-size: 14px; box-shadow: 0 0 24px rgba(0,229,240,0.35)">Tracking &amp; Weaving</a>
+    <span style="padding: 12px 14px; color: #8A93A3; font-size: 14px">Automation</span>
+    <span style="padding: 12px 14px; color: #8A93A3; font-size: 14px">Diagnostics</span>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px">
+      <div><div style="font-size: 13px; color: #9AA3B2; letter-spacing: 1.6px; text-transform: uppercase">LeiaSR runtime · product ET</div>
+      <h1 style="margin: 4px 0 0; font-family: 'Space Grotesk', sans-serif; font-size: 34px; font-weight: 600">Tracking &amp; Weaving</h1></div>
+      <span style="padding: 8px 14px; border-radius: 99px; background: rgba(253,186,116,0.10); border: 1px solid rgba(253,186,116,0.4); color: #FED7AA; font-size: 13px">Experimental · needs admin · backups kept</span>
+    </header>
+
+    <section style="padding: 24px; border-radius: 20px; background: linear-gradient(135deg, #10262D 0%, #13161D 60%); border: 1px solid #1E3A42; display: flex; flex-direction: column; gap: 14px">
+      <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Refresh-rate preset</h2>
+      <p style="margin: 0; font-size: 14px; color: #B4BCC8; line-height: 1.5">Samsung tuned eye-tracker prediction for 60 Hz. Pick your refresh rate to fill in suggested values (not yet hardware-validated).</p>
+      <div role="radiogroup" aria-label="Refresh preset" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+        <label style="min-height: 56px; border-radius: 16px; border: 1px solid #262C37; background: #0F1217; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px"><input type="radio" name="hz" style="accent-color: {{accent}}">60 Hz</label>
+        <label style="min-height: 56px; border-radius: 16px; border: 1px solid #262C37; background: #0F1217; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px"><input type="radio" name="hz" style="accent-color: {{accent}}">120 Hz</label>
+        <label style="min-height: 56px; border-radius: 16px; border: 1px solid #262C37; background: #0F1217; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px"><input type="radio" name="hz" style="accent-color: {{accent}}">144 Hz</label>
+        <label style="min-height: 56px; border-radius: 16px; border: 1.5px solid {{accent}}; background: rgba(0,229,240,0.08); color: #9FF6FB; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; box-shadow: 0 0 24px rgba(0,229,240,0.2)"><input type="radio" name="hz" checked style="accent-color: {{accent}}">165 Hz</label>
+      </div>
+    </section>
+
+    <section style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+      <div style="padding: 24px; border-radius: 20px; background: #13161D; border: 1px solid #1F242E; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Eye tracker</h2>
+        <span style="font-size: 12px; color: #9AA3B2; font-family: ui-monospace, Consolas, monospace">Tracker\…\ET\ft_user.ini</span>
+        <label for="t-p" style="display: flex; justify-content: space-between; font-size: 14px; color: #C3C9D4">Prediction time<span style="color: #9FF6FB">9.0 ms</span></label>
+        <input id="t-p" type="range" min="0" max="30" value="9" style="width: 100%; accent-color: {{accent}}">
+        <span style="font-size: 12px; color: #9AA3B2">Samsung default 15.6 ms</span>
+        <label for="t-l" style="display: flex; justify-content: space-between; font-size: 14px; color: #C3C9D4">Camera latency<span style="color: #9FF6FB">20.7 ms</span></label>
+        <input id="t-l" type="range" min="0" max="50" value="21" style="width: 100%; accent-color: {{accent}}">
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #C3C9D4">Max pose frequency (Hz)<input type="number" value="240" style="min-height: 40px; border-radius: 12px; background: #0F1217; color: #E8EBF0; border: 1px solid #2A303B; padding: 0 12px"></label>
+      </div>
+      <div style="padding: 24px; border-radius: 20px; background: #13161D; border: 1px solid #1F242E; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Weaver</h2>
+        <span style="font-size: 12px; color: #9AA3B2; font-family: ui-monospace, Consolas, monospace">Platform\products\ET\player.ini</span>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #C3C9D4">Crosstalk correction xfactor_dc<input type="number" value="0.0128535" step="0.0001" style="min-height: 40px; border-radius: 12px; background: #0F1217; color: #E8EBF0; border: 1px solid #2A303B; padding: 0 12px"></label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #C3C9D4">Angular correction xfactor_a<input type="number" value="0.00" step="0.01" style="min-height: 40px; border-radius: 12px; background: #0F1217; color: #E8EBF0; border: 1px solid #2A303B; padding: 0 12px"></label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #C3C9D4">When tracking is lost
+          <select style="min-height: 40px; border-radius: 12px; background: #0F1217; color: #E8EBF0; border: 1px solid #2A303B; padding: 0 12px"><option>Keep 3D (no)</option><option>Show left view (yes)</option></select></label>
+      </div>
+    </section>
+
+    <div style="display: flex; gap: 12px; flex-wrap: wrap">
+      <button type="button" style="min-height: 46px; padding: 0 24px; border-radius: 14px; border: none; background: {{accent}}; color: #071013; font-weight: 600; font-size: 15px; box-shadow: 0 0 30px rgba(0,229,240,0.45)">Apply (admin)</button>
+      <button type="button" style="min-height: 46px; padding: 0 20px; border-radius: 14px; border: 1px solid #2A3E45; background: transparent; color: #DDE3EA; font-size: 15px">Restore Samsung defaults</button>
+      <button type="button" style="min-height: 46px; padding: 0 20px; border-radius: 14px; border: 1px solid #2A3E45; background: transparent; color: #DDE3EA; font-size: 15px">Restore last backup</button>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#00E5F0","options":["#00E5F0","#7C9CFF","#A78BFA","#5EEAD4"]},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { accent: this.props.accent ?? '#00E5F0' };
+  }
+}
+</script>
+</body>
+</html>

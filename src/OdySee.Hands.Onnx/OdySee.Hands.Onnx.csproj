@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Camera hand-landmark detector (MediaPipe palm detection + hand landmark, ONNX Runtime).
+    Built only when the runtime has been downloaded locally (no NuGet restore in this repo):
+      downloads/handtracking/x-man/lib/net8.0/Microsoft.ML.OnnxRuntime.dll   (Microsoft.ML.OnnxRuntime.Managed 1.24.4)
+      downloads/handtracking/x-tensors/lib/net9.0/System.Numerics.Tensors.dll   (System.Numerics.Tensors 9.0.0, a dependency)
+      downloads/handtracking/x-dml/runtimes/win-x64/native/onnxruntime.dll    (Microsoft.ML.OnnxRuntime.DirectML 1.24.4)
+      downloads/handtracking/models/*.onnx                                    (opencv_zoo MediaPipe models, Apache-2.0)
+    See docs/10-hand-tracking.md. Override the folder with -p:OdySeeOrtDir=...
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <RootNamespace>OdySee.Hands.Onnx</RootNamespace>
+    <NoWarn>CA1416</NoWarn>
+    <OdySeeOrtDir Condition="'$(OdySeeOrtDir)' == ''">$(MSBuildThisFileDirectory)..\..\downloads\handtracking\</OdySeeOrtDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OdySee.Hands\OdySee.Hands.csproj" />
+    <Reference Include="Microsoft.ML.OnnxRuntime">
+      <HintPath>$(OdySeeOrtDir)x-man\lib\net8.0\Microsoft.ML.OnnxRuntime.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Numerics.Tensors">
+      <HintPath>$(OdySeeOrtDir)x-tensors\lib\net9.0\System.Numerics.Tensors.dll</HintPath>
+    </Reference>
+    <None Include="$(OdySeeOrtDir)x-dml\runtimes\win-x64\native\*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(OdySeeOrtDir)models\*.onnx" Link="models\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

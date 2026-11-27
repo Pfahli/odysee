@@ -1,0 +1,42 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\OdySee.Core\OdySee.Core.csproj" />
+    <ProjectReference Include="..\OdySee.Games\OdySee.Games.csproj" />
+    <ProjectReference Include="..\OdySee.Hands\OdySee.Hands.csproj" />
+  </ItemGroup>
+
+  <!-- Camera hand model: only when ONNX Runtime + models were downloaded (see OdySee.Hands.Onnx.csproj) -->
+  <PropertyGroup Condition="Exists('..\..\downloads\handtracking\x-man\lib\net8.0\Microsoft.ML.OnnxRuntime.dll')">
+    <DefineConstants>$(DefineConstants);HAS_ONNX</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('..\..\downloads\handtracking\x-man\lib\net8.0\Microsoft.ML.OnnxRuntime.dll')">
+    <ProjectReference Include="..\OdySee.Hands.Onnx\OdySee.Hands.Onnx.csproj" />
+    <ProjectReference Include="..\OdySee.Convert\OdySee.Convert.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <!-- WinForms only for the tray NotifyIcon; its implicit usings are removed to avoid WPF name clashes -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>Assets\odysee.ico</ApplicationIcon>
+    <AssemblyName>OdySeeHub</AssemblyName>
+    <Version>0.3.0</Version>
+    <NoWarn>CA1416;WPF0001</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Resource Include="Assets\odysee.ico" />
+    <!-- LeiaSR weave shim, built locally by src/OdySee.SrWeave/build.cmd against the user's LeiaSR SDK (not in the repo) -->
+    <None Include="..\OdySee.SrWeave\bin\OdySeeSrWeave.dll" Condition="Exists('..\OdySee.SrWeave\bin\OdySeeSrWeave.dll')" Link="OdySeeSrWeave.dll" CopyToOutputDirectory="PreserveNewest" />
+    <!-- rigged WebXR generic hand (MIT, assets/handmodel/LICENSE.md) -->
+    <None Include="..\..\assets\handmodel\*.glb;..\..\assets\handmodel\LICENSE.md" Link="HandModel\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

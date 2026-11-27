@@ -1,0 +1,275 @@
+﻿<Application x:Class="OdySee.HubApp.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ThemeMode="Dark"
+             StartupUri="MainWindow.xaml">
+  <Application.Resources>
+    <!-- OdySee palette: dark graphite + cyan (docs/09-driver-features.md) -->
+    <Color x:Key="AccentColor">#00E5F0</Color>
+    <SolidColorBrush x:Key="Accent" Color="{StaticResource AccentColor}"/>
+    <SolidColorBrush x:Key="AccentSoft" Color="#1A00E5F0"/>
+    <SolidColorBrush x:Key="AccentText" Color="#9FF6FB"/>
+    <SolidColorBrush x:Key="Bg" Color="#0B0D11"/>
+    <SolidColorBrush x:Key="Rail" Color="#0D0F14"/>
+    <SolidColorBrush x:Key="Card" Color="#13161D"/>
+    <SolidColorBrush x:Key="CardBorder" Color="#1F242E"/>
+    <SolidColorBrush x:Key="Field" Color="#0F1217"/>
+    <SolidColorBrush x:Key="Text" Color="#E8EBF0"/>
+    <SolidColorBrush x:Key="Sub" Color="#C3C9D4"/>
+    <SolidColorBrush x:Key="Muted" Color="#9AA3B2"/>
+    <SolidColorBrush x:Key="Warn" Color="#FDBA74"/>
+    <SolidColorBrush x:Key="Ok" Color="#5EEAD4"/>
+    <FontFamily x:Key="Display">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <DropShadowEffect x:Key="Glow" Color="#00E5F0" BlurRadius="28" ShadowDepth="0" Opacity="0.55"/>
+
+    <LinearGradientBrush x:Key="HeroBrush" StartPoint="0,0" EndPoint="1,1">
+      <GradientStop Color="#10262D" Offset="0"/>
+      <GradientStop Color="#12161D" Offset="0.6"/>
+    </LinearGradientBrush>
+    <RadialGradientBrush x:Key="WindowBrush" Center="0.78,0" GradientOrigin="0.78,0" RadiusX="0.75" RadiusY="0.6">
+      <GradientStop Color="#0E2A33" Offset="0"/>
+      <GradientStop Color="#0B0D11" Offset="1"/>
+    </RadialGradientBrush>
+
+    <!-- cards -->
+    <Style x:Key="CardStyle" TargetType="Border">
+      <Setter Property="Background" Value="{StaticResource Card}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource CardBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="18"/>
+      <Setter Property="Padding" Value="22"/>
+      <Setter Property="Margin" Value="0,0,0,16"/>
+    </Style>
+    <Style x:Key="H1" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource Display}"/>
+      <Setter Property="FontSize" Value="32"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+    </Style>
+    <Style x:Key="H2" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource Display}"/>
+      <Setter Property="FontSize" Value="18"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="Margin" Value="0,0,0,12"/>
+    </Style>
+    <Style x:Key="Overline" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="Margin" Value="0,0,0,2"/>
+    </Style>
+    <Style x:Key="Hint" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+    <!-- longer explanations: hidden unless the "?" button in the title bar is on -->
+    <Visibility x:Key="ExplainVisibility">Collapsed</Visibility>
+    <Style x:Key="Explain" TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+      <Setter Property="Visibility" Value="{DynamicResource ExplainVisibility}"/>
+      <Setter Property="FontStyle" Value="Italic"/>
+    </Style>
+    <!-- icons (Segoe Fluent Icons; MDL2 as fallback) -->
+    <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+    <Style x:Key="NavIcon" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource Icons}"/>
+      <Setter Property="FontSize" Value="16"/>
+      <Setter Property="Width" Value="28"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="H2Icon" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource Icons}"/>
+      <Setter Property="FontSize" Value="18"/>
+      <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+      <Setter Property="Margin" Value="0,0,10,0"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="BigIcon" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource Icons}"/>
+      <Setter Property="FontSize" Value="30"/>
+      <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+    </Style>
+    <!-- round icon buttons (player transport, help) -->
+    <Style x:Key="IconButton" TargetType="Button">
+      <Setter Property="FontFamily" Value="{StaticResource Icons}"/>
+      <Setter Property="FontSize" Value="18"/>
+      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Width" Value="44"/>
+      <Setter Property="Height" Value="44"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" CornerRadius="22" Background="#1AFFFFFF"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#3300E5F0"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- buttons -->
+    <Style x:Key="AccentButton" TargetType="Button">
+      <Setter Property="Foreground" Value="#071013"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="MinHeight" Value="42"/>
+      <Setter Property="Padding" Value="20,0"/>
+      <Setter Property="Margin" Value="0,0,10,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" Background="{StaticResource Accent}" CornerRadius="14" Padding="{TemplateBinding Padding}" Effect="{StaticResource Glow}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#5CF0F7"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Background" Value="#00B8C2"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.4"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="GhostButton" TargetType="Button">
+      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="MinHeight" Value="42"/>
+      <Setter Property="Padding" Value="18,0"/>
+      <Setter Property="Margin" Value="0,0,10,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" Background="Transparent" BorderBrush="#2A3E45" BorderThickness="1" CornerRadius="14" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Accent}"/><Setter TargetName="b" Property="Background" Value="{StaticResource AccentSoft}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.4"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- navigation rail items -->
+    <Style x:Key="NavItem" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{StaticResource Sub}"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="Margin" Value="0,2"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="GroupName" Value="nav"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="b" CornerRadius="12" Padding="14,11" Background="Transparent">
+              <ContentPresenter VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#151A21"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="b" Property="Background" Value="{StaticResource Accent}"/>
+                <Setter TargetName="b" Property="Effect" Value="{StaticResource Glow}"/>
+                <Setter Property="Foreground" Value="#071013"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- option tiles (radio cards) -->
+    <Style x:Key="Tile" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="Margin" Value="0,0,10,0"/>
+      <Setter Property="MinHeight" Value="54"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="b" CornerRadius="16" Padding="14,10" Background="{StaticResource Field}" BorderBrush="#262C37" BorderThickness="1">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#3A4A52"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                <Setter TargetName="b" Property="BorderThickness" Value="1.5"/>
+                <Setter TargetName="b" Property="Background" Value="{StaticResource AccentSoft}"/>
+                <Setter Property="Foreground" Value="{StaticResource AccentText}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="Chip" TargetType="Border">
+      <Setter Property="CornerRadius" Value="99"/>
+      <Setter Property="Padding" Value="12,6"/>
+      <Setter Property="Margin" Value="0,0,8,0"/>
+      <Setter Property="Background" Value="#151920"/>
+      <Setter Property="BorderBrush" Value="#232934"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+
+
+    <!-- line icons, 24x24 grid, drawn with Stroke (see IconTile / Icon styles) -->
+    <Geometry x:Key="IconSun">M12,8 A4,4 0 1 1 11.99,8 Z M12,2 V4 M12,20 V22 M2,12 H4 M20,12 H22 M4.9,4.9 L6.3,6.3 M17.7,17.7 L19.1,19.1 M4.9,19.1 L6.3,17.7 M17.7,6.3 L19.1,4.9</Geometry>
+    <Geometry x:Key="IconSunLow">M12,9 A3,3 0 1 1 11.99,9 Z M12,4 V5.5 M12,18.5 V20 M4,12 H5.5 M18.5,12 H20</Geometry>
+    <Geometry x:Key="ModeStandard">M3,5 H21 V16 H3 Z M9,20 H15 M12,16 V20</Geometry>
+    <Geometry x:Key="ModeMixed">M3,4 H11 V11 H3 Z M13,4 H21 V11 H13 Z M3,13 H11 V20 H3 Z M13,13 H21 V20 H13 Z</Geometry>
+    <Geometry x:Key="ModeMovie">M4,4 H20 V20 H4 Z M8,4 V20 M16,4 V20 M4,9 H8 M4,15 H8 M16,9 H20 M16,15 H20</Geometry>
+    <Geometry x:Key="ModeGames">M7,8 H17 A5,5 0 0 1 22,13 V14 A3,3 0 0 1 16.6,15.8 L15,14 H9 L7.4,15.8 A3,3 0 0 1 2,14 V13 A5,5 0 0 1 7,8 Z M7,10 V14 M5,12 H9 M15.5,11 H15.6 M18,13 H18.1</Geometry>
+    <Geometry x:Key="Icon3D">M12,3 L20,7.5 V16.5 L12,21 L4,16.5 V7.5 Z M12,12 L20,7.5 M12,12 V21 M12,12 L4,7.5</Geometry>
+
+    <Style x:Key="IconTile" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{StaticResource Sub}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Margin" Value="0,0,10,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="b" CornerRadius="16" Padding="10,14" Background="{StaticResource Field}" BorderBrush="#262C37" BorderThickness="1">
+              <StackPanel HorizontalAlignment="Center">
+                <Path x:Name="ic" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.8"
+                      StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="28" Height="28" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+                <ContentPresenter HorizontalAlignment="Center"/>
+              </StackPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#3A4A52"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                <Setter TargetName="b" Property="Background" Value="{StaticResource AccentSoft}"/>
+                <Setter TargetName="ic" Property="Effect" Value="{StaticResource Glow}"/>
+                <Setter Property="Foreground" Value="{StaticResource AccentText}"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="LineIcon" TargetType="Path">
+      <Setter Property="Stroke" Value="{StaticResource Accent}"/>
+      <Setter Property="StrokeThickness" Value="1.8"/>
+      <Setter Property="StrokeLineJoin" Value="Round"/>
+      <Setter Property="StrokeStartLineCap" Value="Round"/>
+      <Setter Property="StrokeEndLineCap" Value="Round"/>
+      <Setter Property="Stretch" Value="Uniform"/>
+      <Setter Property="Width" Value="22"/>
+      <Setter Property="Height" Value="22"/>
+    </Style>
+  </Application.Resources>
+</Application>
+

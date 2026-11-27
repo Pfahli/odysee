@@ -1,0 +1,113 @@
+using System.IO;
+using System.Text.Json;
+
+namespace OdySee.HubApp
+{
+    /// <summary>OdySee Hub's own settings (%APPDATA%\OdySee\hub.json). Independent of the official Hub.</summary>
+    public sealed class HubConfig
+    {
+        public bool StartProxyIfMissing { get; set; } = true;
+        /// <summary>Keep Samsung's Odyssey 3D Hub on OdySee's settings: no full-screen auto detection, no auto convert, video type Standard.</summary>
+        public bool ManageSamsungHub { get; set; } = true;
+        public bool WatchdogKeepAlive { get; set; } = false;
+        public int WatchdogPeriodMs { get; set; } = 2000;
+        public int WatchdogTimeoutMs { get; set; } = 5000;
+        public bool Auto3DEnabled { get; set; } = false;
+        /// <summary>Process names (without .exe) that switch 3D on while they are in the foreground.</summary>
+        public List<string> Auto3DProcesses { get; set; } = new List<string>();
+        public bool Auto3DTurnOffOtherwise { get; set; } = true;
+        public bool UseSrLensHint { get; set; } = false;
+        /// <summary>"flag" (MTK 3D flag), "sr" (LeiaSR lens hint), "both".</summary>
+        public string ControlMethod { get; set; }
+        public string Toggle3DHotkey { get; set; } = "Ctrl+Alt+D";
+        public int DdcMonitorIndex { get; set; } = -1;
+
+        // tray + brightness (0.3)
+        public bool CloseToTray { get; set; } = true;
+        public bool StartMinimizedToTray { get; set; } = false;
+        public string BrightnessTargetId { get; set; }
+        public string BrightnessUpHotkey { get; set; } = "Ctrl+Alt+PageUp";
+        public string BrightnessDownHotkey { get; set; } = "Ctrl+Alt+PageDown";
+        public int BrightnessStep { get; set; } = 10;
+        public bool BrightnessOsd { get; set; } = true;
+        public bool GesturesEnabled { get; set; }
+        /// <summary>Gesture profiles (name, linked processes, bindings); empty = starter profiles.</summary>
+        public List<GestureProfileDto> GestureProfiles { get; set; } = new List<GestureProfileDto>();
+        public bool GestureAutoSwitch { get; set; } = true;
+        public double GestureHoldTime { get; set; } = 0.8;
+        public double GestureTwoHandHoldTime { get; set; } = 1.0;
+        /// <summary>Per-gesture hold time overrides in seconds (gesture name → s).</summary>
+        public Dictionary<string, double> GestureHoldTimes { get; set; } = new Dictionary<string, double>();
+        public bool GestureIndicator { get; set; } = true;
+        public List<string> PlayerRecent { get; set; } = new List<string>();
+        public double PlayerVolume { get; set; } = 0.8;
+        /// <summary>Preferred subtitle languages (ISO 639-1, comma separated), first = best.</summary>
+        public string SubtitleLanguages { get; set; } = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName + ",en";
+        /// <summary>Load subtitles automatically (file next to the video, YouTube / Vimeo subtitles).</summary>
+        public bool SubtitlesAuto { get; set; } = true;
+        /// <summary>The user's own OpenSubtitles.com API key (subtitle download).</summary>
+        public string OpenSubtitlesApiKey { get; set; }
+        /// <summary>Browser whose YouTube sign-in yt-dlp may use (firefox, edge, chrome, brave); empty = never (opt-in).</summary>
+        public string YtCookiesBrowser { get; set; } = "";
+        /// <summary>The user's own TMDB API key (v3 key or v4 read access token) for the media library.</summary>
+        public string TmdbApiKey { get; set; }
+        public List<string> LibraryFolders { get; set; } = new List<string>();
+        public int LibraryFocusRow { get; set; }
+        // 3D player depth AI (separate from desktop 2D → 3D)
+        public string PlayerDepthModel { get; set; }
+        public int PlayerDepthHeight { get; set; } = 392;
+        public double PlayerDepthBuffer { get; set; } = 1.0;
+        public double PlayerStrength { get; set; } = 0.025;
+        public double PlayerConvergence { get; set; } = 0.35;
+        public bool PlayerEdgeProtect { get; set; } = true;
+        public double PlayerSmoothing { get; set; } = 3;
+        /// <summary>Hand pointer drives the cursor while the 3D player or the 3D library runs (eye tracker camera).</summary>
+        public bool HandControlMedia { get; set; } = true;
+        // games page: tiles (cover art, Steam rating) instead of the list
+        public bool GamesTileView { get; set; } = true;
+        // games woven from outside (Geo-11 SBS): games whose eyes are swapped (Ctrl+Alt+S while playing), by game key
+        public List<string> GameSwapEyes { get; set; } = new List<string>();
+        public int LibraryFocusIndex { get; set; }
+        /// <summary>Show the longer explanation texts (title bar "?").</summary>
+        public bool ShowExplanations { get; set; }
+        public bool AirWritingSpace { get; set; } = true;
+        public string AirWritingHotkey { get; set; } = "Ctrl+Alt+W";
+        // glasses
+        public int GlassesPoseSource { get; set; }
+        public int GlassesScreenMode { get; set; }
+        public double GlassesScreenDistance { get; set; } = 2.0;
+        public double GlassesScreenWidth { get; set; } = 1.4;
+        public double GlassesFov { get; set; } = 46;
+        public int OpenTrackPort { get; set; } = 4242;
+        /// <summary>Gesture → action names (OdySee.Hands.GestureBindings); null = defaults.</summary>
+        public Dictionary<string, string> GestureBindings { get; set; }
+
+        public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OdySee");
+        public static string FilePath => Path.Combine(Dir, "hub.json");
+        private static readonly JsonSerializerOptions Opts = new JsonSerializerOptions { WriteIndented = true };
+
+        public static HubConfig Load()
+        {
+            try { if (File.Exists(FilePath)) return JsonSerializer.Deserialize<HubConfig>(File.ReadAllText(FilePath)) ?? new HubConfig(); }
+            catch { }
+            return new HubConfig();
+        }
+
+        public void Save()
+        {
+            Directory.CreateDirectory(Dir);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Opts));
+        }
+    }
+}
+
+namespace OdySee.HubApp
+{
+    /// <summary>Serialised gesture profile (OdySee.Hands.GestureProfile).</summary>
+    public sealed class GestureProfileDto
+    {
+        public string Name { get; set; }
+        public List<string> Processes { get; set; } = new List<string>();
+        public Dictionary<string, string> Bindings { get; set; } = new Dictionary<string, string>();
+    }
+}

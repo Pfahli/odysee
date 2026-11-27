@@ -1,0 +1,71 @@
+<Window x:Class="OdySee.HubApp.TrayFlyout"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True"
+        ShowInTaskbar="False" ResizeMode="NoResize" Width="372" SizeToContent="Height"
+        Foreground="#E8EBF0" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" Deactivated="OnDeactivated">
+  <Border CornerRadius="22" Margin="12" Padding="20" BorderBrush="#1E3A42" BorderThickness="1">
+    <Border.Background>
+      <LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FA10262D" Offset="0"/><GradientStop Color="#FA13161D" Offset="0.55"/></LinearGradientBrush>
+    </Border.Background>
+    <Border.Effect><DropShadowEffect BlurRadius="30" ShadowDepth="0" Opacity="0.55" Color="Black"/></Border.Effect>
+    <StackPanel>
+      <DockPanel Margin="0,0,0,16">
+        <Ellipse x:Name="Dot" DockPanel.Dock="Right" Width="10" Height="10" Fill="#9AA3B2" VerticalAlignment="Center"/>
+        <TextBlock x:Name="TxtStatus" DockPanel.Dock="Right" Foreground="#9AA3B2" FontSize="12" Margin="0,0,8,0" VerticalAlignment="Center"/>
+        <TextBlock FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="17" FontWeight="Bold">OdySee<Run Foreground="{StaticResource Accent}" Text=" Hub"/></TextBlock>
+      </DockPanel>
+
+      <Button x:Name="Btn3D" Click="Toggle3D_Click" Cursor="Hand" Margin="0,0,0,16" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+        <Button.Template>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" CornerRadius="16" Padding="16,14" Background="#0F1217" BorderBrush="#262C37" BorderThickness="1">
+              <DockPanel>
+                <Path x:Name="ic" DockPanel.Dock="Left" Style="{StaticResource LineIcon}" Data="{StaticResource Icon3D}" Stroke="#9AA3B2" Width="26" Height="26" Margin="0,0,14,0"/>
+                <StackPanel>
+                  <TextBlock x:Name="t1" Text="3D is off" FontSize="16" FontWeight="SemiBold"/>
+                  <TextBlock x:Name="t2" Text="Click to switch on" Foreground="#9AA3B2" FontSize="12"/>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="Tag" Value="on">
+                <Setter TargetName="b" Property="Background" Value="{StaticResource AccentSoft}"/>
+                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                <Setter TargetName="ic" Property="Stroke" Value="{StaticResource Accent}"/>
+                <Setter TargetName="ic" Property="Effect" Value="{StaticResource Glow}"/>
+                <Setter TargetName="t1" Property="Text" Value="3D is ON"/>
+                <Setter TargetName="t1" Property="Foreground" Value="#9FF6FB"/>
+                <Setter TargetName="t2" Property="Text" Value="Click to switch to 2D"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#3A4A52"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Button.Template>
+      </Button>
+
+      <DockPanel Margin="0,0,0,4">
+        <TextBlock x:Name="TxtBright" DockPanel.Dock="Right" Foreground="#9FF6FB" FontWeight="SemiBold" Text="—"/>
+        <TextBlock Text="Brightness" Foreground="#C3C9D4"/>
+      </DockPanel>
+      <DockPanel Margin="0,0,0,16">
+        <Path DockPanel.Dock="Left" Style="{StaticResource LineIcon}" Data="{StaticResource IconSunLow}" Stroke="#9AA3B2" Width="16" Height="16" Margin="0,0,10,0"/>
+        <Path DockPanel.Dock="Right" Style="{StaticResource LineIcon}" Data="{StaticResource IconSun}" Width="20" Height="20" Margin="10,0,0,0"/>
+        <Slider x:Name="SldBright" Minimum="0" Maximum="100" VerticalAlignment="Center" ValueChanged="Bright_Changed"/>
+      </DockPanel>
+
+      <TextBlock Text="Picture mode" Foreground="#C3C9D4" Margin="0,0,0,8"/>
+      <UniformGrid x:Name="ModeGrid" Columns="4" Margin="0,0,0,16">
+        <RadioButton x:Name="RbStandard" Style="{StaticResource IconTile}" GroupName="fpm" Tag="{StaticResource ModeStandard}" Content="Standard" Margin="0,0,6,0" Padding="0" FontSize="11" Checked="Mode_Checked"/>
+        <RadioButton x:Name="RbMixed" Style="{StaticResource IconTile}" GroupName="fpm" Tag="{StaticResource ModeMixed}" Content="Mixed" Margin="0,0,6,0" FontSize="11" Checked="Mode_Checked"/>
+        <RadioButton x:Name="RbMovie" Style="{StaticResource IconTile}" GroupName="fpm" Tag="{StaticResource ModeMovie}" Content="Movie" Margin="0,0,6,0" FontSize="11" Checked="Mode_Checked"/>
+        <RadioButton x:Name="RbGames" Style="{StaticResource IconTile}" GroupName="fpm" Tag="{StaticResource ModeGames}" Content="Games" Margin="0" FontSize="11" Checked="Mode_Checked"/>
+      </UniformGrid>
+
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Quit" MinHeight="36" Margin="0" Click="Quit_Click"/>
+        <Button Style="{StaticResource AccentButton}" Content="Open OdySee Hub" MinHeight="36" HorizontalAlignment="Left" Click="Open_Click"/>
+      </DockPanel>
+    </StackPanel>
+  </Border>
+</Window>

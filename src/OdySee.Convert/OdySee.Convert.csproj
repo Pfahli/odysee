@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Real-time 2D → 3D conversion: DXGI desktop capture → GPU downscale → depth model (ONNX Runtime, DirectML;
+    TensorRT for RTX planned) → D3D11 stereo synthesis (SBS / anaglyph / depth view). No NuGet: D3D11/DXGI via raw COM.
+    Built only when ONNX Runtime has been downloaded locally (same files as OdySee.Hands.Onnx):
+      downloads/handtracking/x-man, x-tensors, x-dml        (ONNX Runtime 1.24.4 managed + DirectML native)
+      downloads/depth/models/depth_anything_v2_small.fp16.onnx   (Depth Anything V2 Small, Apache-2.0)
+    Samsung's MDE models are never copied: they are read from the user's Samsung install and decrypted in memory
+    with a local key file (docs/11-2d-to-3d.md).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>OdySee.Convert</RootNamespace>
+    <NoWarn>CA1416</NoWarn>
+    <OdySeeOrtDir Condition="'$(OdySeeOrtDir)' == ''">$(MSBuildThisFileDirectory)..\..\downloads\handtracking\</OdySeeOrtDir>
+    <OdySeeDepthDir Condition="'$(OdySeeDepthDir)' == ''">$(MSBuildThisFileDirectory)..\..\downloads\depth\</OdySeeDepthDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OdySee.Core\OdySee.Core.csproj" />
+    <Reference Include="Microsoft.ML.OnnxRuntime">
+      <HintPath>$(OdySeeOrtDir)x-man\lib\net8.0\Microsoft.ML.OnnxRuntime.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Numerics.Tensors">
+      <HintPath>$(OdySeeOrtDir)x-tensors\lib\net9.0\System.Numerics.Tensors.dll</HintPath>
+    </Reference>
+    <None Include="$(OdySeeOrtDir)x-dml\runtimes\win-x64\native\*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Apache-2.0 models only (Depth Anything V2 Small variants, Video Depth Anything Small stream); non-commercial models are downloaded by the user -->
+    <None Include="$(OdySeeDepthDir)models\**\*.onnx" LinkBase="models" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

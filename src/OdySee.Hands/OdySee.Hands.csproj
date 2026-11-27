@@ -1,0 +1,16 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\OdySee.Core\OdySee.Core.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <RootNamespace>OdySee.Hands</RootNamespace>
+    <Description>Camera-based hand tracking for OdySee: landmark model types, Quest-style point-and-pinch gesture engine, cursor output.</Description>
+    <NoWarn>CA1416</NoWarn>
+  </PropertyGroup>
+
+</Project>

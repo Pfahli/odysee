@@ -1,0 +1,510 @@
+﻿using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using OdySee.Displays;
+using OdySee.Games;
+using OdySee.Games.Library;
+using OdySee.Games.Pipelines;
+using OdySee.Games.Profiles;
+
+namespace OdySee.HubApp
+{
+    /// <summary>Games + Tools tabs: library scan, open profiles, "Play in 3D" sessions.</summary>
+    public partial class MainWindow
+    {
+        public sealed class GameRow : System.ComponentModel.INotifyPropertyChanged
+        {
+            public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
+            private void Changed(string n) => PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(n));
+            // tile view: cover art and SteamDB rating (filled in asynchronously)
+            private System.Windows.Media.ImageSource _cover; private string _rating;
+            public System.Windows.Media.ImageSource Cover { get => _cover; set { _cover = value; Changed(nameof(Cover)); Changed(nameof(PlaceholderVisibility)); } }
+            public Visibility PlaceholderVisibility => _cover == null ? Visibility.Visible : Visibility.Collapsed;
+            public string RatingText { get => _rating; set { _rating = value; Changed(nameof(RatingText)); Changed(nameof(RatingVisibility)); } }
+            public Visibility RatingVisibility => string.IsNullOrEmpty(_rating) ? Visibility.Collapsed : Visibility.Visible;
+            public string SteamId => Game.Store == GameStore.Steam ? Game.StoreId : null;
+            public string Initials => string.Concat(Title.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => char.IsLetterOrDigit(w[0])).Take(2).Select(w => char.ToUpperInvariant(w[0])));
+            public InstalledGame Game { get; init; }
+            public GameProfile Profile { get; init; }
+            public string Exe { get; init; }
+            public OdySee.Games.Compatibility.SupportInfo Support { get; init; }
+            public string Title => Game.Title;
+            public string Store => Game.Store.ToString();
+            public string Modes => Profile == null ? "(no profile: generic modes)" : string.Join(", ", Profile.Modes.Select(m => m.Type));
+            public string Source => Profile?.Source ?? "";
+            // support badge
+            public string LayerLabel => OdySee.Games.Compatibility.SupportInfo.Label(Support?.Layer ?? OdySee.Games.Compatibility.SupportLayer.Unknown);
+            public string LayerGlyph => (Support?.Layer) switch
+            {
+                OdySee.Games.Compatibility.SupportLayer.Native => "\uE735",
+                OdySee.Games.Compatibility.SupportLayer.Geo11 => "\uF158",
+                OdySee.Games.Compatibility.SupportLayer.Ogl3d or OdySee.Games.Compatibility.SupportLayer.Vk3d or OdySee.Games.Compatibility.SupportLayer.Dx12_3d => "\uE81E",
+                OdySee.Games.Compatibility.SupportLayer.Ai => "\uE82F",
+                _ => "\uE7BA",
+            };
+            public System.Windows.Media.Brush LayerBrush => Brush((Support?.Layer) switch
+            {
+                OdySee.Games.Compatibility.SupportLayer.Native => "#F5C542",
+                OdySee.Games.Compatibility.SupportLayer.Geo11 => "#00E5F0",
+                OdySee.Games.Compatibility.SupportLayer.Ogl3d or OdySee.Games.Compatibility.SupportLayer.Vk3d or OdySee.Games.Compatibility.SupportLayer.Dx12_3d => "#A98BFF",
+                OdySee.Games.Compatibility.SupportLayer.Ai => "#8A94A6",
+                _ => "#5A6170",
+            });
+            public System.Windows.Media.Brush LayerBack => Brush((Support?.Layer) switch
+            {
+                OdySee.Games.Compatibility.SupportLayer.Native => "#2AF5C542",
+                OdySee.Games.Compatibility.SupportLayer.Geo11 => "#2200E5F0",
+                OdySee.Games.Compatibility.SupportLayer.Ogl3d or OdySee.Games.Compatibility.SupportLayer.Vk3d or OdySee.Games.Compatibility.SupportLayer.Dx12_3d => "#26A98BFF",
+                _ => "#1A8A94A6",
+            });
+            public string Api => Support?.Api ?? "";
+            public string Reason => Support == null ? "" : Support.Reason + (Support.Source != null ? "  (" + Support.Source + ")" : "")
+                + (Support.Alternatives.Count > 0 ? "\nAlternatives: " + string.Join(", ", Support.Alternatives.Select(OdySee.Games.Compatibility.SupportInfo.Label)) : "");
+            public string ReasonShort => Support?.Reason ?? "";
+            public Visibility AntiCheatVisibility => Support?.AntiCheat == true ? Visibility.Visible : Visibility.Collapsed;
+            public string AntiCheatName => Support?.AntiCheatName ?? "";
+            private static System.Windows.Media.Brush Brush(string hex) { var b = (System.Windows.Media.SolidColorBrush)new System.Windows.Media.BrushConverter().ConvertFromString(hex); b.Freeze(); return b; }
+        }
+
+        private sealed class ModeItem
+        {
+            public StereoMode Mode; public string Label;
+            public override string ToString() => Label;
+        }
+
+        private static string OdyDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OdySee");
+        private static string ToolsFile => Path.Combine(OdyDir, "tools.json");
+        private static string UserProfiles => Path.Combine(OdyDir, "profiles");
+        private static string BuiltInProfiles
+        {
+            get
+            {
+                string p = Path.Combine(AppContext.BaseDirectory, "profiles");
+                return Directory.Exists(p) ? p : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, @"..\..\..\..\..\profiles"));
+            }
+        }
+
+        private ToolSettings _tools = new ToolSettings();
+        private List<GameRow> _rows = new List<GameRow>();
+        private ProfileDatabase _db;
+        private bool _sessionRunning;
+
+        private void InitGames()
+        {
+            try { if (File.Exists(ToolsFile)) _tools = JsonSerializer.Deserialize<ToolSettings>(File.ReadAllText(ToolsFile)) ?? new ToolSettings(); } catch { }
+            RefreshGeo11Status();
+            TxtGeo11Dir.Text = _tools.Geo11Dir; TxtGeo11Fixes.Text = _tools.Geo11FixLibrary; ChkCopySr.IsChecked = _tools.CopySrDlls;
+            TxtReShadeDir.Text = _tools.ReShadeDir; TxtShaderDir.Text = _tools.ReShadeShaderDir; TxtAddonDir.Text = _tools.ReShadeAddonDir;
+
+            foreach (var m in GameSession.RecoverCrashedSessions()) Log("crash recovery: " + m);
+            ShowRuntime();
+            ApplyGamesView();
+            ScanGames_Click(null, null);
+        }
+
+        private void ShowRuntime()
+        {
+            var lines = new List<string>();
+            foreach (var m in MonitorIdentity.Enumerate()) lines.Add("monitor  " + m);
+            var rts = SrRuntimeLocator.FindAll();
+            foreach (var r in rts) lines.Add("runtime  " + r);
+            if (rts.Count == 0) lines.Add("runtime  none found (Samsung: the Odyssey 3D Hub installs LeiaSR after its setup)");
+            TxtRuntime.Text = string.Join(Environment.NewLine, lines);
+        }
+
+        private async void ScanGames_Click(object sender, RoutedEventArgs e)
+        {
+            Log("scanning game library…");
+            var (rows, db) = await Task.Run(() =>
+            {
+                var lib = new GameLibrary().ScanAll();
+                var d = ProfileDatabase.Load(BuiltInProfiles, UserProfiles);
+                // the 3D layer for every game (Native > Geo-11 > OGL3D / VK3D / DX12_3D > AI), best support first in the list
+                return (lib.Select(g =>
+                {
+                    var prof = d.Find(g);
+                    string exe = null; OdySee.Games.Compatibility.SupportInfo sup = null;
+                    try { exe = GameExeResolver.Resolve(g, prof); sup = OdySee.Games.Compatibility.LayerAdvisor.Advise(g, prof, exe); } catch { }
+                    return new GameRow { Game = g, Profile = prof, Exe = exe, Support = sup };
+                }).OrderBy(r => r.Support?.Layer ?? OdySee.Games.Compatibility.SupportLayer.Unknown).ThenBy(r => r.Title).ToList(), d);
+            });
+            _db = db; _rows = rows;
+            foreach (var err in db.Errors) Log("profile error: " + err);
+            Log($"{rows.Count} games, {db.All.Count} profiles, {rows.Count(r => r.Profile != null)} matched; 3D: " +
+                string.Join(", ", rows.GroupBy(r => r.LayerLabel).Select(g => g.Count() + " " + g.Key)));
+            FilterGames_Changed(null, null);
+        }
+
+        private void FilterGames_Changed(object sender, RoutedEventArgs e)
+        {
+            var list = ChkOnlyProfiled.IsChecked == true ? _rows.Where(r => r.Profile != null).ToList() : _rows;
+            LstGames.ItemsSource = list; LstGameTiles.ItemsSource = list;
+            ApplyGamesView();
+            _ = LoadGameArtAsync(list);
+        }
+
+        // ---------------------------------------------------------------- tile view
+        private bool TilesShown => _cfg.GamesTileView;
+
+        private void ApplyGamesView()
+        {
+            LstGameTiles.Visibility = TilesShown ? Visibility.Visible : Visibility.Collapsed;
+            LstGames.Visibility = TilesShown ? Visibility.Collapsed : Visibility.Visible;
+            BtnGamesTiles.IsChecked = TilesShown; BtnGamesList.IsChecked = !TilesShown;
+            BtnGamesTiles.Background = TilesShown ? (System.Windows.Media.Brush)FindResource("AccentSoft") : System.Windows.Media.Brushes.Transparent;
+            BtnGamesList.Background = !TilesShown ? (System.Windows.Media.Brush)FindResource("AccentSoft") : System.Windows.Media.Brushes.Transparent;
+        }
+
+        private void GamesView_Click(object sender, RoutedEventArgs e)
+        {
+            var sel = SelectedRow;
+            _cfg.GamesTileView = (sender as FrameworkElement)?.Tag as string == "tiles"; _cfg.Save();
+            ApplyGamesView();
+            // keep the selection when switching
+            _syncingSelection = true;
+            LstGames.SelectedItem = sel; LstGameTiles.SelectedItem = sel;
+            _syncingSelection = false;
+            if (sel != null) (TilesShown ? (ListBox)LstGameTiles : LstGames).ScrollIntoView(sel);
+        }
+
+        private void GameTile_DoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if ((e.OriginalSource as DependencyObject) is DependencyObject d && ItemsControl.ContainerFromElement(LstGameTiles, d) is ListBoxItem)
+                PlayGame_Click(null, null);
+        }
+
+        private int _artGeneration;
+        private async Task LoadGameArtAsync(List<GameRow> rows)
+        {
+            int gen = ++_artGeneration;
+            var tasks = rows.Where(r => r.SteamId != null && (r.Cover == null || r.RatingText == null)).Select(async r =>
+            {
+                string file = await SteamInfo.CoverAsync(r.SteamId);
+                if (file != null && r.Cover == null)
+                {
+                    try
+                    {
+                        var bmp = new System.Windows.Media.Imaging.BitmapImage();
+                        bmp.BeginInit(); bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; bmp.DecodePixelWidth = 336;
+                        bmp.UriSource = new Uri(file); bmp.EndInit(); bmp.Freeze();
+                        r.Cover = bmp;
+                    }
+                    catch { }
+                }
+                if (r.RatingText != null) return;
+                var rating = await SteamInfo.RatingAsync(r.SteamId);
+                if (rating != null && rating.Total > 0) r.RatingText = "★ " + (SteamInfo.SteamDbScore(rating.Positive, rating.Total) * 100).ToString("0.0") + " %";
+                else if (rating != null) r.RatingText = "";
+            });
+            try { await Task.WhenAll(tasks); } catch { }
+        }
+
+        private void SteamLink_Click(object sender, RoutedEventArgs e)
+        {
+            var id = SelectedRow?.SteamId; if (id == null) return;
+            string url = (sender as FrameworkElement)?.Tag as string == "steamdb" ? SteamInfo.SteamDbUrl(id) : SteamInfo.StoreUrl(id);
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch (Exception ex) { Log("link: " + ex.Message); }
+        }
+
+        private void ImportSamsung_Click(object sender, RoutedEventArgs e)
+        {
+            string src = SamsungGameInfoImporter.DefaultLocations.FirstOrDefault(File.Exists);
+            if (src == null)
+            {
+                var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "GameInfo.json|GameInfo.json|JSON|*.json", Title = "Samsung GameInfo.json (Odyssey 3D Hub GameAssets)" };
+                if (dlg.ShowDialog() != true) return;
+                src = dlg.FileName;
+            }
+            try { Log(SamsungGameInfoImporter.ImportTo(src, UserProfiles) + " Samsung profiles imported (local only)"); ScanGames_Click(null, null); }
+            catch (Exception ex) { Log("import failed: " + ex.Message); }
+        }
+
+        private void OpenProfiles_Click(object sender, RoutedEventArgs e) { Directory.CreateDirectory(UserProfiles); Process.Start("explorer.exe", UserProfiles); }
+
+        private GameRow SelectedRow => (TilesShown ? LstGameTiles.SelectedItem : LstGames.SelectedItem) as GameRow;
+        private bool _syncingSelection;
+
+        private void Game_Selected(object sender, SelectionChangedEventArgs e)
+        {
+            if (_syncingSelection) return;
+            if (sender == LstGames || sender == LstGameTiles)
+            {
+                _syncingSelection = true;   // one selection for both views
+                var other = sender == LstGames ? (Selector)LstGameTiles : LstGames;
+                other.SelectedItem = ((Selector)sender).SelectedItem;
+                _syncingSelection = false;
+            }
+            CmbMode.Items.Clear();
+            var row = SelectedRow;
+            BtnSteamDb.Visibility = BtnSteamStore.Visibility = row?.SteamId != null ? Visibility.Visible : Visibility.Collapsed;
+            if (row == null) return;
+            // Priority: woven in the game (Native, Geo-11, OGL3D, VK3D, DX12_3D) > SBS woven from outside (automatic fallback inside
+            // a Geo-11 session) > AI 2D → 3D, the last resort, never recommended and always at the bottom.
+            if (row.Support != null && row.Support.Layer != OdySee.Games.Compatibility.SupportLayer.Native)
+                foreach (var l in new[] { row.Support.Layer }.Concat(row.Support.Alternatives))
+                {
+                    if (l == OdySee.Games.Compatibility.SupportLayer.Ai) continue;   // added at the very end
+                    var t = l switch
+                    {
+                        OdySee.Games.Compatibility.SupportLayer.Geo11 => StereoModeType.Geo11,
+                        OdySee.Games.Compatibility.SupportLayer.Ogl3d => StereoModeType.Ogl3d,
+                        OdySee.Games.Compatibility.SupportLayer.Vk3d => StereoModeType.Vk3d,
+                        OdySee.Games.Compatibility.SupportLayer.Dx12_3d => StereoModeType.Dx12_3d,
+                        OdySee.Games.Compatibility.SupportLayer.Ai => StereoModeType.Ai2D,
+                        _ => (StereoModeType?)null,
+                    };
+                    if (t == null) continue;
+                    CmbMode.Items.Add(new ModeItem { Mode = new StereoMode { Type = t.Value }, Label = (l == row.Support.Layer ? "Recommended: " : "Alternative: ") + OdySee.Games.Compatibility.SupportInfo.Label(l) });
+                }
+            if (row.Profile != null)
+                foreach (var m in row.Profile.Modes) CmbMode.Items.Add(new ModeItem { Mode = m, Label = "Profile: " + m.Type + (m.Tier != null ? " (" + m.Tier + ")" : "") + (m.Notes != null ? ", " + m.Notes : "") });
+            CmbMode.Items.Add(new ModeItem { Mode = new StereoMode { Type = StereoModeType.ReshadeDepth, Shader = "Rendepth.fx" }, Label = "Generic: ReShade depth 3D (Rendepth)" });
+            // AI is always offered, but only as the very last entry and never pre-selected unless it is the only way
+            CmbMode.Items.Add(new ModeItem { Mode = new StereoMode { Type = StereoModeType.Ai2D }, Label = "Last resort (not recommended): AI 2D → 3D (estimated depth, lag)" });
+            CmbMode.SelectedIndex = 0;
+        }
+
+        private void Mode_Changed(object sender, SelectionChangedEventArgs e) => CheckGame_Click(null, null);
+
+        private GameSession BuildSession(IStereoDisplay display)
+        {
+            var row = SelectedRow; var mode = (CmbMode.SelectedItem as ModeItem)?.Mode;
+            if (row == null || mode == null) return null;
+            return new GameSession(row.Game, row.Profile, mode, _tools, display, s => Dispatcher.BeginInvoke(new Action(() => Log("game: " + s))));
+        }
+
+        private void CheckGame_Click(object sender, RoutedEventArgs e)
+        {
+            if ((CmbMode.SelectedItem as ModeItem)?.Mode.Type == StereoModeType.Ai2D)
+            {
+                TxtGameInfo.Text = "AI 2D → 3D: the game runs normally and OdySee's converter shows it in 3D (estimated depth). Run the game borderless at 3840×2160.\nexe: " + (SelectedRow?.Exe ?? "not found");
+                return;
+            }
+            var s = BuildSession(null); if (s == null) { TxtGameInfo.Text = ""; return; }
+            var issues = s.Check();
+            TxtGameInfo.Text = $"{s.Pipeline.Description}\nexe: {s.Context.GameExe ?? "not found"}\nSR runtime: {s.Context.SrRuntime?.ToString() ?? "none"}\n" +
+                               (issues.Count == 0 ? "✔ ready" : "• " + string.Join("\n• ", issues));
+        }
+
+        private async void PlayGame_Click(object sender, RoutedEventArgs e)
+        {
+            if (_sessionRunning) { Log("a game session is already running"); return; }
+            if (!CheckOdysseyUsb("Play in 3D")) return;
+            if ((CmbMode.SelectedItem as ModeItem)?.Mode.Type == StereoModeType.Ai2D)
+            {
+                // last resort: start the game as it is and convert the screen with the AI depth converter
+                var exe = SelectedRow?.Exe; if (exe == null) { Log("game: exe not found"); return; }
+                try { Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = true }); Log("game: started " + exe + " (AI 2D → 3D)"); }
+                catch (Exception ex) { Log("game: " + ex.Message); return; }
+                await Task.Delay(4000);
+#if HAS_ONNX
+                if (_conv == null) { CmbConvFormat.SelectedIndex = 0; ConvStart_Click(null, null); }
+#endif
+                return;
+            }
+            IStereoDisplay display = _proxy != null ? new ProxyBackedDisplay(_proxy) : DisplayDetector.Detect();
+            var s = BuildSession(display); if (s == null) return;
+            _sessionRunning = true; BtnPlay.IsEnabled = false;
+            bool force = ChkForce.IsChecked == true;   // read on the UI thread (the session runs on the thread pool)
+            using var watch = new CancellationTokenSource();
+            try
+            {
+                var run = Task.Run(() => s.RunAsync(ignoreWarnings: force));
+                _gameKey = s.Context.Game.Key;
+                if (s.Context.Mode.Type == StereoModeType.Geo11) _ = WatchGeo11WeaveAsync(s, watch.Token);
+                await run;
+            }
+            catch (Exception ex) { Log("game: not started: " + ex.Message.Replace("\n", " | ")); Debug.WriteLine(ex); }
+            finally
+            {
+                watch.Cancel(); StopGameWeave();
+                _sessionRunning = false; BtnPlay.IsEnabled = true; if (!(display is ProxyBackedDisplay)) display.Dispose();
+            }
+        }
+
+        // ---------------------------------------------------------------- weaving Geo-11's side-by-side picture from outside the game
+        // Geo-11 renders left|right; its SRWeave (a dxgi.dll proxy) weaves it in the game. Games that take DXGI straight from
+        // System32 (Guild Wars 2) bypass that proxy and show plain SBS. Then OdySee captures the Odyssey screen and weaves it in a
+        // click-through full-screen window on top (nothing more is hooked into the game; about one frame of delay).
+#if HAS_ONNX
+        private OdySee.Convert.StereoConverter _gameConv;
+#endif
+        private string _gameKey;
+        private const int HotkeyGameSwap = 0x0C01;
+        private bool _gameSwapHooked;
+
+        /// <summary>Ctrl+Alt+S while the game is woven from outside: swap the eyes (remembered per game).</summary>
+        private void ToggleGameSwap()
+        {
+#if HAS_ONNX
+            var c = _gameConv; if (c == null || _gameKey == null) return;
+            c.Settings.SwapEyes = !c.Settings.SwapEyes;
+            _cfg.GameSwapEyes.Remove(_gameKey);
+            if (c.Settings.SwapEyes) _cfg.GameSwapEyes.Add(_gameKey);
+            _cfg.Save();
+            Log("game weave: eyes " + (c.Settings.SwapEyes ? "swapped" : "normal") + " (remembered for this game)");
+#endif
+        }
+
+        private async Task WatchGeo11WeaveAsync(GameSession s, CancellationToken ct)
+        {
+            string dir = Path.GetDirectoryName(s.Context.GameExe);
+            DateTime? swapSeen = null;
+            // the logs of an earlier run are still there until the game starts and rewrites them: wait for that
+            var since = DateTime.UtcNow;
+            bool Fresh(string f) { try { var fi = new FileInfo(f); return fi.Exists && fi.LastWriteTimeUtc > since; } catch { return false; } }
+            try
+            {
+                while (!ct.IsCancellationRequested)
+                {
+                    await Task.Delay(2000, ct);
+                    dir = Path.GetDirectoryName(s.Context.Geo11TargetExe ?? s.Context.GameExe);
+                    string migotoLog = Path.Combine(dir, "d3d11_log.txt");
+                    // the weaver also sits in the game's own DLL folders (GW2: bin64\cef); any copy that does more than start counts
+                    var weaveLogs = new[] { dir }.Concat(Geo11Pipeline.WeaverSubdirs(dir).Select(sd => Path.Combine(dir, sd))).Select(d => Path.Combine(d, "SRWeave.log")).Where(Fresh).ToList();
+                    if (weaveLogs.Count == 0 || !Fresh(migotoLog)) continue;
+                    int weaveLines = await Task.Run(() => weaveLogs.Max(SafeLineCount));
+                    if (weaveLines > 3) { Log("game: Geo-11 is woven in the game (SRWeave)"); return; }
+                    if (swapSeen == null && await Task.Run(() => FileContains(migotoLog, "HackerSwapChain"))) swapSeen = DateTime.UtcNow;
+                    if (swapSeen != null && DateTime.UtcNow - swapSeen > TimeSpan.FromSeconds(3)) { StartGameWeave(); return; }
+                }
+            }
+            catch (OperationCanceledException) { }
+        }
+
+        private static int SafeLineCount(string f)
+        {
+            try { using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); using var r = new StreamReader(fs); int n = 0; while (r.ReadLine() != null) n++; return n; }
+            catch { return 0; }
+        }
+
+        private static bool FileContains(string f, string text)
+        {
+            try { using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); using var r = new StreamReader(fs); string l; while ((l = r.ReadLine()) != null) if (l.Contains(text)) return true; }
+            catch { }
+            return false;
+        }
+
+        private void StartGameWeave()
+        {
+#if HAS_ONNX
+            if (_gameConv != null) return;
+            // the 2D → 3D page fills _convMonitors only once it has been opened: ask Windows directly
+            string ody = System.Windows.Forms.Screen.AllScreens.Select(sc => sc.DeviceName).FirstOrDefault(IsOdyssey3D);
+            if (ody == null) { Log("game: the in-game weaver is not active and no Odyssey 3D monitor was found to weave on"); return; }
+            var opt = new OdySee.Convert.ConverterOptions { Input = OdySee.Convert.StereoInput.SideBySide, SourceMonitor = ody, OutputMonitor = ody, ClickThrough = true };
+            if (!PrepareOwnWeave(opt, "game")) { Log("game: the in-game weaver is not active and the LeiaSR weaver is not available"); return; }
+            var conv = new OdySee.Convert.StereoConverter(opt);
+            conv.Settings.Output = OdySee.Convert.StereoOutput.SideBySide;
+            conv.Settings.DrawCursor = false;
+            conv.Settings.SwapEyes = _gameKey != null && _cfg.GameSwapEyes.Contains(_gameKey);
+            if (!_gameSwapHooked) { _gameSwapHooked = true; _hooks.HotkeyIdPressed += id => { if (id == HotkeyGameSwap) ToggleGameSwap(); }; }
+            if (!_hooks.SetHotkey(HotkeyGameSwap, "Ctrl+Alt+S", allowRepeat: false)) Log("game weave: Ctrl+Alt+S is taken by another app (eye swap key not available)");
+            conv.Failed += ex => Dispatcher.BeginInvoke(new Action(() => Log("game weave: " + ex.Message)));
+            _gameConv = conv;
+            conv.Start();
+            Log("game: the game's DXGI bypasses the in-game weaver: OdySee weaves the side-by-side picture on the Odyssey instead");
+            _ = Task.Delay(3000).ContinueWith(_ => Dispatcher.BeginInvoke(new Action(() => { if (conv.Stats.Weaver != null) Log("game weave: " + conv.Stats.Weaver); })));
+#else
+            Log("game: the in-game weaver is not active (this build has no converter to weave from outside)");
+#endif
+        }
+
+        private void StopGameWeave()
+        {
+#if HAS_ONNX
+            var c = _gameConv; _gameConv = null;
+            if (c == null) return;
+            _hooks.SetHotkey(HotkeyGameSwap, "", allowRepeat: false);
+            Task.Run(() => c.Stop());
+            if (_conv == null && _playerConv == null) StopOdysseyWeave();
+            Log("game weave: stopped");
+#endif
+        }
+
+        private void Tools_Changed(object sender, RoutedEventArgs e)
+        {
+            _tools.Geo11Dir = NullIfEmpty(TxtGeo11Dir.Text); _tools.Geo11FixLibrary = NullIfEmpty(TxtGeo11Fixes.Text); _tools.CopySrDlls = ChkCopySr.IsChecked == true;
+            _tools.ReShadeDir = NullIfEmpty(TxtReShadeDir.Text); _tools.ReShadeShaderDir = NullIfEmpty(TxtShaderDir.Text); _tools.ReShadeAddonDir = NullIfEmpty(TxtAddonDir.Text);
+            try { Directory.CreateDirectory(OdyDir); File.WriteAllText(ToolsFile, JsonSerializer.Serialize(_tools, new JsonSerializerOptions { WriteIndented = true })); } catch (Exception ex) { Log("tools save failed: " + ex.Message); }
+            CheckGame_Click(null, null);
+        }
+
+        private void BrowseTool_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Select folder" };
+            if (dlg.ShowDialog() != true) return;
+            switch ((sender as Button)?.Tag as string)
+            {
+                case "Geo11Dir": TxtGeo11Dir.Text = dlg.FolderName; break;
+                case "Geo11FixLibrary": TxtGeo11Fixes.Text = dlg.FolderName; break;
+                case "ReShadeDir": TxtReShadeDir.Text = dlg.FolderName; break;
+                case "ReShadeShaderDir": TxtShaderDir.Text = dlg.FolderName; break;
+                case "ReShadeAddonDir": TxtAddonDir.Text = dlg.FolderName; break;
+            }
+            Tools_Changed(null, null);
+        }
+
+        private static string NullIfEmpty(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+        /// <summary>Reuses the hub's existing bus connection for game sessions (one node, shared state).</summary>
+        private sealed class ProxyBackedDisplay : IStereoDisplay
+        {
+            private readonly OdySee.Proxy.ProxyClient _p;
+            public ProxyBackedDisplay(OdySee.Proxy.ProxyClient p) { _p = p; }
+            public string Name => "Samsung Odyssey 3D"; public string Vendor => "Samsung";
+            public DisplayCapabilities Capabilities => DisplayCapabilities.Toggle3D | DisplayCapabilities.StatusNotifications;
+            public async Task<bool> IsReadyAsync() => await _p.CheckDeviceAsync() == true;
+            public Task<bool?> Set3DAsync(bool on) => _p.Set3DAsync(on);
+            public IReadOnlyList<string> Blockers => new OdysseyBlockers(_p.State).List;
+            public void Dispose() { }
+        }
+
+        private sealed class OdysseyBlockers
+        {
+            public List<string> List { get; } = new List<string>();
+            public OdysseyBlockers(OdySee.Proxy.MonitorState s)
+            {
+                if (s.DeviceResponding == false) List.Add("monitor USB link down");
+                if (s.Pip == true) List.Add("PIP on"); if (s.Pivot == true) List.Add("portrait mode");
+                if (s.Source3DCapable == false) List.Add("input is not the 3D input / not 3840x2160");
+            }
+        }
+
+        private void RefreshGeo11Status()
+        {
+            if (TxtGeo11Status == null) return;
+            bool ok = OdySee.Games.Compatibility.LayerPack.IsDownloaded;
+            double mb = OdySee.Games.Compatibility.LayerPack.SizeBytes / 1048576.0;
+            TxtGeo11Status.Text = ok ? "3D layers are set up (Geo Gaming Hub " + OdySee.Games.Compatibility.LayerPack.Version + " packages: geo-11, OGL3D, VK3D, DX12_3D, dgVoodoo2). In Games, every game shows its layer; Play in 3D installs it and removes it afterwards."
+                : "Not set up yet. Download the 3D layer packages (Geo Gaming Hub " + OdySee.Games.Compatibility.LayerPack.Version + ", " + mb.ToString("0") + " MB from GitHub); everything else is automatic.";
+            BtnGeo11Download.Content = ok ? "Download again" : "Download 3D layers";
+            if (!OdySee.Proxy.HubInstallation.SrPlatformInstalled) TxtGeo11Status.Text += " Needs Samsung's Odyssey 3D Hub (LeiaSR runtime) for glasses-free 3D.";
+        }
+
+        private async void Geo11Download_Click(object sender, RoutedEventArgs e)
+        {
+            double mb = OdySee.Games.Compatibility.LayerPack.SizeBytes / 1048576.0;
+            var ask = MessageBox.Show(this,
+                "OdySee will download the Geo Gaming Hub " + OdySee.Games.Compatibility.LayerPack.Version + " release (" + mb.ToString("0") + " MB) from\n" + OdySee.Games.Compatibility.LayerPack.ReleaseUrl +
+                "\n\nIts packages belong to their authors and their licences apply: geo-11 (geo-11 team), Unity / UE4 Universal Fix (LOSTI and others), dgVoodoo2 (Dege), " +
+                "SRWeave, OGL3D and DX12_3D (MIT), VK3D (licence not stated), DXVK (zlib). Files go to " + OdySee.Games.Compatibility.LayerPack.ToolsRoot +
+                " and are copied into a game folder only while that game runs.\n\nDownload now?",
+                "Download 3D layers", MessageBoxButton.OKCancel, MessageBoxImage.Information);
+            if (ask != MessageBoxResult.OK) return;
+            BtnGeo11Download.IsEnabled = false; PrgGeo11.Visibility = Visibility.Visible; PrgGeo11.Value = 0;
+            TxtGeo11Status.Text = "Downloading the 3D layer packages …";
+            try
+            {
+                await OdySee.Games.Compatibility.LayerPack.DownloadAsync(new Progress<double>(v => PrgGeo11.Value = v));
+                Log("3D layers: Geo Gaming Hub " + OdySee.Games.Compatibility.LayerPack.Version + " downloaded to " + OdySee.Games.Compatibility.LayerPack.ToolsRoot);
+                ScanGames_Click(null, null);
+            }
+            catch (Exception ex) { Log("3D layers download: " + ex.Message); MessageBox.Show(this, ex.Message, "Download failed", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            finally { BtnGeo11Download.IsEnabled = true; PrgGeo11.Visibility = Visibility.Collapsed; RefreshGeo11Status(); }
+        }
+    }
+}

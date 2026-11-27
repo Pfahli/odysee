@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OdySee Hub – 3D Display</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0D11}
+a{color:#7DF3FA}a:hover{color:#B6F9FC}
+</style>
+</helmet>
+<div style="min-height: 800px; display: flex; flex-wrap: wrap; background: radial-gradient(1200px 600px at 75% -10%, #0E2A33 0%, #0B0D11 60%); font-family: Inter, system-ui, sans-serif; color: #E8EBF0">
+  <nav aria-label="Main" style="flex: 1 1 220px; max-width: 240px; box-sizing: border-box; padding: 28px 16px; display: flex; flex-direction: column; gap: 6px; border-right: 1px solid #1C2029; background: rgba(13,15,20,0.85)">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 10px 24px">
+      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="3" y="6" width="24" height="16" rx="4" fill="none" stroke="{{accent}}" stroke-width="2"></rect><path d="M10 26h10" stroke="{{accent}}" stroke-width="2" stroke-linecap="round"></path><circle cx="12" cy="14" r="2.2" fill="{{accent}}"></circle><circle cx="18" cy="14" r="2.2" fill="{{accent}}" opacity="0.55"></circle></svg>
+      <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 21px">OdySee<span style="color: {{accent}}"> Hub</span></span>
+    </div>
+    <a href="Main.dc.html" style="padding: 12px 14px; border-radius: 12px; text-decoration: none; color: #C3C9D4; font-size: 14px">Dashboard</a>
+    <a href="Display3D.dc.html" style="padding: 12px 14px; border-radius: 12px; text-decoration: none; color: #0B0D11; background: {{accent}}; font-weight: 600; font-size: 14px; box-shadow: 0 0 24px rgba(0,229,240,0.35)">3D Display</a>
+    <a href="Picture.dc.html" style="padding: 12px 14px; border-radius: 12px; text-decoration: none; color: #C3C9D4; font-size: 14px">Picture</a>
+    <a href="Tracking.dc.html" style="padding: 12px 14px; border-radius: 12px; text-decoration: none; color: #C3C9D4; font-size: 14px">Tracking &amp; Weaving</a>
+    <span style="padding: 12px 14px; color: #8A93A3; font-size: 14px">Automation</span>
+    <span style="padding: 12px 14px; color: #8A93A3; font-size: 14px">Diagnostics</span>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px; display: flex; flex-direction: column; gap: 20px">
+    <header>
+      <div style="font-size: 13px; color: #9AA3B2; letter-spacing: 1.6px; text-transform: uppercase">Settings</div>
+      <h1 style="margin: 4px 0 0; font-family: 'Space Grotesk', sans-serif; font-size: 34px; font-weight: 600">3D Display</h1>
+    </header>
+
+    <section style="padding: 24px; border-radius: 20px; background: #13161D; border: 1px solid #1F242E; display: flex; flex-direction: column; gap: 14px">
+      <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">How 3D is switched</h2>
+      <div role="radiogroup" aria-label="3D control method" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+        <label style="padding: 16px; border-radius: 16px; border: 1.5px solid {{accent}}; background: rgba(0,229,240,0.07); display: flex; gap: 10px; cursor: pointer"><input type="radio" name="m" checked style="accent-color: {{accent}}"><span><span style="display: block; font-weight: 600">Monitor 3D flag</span><span style="font-size: 13px; color: #9AA3B2">Direct USB command (MediaTek). Instant, confirmed.</span></span></label>
+        <label style="padding: 16px; border-radius: 16px; border: 1px solid #262C37; display: flex; gap: 10px; cursor: pointer"><input type="radio" name="m" style="accent-color: {{accent}}"><span><span style="display: block; font-weight: 600">SR lens hint</span><span style="font-size: 13px; color: #9AA3B2">Asks the LeiaSR runtime. Works on every SR display.</span></span></label>
+        <label style="padding: 16px; border-radius: 16px; border: 1px solid #262C37; display: flex; gap: 10px; cursor: pointer"><input type="radio" name="m" style="accent-color: {{accent}}"><span><span style="display: block; font-weight: 600">Both</span><span style="font-size: 13px; color: #9AA3B2">Hint the runtime and set the flag.</span></span></label>
+      </div>
+    </section>
+
+    <section style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+      <div style="padding: 24px; border-radius: 20px; background: #13161D; border: 1px solid #1F242E; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Watchdog keep-alive</h2>
+          <label style="display: flex; align-items: center; gap: 8px; font-size: 14px"><input type="checkbox" checked style="width: 20px; height: 20px; accent-color: {{accent}}">On</label></div>
+        <p style="margin: 0; font-size: 14px; color: #9AA3B2; line-height: 1.5">Keeps 3D alive while OdySee runs. If the app crashes, the monitor falls back to 2D.</p>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+          <label style="font-size: 13px; color: #C3C9D4; display: flex; flex-direction: column; gap: 6px">Kick every (ms)<input type="number" value="2000" style="min-height: 40px; border-radius: 12px; background: #0F1217; color: #E8EBF0; border: 1px solid #2A303B; padding: 0 12px"></label>
+          <label style="font-size: 13px; color: #C3C9D4; display: flex; flex-direction: column; gap: 6px">Timeout (ms)<input type="number" value="5000" style="min-height: 40px; border-radius: 12px; background: #0F1217; color: #E8EBF0; border: 1px solid #2A303B; padding: 0 12px"></label>
+        </div>
+      </div>
+      <div style="padding: 24px; border-radius: 20px; background: #13161D; border: 1px solid #1F242E; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Shortcuts</h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: #C3C9D4">Toggle 3D<span style="display: flex; gap: 6px"><kbd style="padding: 6px 10px; border-radius: 8px; background: #0F1217; border: 1px solid #2A303B; font-family: Inter, sans-serif">Ctrl</kbd><kbd style="padding: 6px 10px; border-radius: 8px; background: #0F1217; border: 1px solid #2A303B; font-family: Inter, sans-serif">Alt</kbd><kbd style="padding: 6px 10px; border-radius: 8px; background: #0F1217; border: 1px solid {{accent}}; color: #9FF6FB; font-family: Inter, sans-serif">D</kbd></span></div>
+        <label style="display: flex; align-items: center; gap: 10px; font-size: 14px; color: #C3C9D4"><input type="checkbox" checked style="width: 20px; height: 20px; accent-color: {{accent}}">Start the MediaTek proxy automatically</label>
+        <label style="display: flex; align-items: center; gap: 10px; font-size: 14px; color: #C3C9D4"><input type="checkbox" style="width: 20px; height: 20px; accent-color: {{accent}}">Start OdySee Hub with Windows</label>
+      </div>
+    </section>
+
+    <section style="padding: 24px; border-radius: 20px; background: #13161D; border: 1px solid #1F242E; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px"><h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Auto 3D per app</h2>
+        <button type="button" style="min-height: 40px; padding: 0 16px; border-radius: 12px; border: 1px solid #2A3E45; background: transparent; color: #9FF6FB; font-size: 14px">+ Add foreground app</button></div>
+      <div style="display: flex; flex-wrap: wrap; gap: 10px">
+        <span style="padding: 8px 14px; border-radius: 99px; background: #0F1217; border: 1px solid #2A303B; font-size: 14px">Palworld-Win64-Shipping</span>
+        <span style="padding: 8px 14px; border-radius: 99px; background: #0F1217; border: 1px solid #2A303B; font-size: 14px">Cyberpunk2077</span>
+        <span style="padding: 8px 14px; border-radius: 99px; background: #0F1217; border: 1px solid #2A303B; font-size: 14px">mpv</span>
+      </div>
+      <label style="display: flex; align-items: center; gap: 10px; font-size: 14px; color: #C3C9D4"><input type="checkbox" checked style="width: 20px; height: 20px; accent-color: {{accent}}">Switch back to 2D when another app is in front</label>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#00E5F0","options":["#00E5F0","#7C9CFF","#A78BFA","#5EEAD4"]},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { accent: this.props.accent ?? '#00E5F0' };
+  }
+}
+</script>
+</body>
+</html>
