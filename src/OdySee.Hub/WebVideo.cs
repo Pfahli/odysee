@@ -53,6 +53,20 @@ namespace OdySee.HubApp
             return !string.IsNullOrEmpty(u.Host);
         }
 
+        private static readonly string[] Broadcasters =
+        {
+            "ardmediathek.de", "ard.de", "daserste.de", "tagesschau.de", "zdf.de", "arte.tv", "3sat.de", "br.de", "ndr.de", "wdr.de", "mdr.de", "swr.de",
+            "hr.de", "rbb-online.de", "sr.de", "radiobremen.de", "kika.de", "phoenix.de", "funk.net", "dw.com", "srf.ch", "play.srf.ch", "orf.at", "tvthek.orf.at",
+        };
+
+        /// <summary>A public broadcaster's media library (ARD, ZDF, arte, 3sat, SRF, ORF …): its videos are films or shows, not web clips.</summary>
+        public static bool IsBroadcaster(string link)
+        {
+            if (!IsLink(link) || !Uri.TryCreate(link.Trim(), UriKind.Absolute, out var u)) return false;
+            string h = u.Host.ToLowerInvariant();
+            return Broadcasters.Any(b => h == b || h.EndsWith("." + b));
+        }
+
         /// <summary>YouTube or Vimeo (the sites with special handling: sign-in hints, Vimeo's embed fallback).</summary>
         public static bool IsKnownHost(string link) =>
             Uri.TryCreate(link, UriKind.Absolute, out var u) && Hosts.Any(x => u.Host.ToLowerInvariant() == x || u.Host.ToLowerInvariant().EndsWith("." + x));

@@ -27,6 +27,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         PreloadSystemVcRuntime();
+        Lang.Init(HubConfig.Load().Language);                                   // the UI language, before any window is built
 #if HAS_ONNX
         OdySee.Convert.Native.SystemCursor.RestoreIfLeftHidden(); // a previous run may have hidden the mouse pointer and crashed
 #endif
@@ -38,6 +39,8 @@ public partial class App : Application
         if (r >= 0 && r + 1 < e.Args.Length) { HandArt.RenderSheet(e.Args[r + 1]); Shutdown(); return; } // debug: hand model sheet
         int g = Array.IndexOf(e.Args, "--render-glyphs");
         if (g >= 0 && g + 2 < e.Args.Length) { RenderGlyphs(e.Args[g + 1], e.Args[g + 2]); Shutdown(); return; } // debug: icon check
+        // demo mode (screenshots): placeholder libraries, built once before the window loads them
+        if (Demo.On) Demo.Prepare(HubConfig.Load().TmdbApiKey, s => System.Diagnostics.Debug.WriteLine(s));
         base.OnStartup(e);
     }
 

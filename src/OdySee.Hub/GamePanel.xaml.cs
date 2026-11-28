@@ -40,6 +40,7 @@ namespace OdySee.HubApp
         public GamePanel()
         {
             InitializeComponent();
+            Lang.Apply(this);
             _timer.Tick += (_, __) => Refresh();
             Closed += (_, __) => { _timer.Stop(); _link?.Dispose(); _link = null; };
         }
@@ -47,11 +48,35 @@ namespace OdySee.HubApp
         public bool IsConnectedTo(int pid) => _link != null && _link.Pid == pid;
 
         /// <summary>Shows the panel for <paramref name="link"/> (takes ownership) next to the game window.</summary>
+        /// <summary>Called from the offer: start 2D -> 3D (sbs = the screen is already side by side) or open its settings.</summary>
+        public Action<bool> StartConversion = _ => { };
+        public Action OpenConversionSettings = () => { };
+
+        /// <summary>Nothing is in 3D: offer OdySee's own 2D -> 3D conversion.</summary>
+        public void ShowOffer(IntPtr window, string hotkeyText)
+        {
+            _link?.Dispose(); _link = null; _conv = null;
+            PnlOffer.Visibility = Visibility.Visible;
+            PnlSwitches.Visibility = PnlGeo11.Visibility = PnlGeoKeys.Visibility = PnlReShade.Visibility = PnlWeave.Visibility = PnlConv.Visibility = Visibility.Collapsed;
+            BtnSave.Visibility = Visibility.Collapsed;
+            TxtGame.Text = Lang.T("Not in 3D");
+            TxtStatus.Text = "";
+            TxtHint.Text = hotkeyText + " or Esc closes.";
+            if (!IsVisible) Show();
+            Place(window);
+            Activate();
+        }
+
+        private void Offer2D_Click(object sender, RoutedEventArgs e) { Close(); StartConversion(false); }
+        private void OfferSbs_Click(object sender, RoutedEventArgs e) { Close(); StartConversion(true); }
+        private void OfferSettings_Click(object sender, RoutedEventArgs e) { Close(); OpenConversionSettings(); }
+
         /// <summary>Shows the panel for OdySee's own conversion / SBS weaving (no game layer).</summary>
         public void ShowForConverter(ConverterPanelSource source, IntPtr window, string hotkeyText)
         {
             _link?.Dispose(); _link = null;
             _conv = source;
+            PnlOffer.Visibility = Visibility.Collapsed; PnlSwitches.Visibility = Visibility.Visible;
             PnlGeo11.Visibility = PnlGeoKeys.Visibility = PnlReShade.Visibility = PnlWeave.Visibility = Visibility.Collapsed;
             BtnSave.Visibility = Visibility.Collapsed;
             PnlConv.Visibility = source.GetDepth != null ? Visibility.Visible : Visibility.Collapsed;
@@ -81,8 +106,9 @@ namespace OdySee.HubApp
         {
             _link?.Dispose();
             _conv = null;
+            PnlOffer.Visibility = Visibility.Collapsed; PnlSwitches.Visibility = Visibility.Visible;
             PnlConv.Visibility = Visibility.Collapsed; PnlWeave.Visibility = Visibility.Visible; BtnSave.Visibility = Visibility.Visible;
-            if (Geo11 != null) { SldConv.Maximum = 8; _ = Geo11.HideValuesAsync(); }   // Geo-11's own green value display off: the panel shows them
+            if (Geo11 != null) { SldConv.Maximum = 8; Geo11.HideValues(); }   // Geo-11's own green value display off: the panel shows the values
             _link = link; _lastSeq = -1; _staleTicks = 0; _uniformSignature = null;
             TxtHint.Text = hotkeyText + " or Esc closes. Changes apply at once; “Save” keeps them for the next start.";
             LoadControl();
@@ -122,7 +148,7 @@ namespace OdySee.HubApp
             ChkLens.IsChecked = c.Lens;
             ChkReShadeFx.IsChecked = c.ReShadeEffects;
             SldLatency.Value = c.LatencyFrames; TxtLatency.Text = c.LatencyFrames.ToString();
-            if (c.Separation >= 0) { SldSep.Value = c.Separation; TxtSep.Text = c.Separation.ToString("0") + " %"; }
+            if (c.Separation >= 0) { SldSep.Value = SepToPos(c.Separation); TxtSep.Text = SepText(c.Separation); }
             if (c.Convergence >= 0) { SldConv.Value = c.Convergence; TxtConv.Text = c.Convergence.ToString("0.00"); }
             _updating = false;
         }
@@ -133,7 +159,7 @@ namespace OdySee.HubApp
             if (_link == null) return;
             LayerStatus s;
             try { s = _link.ReadStatus(); } catch { Close(); return; }
-            if (s.Seq == _lastSeq) { if (++_staleTicks > 16) { TxtStatus.Text = "The game does not respond (closed or paused in the background)."; } }
+            if (s.Seq == _lastSeq) { if (++_staleTicks > 16) { TxtStatus.Text = Lang.T("The game does not respond (closed or paused in the background)."); } }
             else _staleTicks = 0;
             _lastSeq = s.Seq;
             TxtGame.Text = string.IsNullOrEmpty(s.ExeName) ? "Game" : System.IO.Path.GetFileNameWithoutExtension(s.ExeName);
@@ -152,15 +178,15 @@ namespace OdySee.HubApp
             PnlGeoKeys.Visibility = !s.Geo11 && !viaKeys && s.Api == 11 && s.ReShade == 0 ? Visibility.Visible : Visibility.Collapsed;
             if (viaKeys)
             {
-                if (!SldSep.IsMouseCaptureWithin && !SldSep.IsKeyboardFocusWithin && _geoTimer?.IsEnabled != true) SldSep.Value = Geo11.Separation;
-                if (!SldConv.IsMouseCaptureWithin && !SldConv.IsKeyboardFocusWithin && _geoTimer?.IsEnabled != true) SldConv.Value = Math.Min(SldConv.Maximum, Geo11.Convergence);
-                TxtSep.Text = SldSep.Value.ToString("0") + " %"; TxtConv.Text = SldConv.Value.ToString("0.00");
+                if (!SldSep.IsMouseCaptureWithin && !SldSep.IsKeyboardFocusWithin) SldSep.Value = SepToPos(Geo11.Separation);
+                if (!SldConv.IsMouseCaptureWithin && !SldConv.IsKeyboardFocusWithin) SldConv.Value = Math.Min(SldConv.Maximum, Geo11.Convergence);
+                TxtSep.Text = SepText(Geo11.Separation); TxtConv.Text = Geo11.Convergence.ToString("0.00");
             }
             else if (s.Geo11)
             {
-                if (!SldSep.IsMouseCaptureWithin && !SldSep.IsKeyboardFocusWithin) { SldSep.Value = s.Separation; }
+                if (!SldSep.IsMouseCaptureWithin && !SldSep.IsKeyboardFocusWithin) { SldSep.Value = SepToPos(s.Separation); }
                 if (!SldConv.IsMouseCaptureWithin && !SldConv.IsKeyboardFocusWithin) { SldConv.Value = Math.Min(SldConv.Maximum, s.Convergence); }
-                TxtSep.Text = s.Separation.ToString("0") + " %"; TxtConv.Text = s.Convergence.ToString("0.00");
+                TxtSep.Text = SepText(s.Separation); TxtConv.Text = s.Convergence.ToString("0.00");
             }
             PnlReShade.Visibility = s.ReShade == 2 && s.Uniforms.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (s.ReShade == 2) BuildUniforms(s.Uniforms);
@@ -175,7 +201,7 @@ namespace OdySee.HubApp
                 _uniformSignature = sig;
                 PnlUniforms.Children.Clear(); _uniformRows.Clear();
                 var effects = list.Select(u => u.Effect).Distinct().ToList();
-                TxtReShadeHead.Text = "DEPTH SHADER · " + (effects.Count == 1 && effects[0].Length > 0 ? System.IO.Path.GetFileNameWithoutExtension(effects[0]).ToUpperInvariant() : "RESHADE");
+                TxtReShadeHead.Text = Lang.T("DEPTH SHADER · ") + (effects.Count == 1 && effects[0].Length > 0 ? System.IO.Path.GetFileNameWithoutExtension(effects[0]).ToUpperInvariant() : "RESHADE");
                 foreach (var u in list)
                 {
                     int index = u.Index;
@@ -253,26 +279,26 @@ namespace OdySee.HubApp
         private void Geo_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (TxtSep == null || TxtConv == null) return;
-            TxtSep.Text = SldSep.Value.ToString("0") + " %"; TxtConv.Text = SldConv.Value.ToString("0.00");
+            float sep = PosToSep(SldSep.Value);
+            TxtSep.Text = SepText(sep); TxtConv.Text = SldConv.Value.ToString("0.00");
             if (_updating) return;
             if (Geo11 != null && _link != null && !_link.ReadStatus().Geo11)
             {
-                // key bridge: send the steps a moment after the slider stops moving
-                if (_geoTimer == null)
-                {
-                    _geoTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-                    _geoTimer.Tick += (_, __) => { _geoTimer.Stop(); _ = Geo11?.SetAsync((float)SldSep.Value, (float)SldConv.Value); };
-                }
-                _geoTimer.Stop(); _geoTimer.Start();
+                // key bridge: sent at once; while a send runs only the newest value is kept, so dragging stays smooth
+                Geo11.Set(sep, (float)SldConv.Value);
                 return;
             }
-            if (sender == SldSep) Write(c => c.Separation = (float)Math.Round(SldSep.Value, 1));
+            if (sender == SldSep) Write(c => c.Separation = (float)Math.Round(sep, 1));
             else Write(c => c.Convergence = (float)Math.Round(SldConv.Value, 3));
         }
 
+        // depth slider: position 0..1, depth = 100 * position² — the first third of the slider covers 0 … 11 %
+        private static double SepToPos(float sep) => Math.Sqrt(Math.Clamp(sep, 0, 100) / 100.0);
+        private static float PosToSep(double pos) => (float)Math.Round(100 * pos * pos, 1);
+        private static string SepText(float sep) => (sep < 10 ? sep.ToString("0.0") : sep.ToString("0")) + " %";
+
         /// <summary>Geo-11 key bridge for the running Geo-11 game (null otherwise).</summary>
         public Geo11Keys Geo11 { get; set; }
-        private DispatcherTimer _geoTimer;
 
         private void Latency_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
@@ -284,9 +310,9 @@ namespace OdySee.HubApp
         private void Save_Click(object sender, RoutedEventArgs e)
         {
             _link?.SaveDefaults();
-            _ = Geo11?.SaveAsync();   // Geo-11 keeps depth / convergence in d3dx_user.ini
+            Geo11?.Save();   // Geo-11 reads depth / convergence from d3dx_user.ini at the next start
             Log("in-game 3D settings saved for " + TxtGame.Text);
-            TxtHint.Text = "Saved: these settings are used the next time the game starts.";
+            TxtHint.Text = Lang.T("Saved: these settings are used the next time the game starts.");
         }
 
         private void Close_Click(object sender, RoutedEventArgs e) => Close();

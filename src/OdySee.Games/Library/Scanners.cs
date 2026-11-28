@@ -4,7 +4,7 @@ using Microsoft.Win32;
 
 namespace OdySee.Games.Library
 {
-    public enum GameStore { Manual, Steam, Epic, Gog }
+    public enum GameStore { Manual, Steam, Epic, Gog, Xbox }
 
     /// <summary>An installed game found on this PC.</summary>
     public sealed class InstalledGame
@@ -14,6 +14,8 @@ namespace OdySee.Games.Library
         public string Title { get; set; }
         public string InstallDir { get; set; }
         public string LaunchExe { get; set; }        // full path when known
+        /// <summary>Started through the shell instead of the exe (Xbox app games: shell:AppsFolder\Family!App).</summary>
+        public string LaunchUri { get; set; }
         public string Key => Store + ":" + (StoreId ?? InstallDir);
         public override string ToString() => $"[{Store}] {Title} ({StoreId}) {InstallDir}";
     }
@@ -149,10 +151,114 @@ namespace OdySee.Games.Library
         }
     }
 
+    /// <summary>
+    /// Games from the Xbox app / Microsoft Store (GDK games: Minecraft, Flight Simulator …). The installed packages are listed
+    /// in the app model repository; a package with a MicrosoftGame.config is a game, and that file names the real exe. They are
+    /// started through their app link. Minecraft: Java Edition runs in the Java runtime the Minecraft Launcher keeps in its
+    /// local cache, so that javaw.exe is the game exe (an OpenGL game).
+    /// </summary>
+    public sealed class XboxScanner : IGameScanner
+    {
+        public GameStore Store => GameStore.Xbox;
+        private const string Repo = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
+        private const string LauncherPackage = "Microsoft.4297127D64EC6";        // the Minecraft Launcher: a launcher, not a game
+
+        public IEnumerable<InstalledGame> Scan()
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(Repo);
+            if (k == null) yield break;
+            var best = new Dictionary<string, (Version v, InstalledGame g)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var full in k.GetSubKeyNames())
+            {
+                var parts = full.Split('_');
+                if (parts.Length < 5 || parts[0].Equals(LauncherPackage, StringComparison.OrdinalIgnoreCase)) continue;
+                InstalledGame g = null;
+                try { g = Read(k, full, parts); } catch { }
+                if (g == null) continue;
+                Version.TryParse(parts[1], out var v);
+                string family = parts[0] + "_" + parts[^1];
+                if (!best.TryGetValue(family, out var old) || (v ?? new Version()) > (old.v ?? new Version())) best[family] = (v, g);
+            }
+            foreach (var x in best.Values) yield return x.g;
+        }
+
+        private static InstalledGame Read(RegistryKey repo, string full, string[] parts)
+        {
+            using var p = repo.OpenSubKey(full);
+            string dir = p?.GetValue("PackageRootFolder") as string, name = p?.GetValue("DisplayName") as string;
+            if (dir == null || !Directory.Exists(dir)) return null;
+            string cfg = Path.Combine(dir, "MicrosoftGame.config");
+            if (!File.Exists(cfg)) return null;                                   // not a game
+            var doc = System.Xml.Linq.XDocument.Load(cfg);
+            var exe = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "Executable");
+            string exeName = exe?.Attribute("Name")?.Value, appId = exe?.Attribute("Id")?.Value;
+            if (string.IsNullOrEmpty(appId))                                     // the app id from the package manifest
+            {
+                string man = Path.Combine(dir, "AppxManifest.xml");
+                if (File.Exists(man)) appId = System.Xml.Linq.XDocument.Load(man).Descendants().FirstOrDefault(e => e.Name.LocalName == "Application")?.Attribute("Id")?.Value;
+            }
+            if (string.IsNullOrEmpty(appId)) return null;
+            if (string.IsNullOrWhiteSpace(name) || name.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase)) name = parts[0];
+            string family = parts[0] + "_" + parts[^1];
+            var g = new InstalledGame
+            {
+                Store = GameStore.Xbox, StoreId = family + "!" + appId, Title = name, InstallDir = dir,
+                LaunchUri = "shell:AppsFolder\\" + family + "!" + appId,
+            };
+            string real = exeName != null ? Path.Combine(dir, exeName) : null;
+            if (real != null && File.Exists(real) && !exeName.Contains("Placeholder", StringComparison.OrdinalIgnoreCase)) g.LaunchExe = real;
+            if (parts[0].Equals("Microsoft.MinecraftJavaEdition", StringComparison.OrdinalIgnoreCase))
+            {
+                var java = MinecraftJava();
+                if (java == null) return g;                                      // never played yet: the runtime comes with the first start
+                g.LaunchExe = java; g.InstallDir = Path.GetDirectoryName(java);
+                // the Java Edition app is only a stub that opens the download website: the game starts from the Minecraft Launcher
+                g.LaunchUri = "shell:AppsFolder\\" + LauncherPackage + "_8wekyb3d8bbwe!Minecraft";
+            }
+            return g;
+        }
+
+        /// <summary>The newest javaw.exe of the Java runtimes the Minecraft Launcher downloaded.</summary>
+        public static string MinecraftJava()
+        {
+            var roots = new[]
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages", LauncherPackage + "_8wekyb3d8bbwe", "LocalCache", "Local", "runtime"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft", "runtime"),
+            };
+            // the Java the newest installed Minecraft version asks for (versions\<id>\<id>.json: javaVersion.component); the
+            // launcher downloads a new runtime when a version needs one (26.x: java-runtime-epsilon), so the newest file is not it
+            try
+            {
+                string versions = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft", "versions");
+                var newest = Directory.Exists(versions) ? new DirectoryInfo(versions).GetDirectories().OrderByDescending(d => d.LastWriteTimeUtc)
+                    .Select(d => Path.Combine(d.FullName, d.Name + ".json")).FirstOrDefault(File.Exists) : null;
+                if (newest != null)
+                {
+                    using var doc = JsonDocument.Parse(File.ReadAllText(newest));
+                    if (doc.RootElement.TryGetProperty("javaVersion", out var jv) && jv.TryGetProperty("component", out var comp) && comp.GetString() is string c)
+                        foreach (var r in roots)
+                        {
+                            string javaw = Path.Combine(r, c, "windows-x64", c, "bin", "javaw.exe");
+                            if (File.Exists(javaw)) return javaw;
+                        }
+                }
+            }
+            catch { }
+            var opts = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 5, IgnoreInaccessible = true, MatchCasing = MatchCasing.CaseInsensitive };
+            return roots.Where(Directory.Exists).SelectMany(r => Directory.EnumerateFiles(r, "javaw.exe", opts))
+                .OrderByDescending(f => File.GetLastWriteTimeUtc(f)).FirstOrDefault();
+        }
+
+        /// <summary>Inside the protected app folder (WindowsApps, XboxGames): nothing can be placed next to the exe there.</summary>
+        public static bool Protected(string exe) =>
+            exe != null && (exe.Contains("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase) || exe.Contains("\\XboxGames\\", StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>Runs every scanner; one failing store never breaks the others.</summary>
     public sealed class GameLibrary
     {
-        public List<IGameScanner> Scanners { get; } = new List<IGameScanner> { new SteamScanner(), new EpicScanner(), new GogScanner() };
+        public List<IGameScanner> Scanners { get; } = new List<IGameScanner> { new SteamScanner(), new EpicScanner(), new GogScanner(), new XboxScanner() };
 
         public List<InstalledGame> ScanAll(Action<string> log = null)
         {

@@ -41,7 +41,7 @@ namespace OdySee.HubApp
             _depthModels = OdySee.Convert.DepthModelCatalog.Find();
             CmbDepthModel.ItemsSource = _depthModels.Select(m => m.ToString()).ToList();
             CmbDepthModel.SelectedIndex = Math.Min(sel, _depthModels.Count - 1);
-            if (_conv == null) TxtConvStats.Text = "Stopped. Models: " + _depthModels.Count(m => m.Available) + " of " + _depthModels.Count + " available.";
+            if (_conv == null) TxtConvStats.Text = Lang.T("Stopped. Models: ") + _depthModels.Count(m => m.Available) + " of " + _depthModels.Count + " available.";
             TxtModelAdvice.Text = OdySee.Convert.ModelAdvice.Short(_depthModels);
             TxtModelAdvice.ToolTip = OdySee.Convert.ModelAdvice.Guide(_depthModels);
             ConvModel_Changed(null, null);
@@ -85,7 +85,7 @@ namespace OdySee.HubApp
                     $"{m.Name} is licensed {m.License}: personal and other non-commercial use only. OdySee does not ship it; you download it from huggingface.co/{m.Repo} ({m.TotalBytes / 1e6:0} MB).\n\nAccept the licence and download?",
                     "Non-commercial model licence", MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
             _dlCts = new CancellationTokenSource();
-            BtnDlModel.Content = "Cancel"; PrgDl.Visibility = Visibility.Visible; PrgDl.Value = 0; CmbDlModel.IsEnabled = false;
+            BtnDlModel.Content = Lang.T("Cancel"); PrgDl.Visibility = Visibility.Visible; PrgDl.Value = 0; CmbDlModel.IsEnabled = false;
             var prog = new Progress<(long done, long total)>(p => { PrgDl.Value = p.total > 0 ? (double)p.done / p.total : 0; TxtDl.Text = $"Downloading {m.Name}: {p.done / 1e6:0} / {p.total / 1e6:0} MB"; });
             try
             {
@@ -93,8 +93,8 @@ namespace OdySee.HubApp
                 Log($"models: {m.Name} downloaded and verified");
                 TxtDl.Text = m.Name + " installed (SHA-256 verified).";
             }
-            catch (OperationCanceledException) { TxtDl.Text = "Download cancelled."; }
-            catch (Exception ex) { TxtDl.Text = "Download failed: " + ex.Message; Log("models: " + ex.Message); }
+            catch (OperationCanceledException) { TxtDl.Text = Lang.T("Download cancelled."); }
+            catch (Exception ex) { TxtDl.Text = Lang.T("Download failed: ") + ex.Message; Log("models: " + ex.Message); }
             finally
             {
                 _dlCts = null; PrgDl.Visibility = Visibility.Collapsed; CmbDlModel.IsEnabled = true;
@@ -129,7 +129,7 @@ namespace OdySee.HubApp
         {
 #if HAS_ONNX
             var (m, h, why) = OdySee.Convert.ModelAdvice.Recommend(use, _depthModels);
-            if (m == null) { TxtConvStats.Text = "No depth model available."; return; }
+            if (m == null) { TxtConvStats.Text = Lang.T("No depth model available."); return; }
             CmbDepthModel.SelectedIndex = _depthModels.IndexOf(m);
             if (m.FixedWidth == 0) CmbDepthQuality.SelectedIndex = h >= 518 ? 2 : h >= 392 ? 1 : 0;
             if (use == OdySee.Convert.UseCase.Games) ChkConvVsync.IsChecked = true;
@@ -216,7 +216,7 @@ namespace OdySee.HubApp
             bool sbsInput = ChkConvSbsInput.IsChecked == true;
             int mi = CmbDepthModel.SelectedIndex;
             bool haveModel = mi >= 0 && mi < _depthModels.Count && _depthModels[mi].Available;
-            if (!sbsInput && !haveModel) { TxtConvStats.Text = "Pick an available depth model."; return; }
+            if (!sbsInput && !haveModel) { TxtConvStats.Text = Lang.T("Pick an available depth model."); return; }
             int oi = CmbConvOutput.SelectedIndex;
             var opt = new OdySee.Convert.ConverterOptions
             {
@@ -238,14 +238,14 @@ namespace OdySee.HubApp
             // side-by-side output on an Odyssey 3D: weave it ourselves (glasses-free 3D in the window or full screen)
             bool ownWeave = CmbConvFormat.SelectedIndex == 0 && PrepareOwnWeave(opt, "2D → 3D");
             var conv = new OdySee.Convert.StereoConverter(opt);
-            conv.Failed += ex => Dispatcher.BeginInvoke(new Action(() => { Log("2D→3D: " + ex.Message); TxtConvStats.Text = "Error: " + ex.Message; }));
+            conv.Failed += ex => Dispatcher.BeginInvoke(new Action(() => { Log("2D→3D: " + ex.Message); TxtConvStats.Text = Lang.T("Error: ") + ex.Message; }));
             conv.Stopped += () => Dispatcher.BeginInvoke(new Action(() => { if (_conv == conv) ConvStop(); }));
             conv.SnapshotSaved += p => Dispatcher.BeginInvoke(new Action(() => Log("2D→3D: snapshot saved to " + p)));
             _conv = conv;
             ConvApplyLive();
             conv.Start();
             if (ownWeave) _ = Task.Delay(3000).ContinueWith(_ => Dispatcher.BeginInvoke(new Action(() => { if (conv.Stats.Weaver != null) Log("2D→3D: " + conv.Stats.Weaver); })));
-            BtnConvStart.Content = "Stop";
+            BtnConvStart.Content = Lang.T("Stop");
             _convTimer.Start();
             Log($"2D→3D: started ({(sbsInput ? "SBS mode, weave only" : opt.Model.Name)}, source {opt.SourceMonitor ?? "primary"}, output {opt.OutputMonitor ?? "preview window"})");
 #endif
@@ -256,8 +256,8 @@ namespace OdySee.HubApp
 #if HAS_ONNX
             var c = _conv; _conv = null; _convFlat = false;
             _convTimer?.Stop();
-            BtnConvStart.Content = "Start";
-            if (c != null) { Task.Run(() => c.Stop()); TxtConvStats.Text = "Stopped."; Log("2D→3D: stopped"); }
+            BtnConvStart.Content = Lang.T("Start");
+            if (c != null) { Task.Run(() => c.Stop()); TxtConvStats.Text = Lang.T("Stopped."); Log("2D→3D: stopped"); }
             if (_playerConv == null) StopOdysseyWeave(); // back to 2D if we switched 3D on for weaving
 #endif
         }

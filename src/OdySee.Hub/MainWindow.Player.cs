@@ -35,7 +35,7 @@ namespace OdySee.HubApp
                 else { _pendingSubs = file; TxtSubStatus.Text = $"Subtitles {how}: {Path.GetFileName(file)} (shown with the next video)"; }
                 Log("player: subtitles " + how + ": " + file);
             }
-            catch (Exception ex) { TxtSubStatus.Text = "Cannot read the subtitles: " + ex.Message; }
+            catch (Exception ex) { TxtSubStatus.Text = Lang.T("Cannot read the subtitles: ") + ex.Message; }
 #endif
         }
         private string _pendingSubs;
@@ -102,9 +102,9 @@ namespace OdySee.HubApp
 
         private async void SubDownload_Click(object sender, RoutedEventArgs e)
         {
-            if (_playerFile == null) { TxtSubStatus.Text = "Play a video first, then download its subtitles."; return; }
-            if (string.IsNullOrWhiteSpace(_cfg.OpenSubtitlesApiKey)) { TxtSubStatus.Text = "Enter your OpenSubtitles API key under Tools → Online services (free at opensubtitles.com)."; return; }
-            BtnSubDownload.IsEnabled = false; TxtSubStatus.Text = "Searching OpenSubtitles …";
+            if (_playerFile == null) { TxtSubStatus.Text = Lang.T("Play a video first, then download its subtitles."); return; }
+            if (string.IsNullOrWhiteSpace(_cfg.OpenSubtitlesApiKey)) { TxtSubStatus.Text = Lang.T("Enter your OpenSubtitles API key under Tools → Online services (free at opensubtitles.com)."); return; }
+            BtnSubDownload.IsEnabled = false; TxtSubStatus.Text = Lang.T("Searching OpenSubtitles …");
             try
             {
                 bool web = WebVideo.IsLink(_playerFile);
@@ -112,7 +112,7 @@ namespace OdySee.HubApp
                 UseSubtitles(file, "downloaded");
                 TxtSubStatus.Text += " · " + info;
             }
-            catch (Exception ex) { TxtSubStatus.Text = "Subtitle download: " + ex.Message; Log("player: OpenSubtitles: " + ex.Message); }
+            catch (Exception ex) { TxtSubStatus.Text = Lang.T("Subtitle download: ") + ex.Message; Log("player: OpenSubtitles: " + ex.Message); }
             finally { BtnSubDownload.IsEnabled = true; }
         }
 
@@ -128,6 +128,8 @@ namespace OdySee.HubApp
 
         private void PlayerRefresh()
         {
+            InitPlayerInput();
+            OfferClipboardLink();
             if (!_playerInit)
             {
                 _playerInit = true;
@@ -147,7 +149,7 @@ namespace OdySee.HubApp
             CmbPlayerOutput.ItemsSource = outs; CmbPlayerOutput.SelectedIndex = Math.Min(keep, outs.Count - 1);
 #if HAS_ONNX
             int mi = CmbDepthModel.SelectedIndex;
-            TxtPlayerModel.Text = "2D videos get their depth from the AI (Depth AI below, or the AI button in the player).";
+            TxtPlayerModel.Text = Lang.T("2D videos get their depth from the AI (Depth AI below, or the AI button in the player).");
 #endif
             RefreshRecent();
         }
@@ -208,8 +210,8 @@ namespace OdySee.HubApp
 
         private void PlayerLink_Click(object sender, RoutedEventArgs e)
         {
-            var link = WebVideo.FindLink(TxtPlayerLink.Text);
-            if (link == null) { TxtPlayerInfo.Text = "Paste a link to a video page (https://…)."; return; }
+            var link = SourceFromText(TxtPlayerLink.Text);              // a video page link or a file path
+            if (link == null) { TxtPlayerInfo.Text = Lang.T("Paste the address of a video page (https://…) or a video file."); TxtPlayerLink.Focus(); return; }
             PlaySource(link);
         }
         private void PlayerLink_KeyDown(object sender, System.Windows.Input.KeyEventArgs e) { if (e.Key == System.Windows.Input.Key.Enter) PlayerLink_Click(null, null); }
@@ -225,13 +227,13 @@ namespace OdySee.HubApp
                     "OdySee will download yt-dlp.exe (about 18 MB, the latest release) from\n" + WebVideo.DownloadUrl + "\ninto " + WebVideo.ToolDir + ".\n\nDownload now?",
                     "Play web videos", MessageBoxButton.OKCancel, MessageBoxImage.Information);
                 if (ask != MessageBoxResult.OK) return;
-                TxtPlayerInfo.Text = "Downloading yt-dlp …";
+                TxtPlayerInfo.Text = Lang.T("Downloading yt-dlp …");
                 try { await WebVideo.DownloadAsync(null); Log("player: yt-dlp downloaded to " + WebVideo.ToolDir); }
-                catch (Exception ex) { TxtPlayerInfo.Text = "yt-dlp download failed: " + ex.Message; Log("player: yt-dlp download: " + ex.Message); return; }
+                catch (Exception ex) { TxtPlayerInfo.Text = Lang.T("yt-dlp download failed: ") + ex.Message; Log("player: yt-dlp download: " + ex.Message); return; }
             }
             WebVideo.CookiesBrowser = _cfg.YtCookiesBrowser;
             TxtPlayerTitle.Text = source; TxtPlayerBigIcon.Text = "\uE774";
-            TxtPlayerInfo.Text = "Getting the video from " + WebVideo.HostName(source) + " …";
+            TxtPlayerInfo.Text = Lang.T("Getting the video from ") + WebVideo.HostName(source) + " …";
             try
             {
                 var subsTask = _cfg.SubtitlesAuto ? WebVideo.DownloadSubtitlesAsync(source, SubLanguages) : Task.FromResult<string>(null);
@@ -243,7 +245,7 @@ namespace OdySee.HubApp
                 PlayFile(url, title, source, subs, WebVideo.StartSeconds(source));
                 if (subs == null && _cfg.SubtitlesAuto) _ = subsTask.ContinueWith(t => { if (t.Status == TaskStatus.RanToCompletion && t.Result != null) Dispatcher.BeginInvoke(new Action(() => UseSubtitles(t.Result, "from " + WebVideo.HostName(source)))); });
             }
-            catch (Exception ex) { TxtPlayerInfo.Text = "Cannot play the link: " + ex.Message; Log("player: link: " + ex.Message); }
+            catch (Exception ex) { TxtPlayerInfo.Text = Lang.T("Cannot play the link: ") + ex.Message; Log("player: link: " + ex.Message); }
         }
 
         /// <param name="file">a file or a direct stream URL</param>
@@ -254,6 +256,8 @@ namespace OdySee.HubApp
 #if HAS_ONNX
             if (_playerConv == null && !CheckOdysseyUsb("3D player")) return;   // switching videos inside the player: already checked
             PlayerStop_Click(null, null);
+            double resume = start <= 0 ? PlayProgress.ResumeAt(recent ?? file) : 0;   // continue where it stopped last time
+            if (resume > 0) start = resume;
             // subtitles: given (web), picked by hand before, or a file next to the video (name.srt, name.de.srt …)
             subs ??= _pendingSubs ?? (_cfg.SubtitlesAuto ? OdySee.Convert.SubtitleTrack.FindSidecar(file, SubLanguages) : null);
             _pendingSubs = null;
@@ -265,7 +269,7 @@ namespace OdySee.HubApp
             bool detect = auto && input == OdySee.Convert.StereoInput.Mono2D;
             // the player's own depth AI settings (Depth AI card / AI panel in the player)
             var model = _depthModels.FirstOrDefault(m => m.Available && m.Id == _cfg.PlayerDepthModel) ?? _depthModels.FirstOrDefault(m => m.Available);
-            if (input == OdySee.Convert.StereoInput.Mono2D && !detect && model == null) { TxtPlayerInfo.Text = "No depth model available for 2D videos."; return; }
+            if (input == OdySee.Convert.StereoInput.Mono2D && !detect && model == null) { TxtPlayerInfo.Text = Lang.T("No depth model available for 2D videos."); return; }
             int oi = CmbPlayerOutput.SelectedIndex;
             var opt = new OdySee.Convert.ConverterOptions
             {
@@ -282,12 +286,12 @@ namespace OdySee.HubApp
             _playerNextFull = false;
             bool ownWeave = PrepareOwnWeave(opt);
             var conv = new OdySee.Convert.StereoConverter(opt);
-            conv.Failed += ex => Dispatcher.BeginInvoke(new Action(() => { TxtPlayerInfo.Text = "Cannot play: " + ex.Message; Log("player: " + ex.Message); }));
-            conv.Stopped += () => Dispatcher.BeginInvoke(new Action(() => { if (_playerConv == conv) { _playerConv = null; PlayerUiStopped(); StopOdysseyWeave(); } }));
+            conv.Failed += ex => Dispatcher.BeginInvoke(new Action(() => { TxtPlayerInfo.Text = Lang.T("Cannot play: ") + ex.Message; Log("player: " + ex.Message); }));
+            conv.Stopped += () => Dispatcher.BeginInvoke(new Action(() => { PlayProgress.Save(); if (_playerConv == conv) { _playerConv = null; PlayerUiStopped(); StopOdysseyWeave(); } }));
             conv.InputDetected += inp => Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (_playerConv != conv) return;
-                TxtPlayerInfo.Text = "Detected: " + FormatText(inp, model) + WeaveText(ownWeave, false);
+                TxtPlayerInfo.Text = Lang.T("Detected: ") + FormatText(inp, model) + WeaveText(ownWeave, false);
                 TxtPlayerBigIcon.Text = inp == OdySee.Convert.StereoInput.Mono2D ? "\uF158" : "\uE714";
                 Log($"player: format detected from the picture: {inp}");
             }));
@@ -309,11 +313,13 @@ namespace OdySee.HubApp
                 _cfg.Save(); ShowPlayerDepth();
             }));
             conv.Start();
+            if (resume > 0) { conv.ShowMessage("Continuing at " + Fmt(resume)); Log("player: continuing at " + Fmt(resume)); }
             HandMediaStart(opt.OutputMonitor ?? opt.WindowMonitor, "3D player");
             foreach (var ms in new[] { 3000, 6000, 12000 }) _ = Task.Delay(ms).ContinueWith(_ => Dispatcher.BeginInvoke(new Action(() => { if (conv.Stats.Weaver != null || conv.Stats.DepthInfo != "") Log("player: " + conv.Stats.Weaver + (string.IsNullOrEmpty(conv.Stats.DepthInfo) ? "" : " | " + conv.Stats.DepthInfo) + " | " + conv.Stats.Backend + $" depth {conv.Stats.DepthFps:0} fps"); })));
             var key = recent ?? file;
             _cfg.PlayerRecent.RemoveAll(f => string.Equals(f, key, StringComparison.OrdinalIgnoreCase));
             _cfg.PlayerRecent.Insert(0, key); if (_cfg.PlayerRecent.Count > 10) _cfg.PlayerRecent.RemoveRange(10, _cfg.PlayerRecent.Count - 10);
+            NoteRecentlyPlayed("media:" + key);
             _cfg.Save(); RefreshRecent();
             TxtPlayerTitle.Text = name;
             TxtPlayerInfo.Text = (detect ? "Finding out the 3D format from the picture …" : FormatText(input, model)) + WeaveText(ownWeave, woven);
@@ -349,7 +355,7 @@ namespace OdySee.HubApp
             ReturnToLibrary();
             BtnPlayerPlay.Content = "\uE768"; TxtPlayerTime.Text = "0:00 / 0:00"; SldPlayerPos.Value = 0;
             TxtPlayerBigIcon.Text = "\uE768";
-            if (_playerFile != null) TxtPlayerInfo.Text = "Stopped · " + (_playerName ?? Path.GetFileName(_playerFile));
+            if (_playerFile != null) TxtPlayerInfo.Text = Lang.T("Stopped · ") + (_playerName ?? Path.GetFileName(_playerFile));
         }
 
         private void PlayerTick()
@@ -360,6 +366,8 @@ namespace OdySee.HubApp
             double dur = p.Duration, pos = p.Position;
             if (!_playerSeeking && dur > 0) { _playerSeekGuard = true; SldPlayerPos.Maximum = dur; SldPlayerPos.Value = pos; _playerSeekGuard = false; }
             TxtPlayerTime.Text = $"{Fmt(pos)} / {Fmt(dur)}";
+            PlayProgress.Note(_playerFile, pos, dur);                   // where to continue next time
+            if (++_progressTicks % 40 == 0) PlayProgress.Save();       // every 10 s
             BtnPlayerPlay.Content = p.IsPaused || p.IsEnded ? "\uE768" : "\uE769";
             BtnPlayerMute.Content = p.Muted ? "\uE74F" : "\uE767";
             if (_conv == null) ConvShowStats(); // pipeline diagram follows the player when no desktop conversion runs
@@ -367,6 +375,7 @@ namespace OdySee.HubApp
         }
 
         private bool _playerSeekGuard;
+        private int _progressTicks;
         private static string Fmt(double s) { var t = TimeSpan.FromSeconds(Math.Max(0, s)); return t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss"); }
 
         private void PlayerPlay_Click(object sender, RoutedEventArgs e)

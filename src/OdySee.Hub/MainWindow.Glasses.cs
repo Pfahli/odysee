@@ -44,7 +44,7 @@ namespace OdySee.HubApp
         private void GlassesUseFor3D_Click(object sender, RoutedEventArgs e)
         {
             var g = _glasses.FirstOrDefault(x => x.Monitor != null);
-            foreach (var rb in FindVisualChildren<RadioButton>(this)) if ((rb.Tag as string) == "PageConvert") rb.IsChecked = true;
+            foreach (var rb in NavButtons()) if ((rb.Tag as string) == "PageConvert") rb.IsChecked = true;
             ConvRefresh();
             CmbConvFormat.SelectedIndex = 0; // SBS
             if (g != null)
@@ -56,7 +56,7 @@ namespace OdySee.HubApp
                 if (si >= 0) CmbConvSource.SelectedIndex = si;
                 TxtConvStats.Text = $"Output set to the {g.Model} ({g.Monitor}). Switch the glasses to 3D mode, then press Start.";
             }
-            else TxtConvStats.Text = "No glasses display found: pick the glasses' monitor under Output (full screen) and the SBS format.";
+            else TxtConvStats.Text = Lang.T("No glasses display found: pick the glasses' monitor under Output (full screen) and the SBS format.");
         }
 
         private XrealAir EnsureXreal()

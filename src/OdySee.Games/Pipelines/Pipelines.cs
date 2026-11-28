@@ -68,7 +68,7 @@ namespace OdySee.Games.Pipelines
                     if (hit != null) return hit;
                 }
             var exes = Directory.Exists(g.InstallDir) ? Directory.EnumerateFiles(g.InstallDir, "*.exe", opts)
-                .Where(f => !Regex(f, "unins|setup|redist|crash|vc_|dxsetup|launcherhelper|easyanticheat|benchmark")).ToList() : new List<string>();
+                .Where(f => !Regex(f, "unins|setup|redist|crash|vc_|dxsetup|launcherhelper|easyanticheat|benchmark") && !InSupportFolder(g.InstallDir, f)).ToList() : new List<string>();
             // an exe named like the game (Cities In Motion.exe) beats a store launch entry that is only a config tool (Config.exe)
             string Norm(string t) => new string((t ?? "").ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
             string title = Norm(g.Title), folder = Norm(Path.GetFileName(g.InstallDir?.TrimEnd('\\', '/')));
@@ -77,9 +77,20 @@ namespace OdySee.Games.Pipelines
             if (g.LaunchExe != null && File.Exists(g.LaunchExe) && !(tool(g.LaunchExe) && named != null)) return g.LaunchExe;
             if (named != null) return named;
             // UE games: prefer *-Win64-Shipping.exe, else the biggest exe that isn't an installer/crash reporter
+            // else the game folder's own exe first (the biggest there), then deeper ones
             return exes.FirstOrDefault(f => f.EndsWith("-Win64-Shipping.exe", StringComparison.OrdinalIgnoreCase))
-                ?? exes.Where(f => !tool(f)).OrderByDescending(f => new FileInfo(f).Length).FirstOrDefault();
+                ?? exes.Where(f => !tool(f)).OrderBy(f => Depth(g.InstallDir, f)).ThenByDescending(f => new FileInfo(f).Length).FirstOrDefault();
         }
+        /// <summary>Inside an installer / runtime folder (Redistributables, _CommonRedist, Installer, DirectX …): never the game.</summary>
+        private static bool InSupportFolder(string root, string f)
+        {
+            var rel = Path.GetRelativePath(root ?? "", Path.GetDirectoryName(f) ?? "");
+            return rel.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(seg => System.Text.RegularExpressions.Regex.IsMatch(seg,
+                "^(_?commonredist|redist|redistributables?|installers?|install|setup|support|directx|dxsetup|vcredist|prereq(uisite)?s?|__installer|easyanticheat|battleye)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+        }
+
+        private static int Depth(string root, string f) => Path.GetRelativePath(root ?? "", Path.GetDirectoryName(f) ?? "").Split(Path.DirectorySeparatorChar).Count(x => x != ".");
+
         private static bool Regex(string f, string pat) => System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(f), pat, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     }
 
@@ -186,6 +197,7 @@ namespace OdySee.Games.Pipelines
             if (c.Mode.Fix != null && (c.Tools.Geo11FixLibrary == null || !Directory.Exists(Path.Combine(c.Tools.Geo11FixLibrary, c.Mode.Fix))))
                 p.Add($"Fix '{c.Mode.Fix}' not found in the Geo-11 fix library");
             if (c.GameExe == null) p.Add("Game executable not found");
+            else if (OdySee.Games.Library.XboxScanner.Protected(c.GameExe)) p.Add("The game is in the protected Xbox app folder: no 3D layer can be placed next to it");
             return p;
         }
 
@@ -251,7 +263,7 @@ namespace OdySee.Games.Pipelines
                 string dmIni = Path.Combine(gameDir, "d3dxdm.ini"), dmDir = Path.Combine(gameDir, "ShaderFixesDM");
                 if (File.Exists(dmIni) && Directory.Exists(dmDir))
                 {
-                    j.WriteText(Path.Combine(dmDir, Geo11Keys.IniName), Geo11Keys.Ini);
+                    j.WriteText(Path.Combine(dmDir, Geo11Keys.IniDir, Geo11Keys.IniName), Geo11Keys.Ini);   // own folder: include_recursive, no duplicate "include"
                     j.WriteText(dmIni, Geo11Keys.AddInclude(File.ReadAllText(dmIni)));
                     string mainIni = Path.Combine(gameDir, "d3dx.ini");
                     if (File.Exists(mainIni))
@@ -330,6 +342,7 @@ namespace OdySee.Games.Pipelines
             else if (string.IsNullOrEmpty(c.Tools.ReShadeAddonDir) || !Directory.EnumerateFiles(c.Tools.ReShadeAddonDir, "*.addon64").Any())
                 p.Add("No ReShade SR weaver add-on configured: the game will show plain SBS (fine for testing, not woven for the lens)");
             if (c.GameExe == null) p.Add("Game executable not found");
+            else if (OdySee.Games.Library.XboxScanner.Protected(c.GameExe)) p.Add("The game is in the protected Xbox app folder: no 3D layer can be placed next to it");
             return p;
         }
 
@@ -420,17 +433,44 @@ namespace OdySee.Games.Pipelines
 
     public static class GameRunner
     {
+        /// <summary>
+        /// What to start for a game exe: Rockstar games refuse to start on their own ("start through the Rockstar launcher") and
+        /// ship a small Play….exe next to the game (PlayGTAV.exe, PlayRDR2.exe) that goes through the launcher; that one is
+        /// started while the stereo layer stays next to the game exe and the session follows the game exe by name.
+        /// </summary>
+        public static string StartExe(string gameExe)
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(gameExe), name = Path.GetFileName(gameExe);
+                if (name.StartsWith("Play", StringComparison.OrdinalIgnoreCase)) return gameExe;
+                var play = Directory.EnumerateFiles(dir, "Play*.exe").FirstOrDefault(p => !string.Equals(p, gameExe, StringComparison.OrdinalIgnoreCase));
+                bool rockstar = File.Exists(Path.Combine(dir, "PlayGTAV.exe")) || File.Exists(Path.Combine(dir, "PlayRDR2.exe")) || name.StartsWith("GTA", StringComparison.OrdinalIgnoreCase) || name.StartsWith("RDR", StringComparison.OrdinalIgnoreCase);
+                if (play != null && rockstar) return play;
+            }
+            catch { }
+            return gameExe;
+        }
+
         /// <summary>Starts the exe directly, with the SR runtime bin dir prepended to PATH so injected stereo DLLs find the SR SDK.</summary>
         public static Process StartWithSrPath(PipelineContext c)
         {
-            var psi = new ProcessStartInfo(c.GameExe, c.Mode.Args ?? "")
+            if (c.Game.LaunchUri != null)
+            {
+                // Xbox app games start through their app link (the SR runtime's bin is on the system PATH); the session then
+                // follows the game exe by name
+                c.Log("starting " + c.Game.LaunchUri + " (it starts " + Path.GetFileName(c.GameExe) + ")");
+                Process.Start(new ProcessStartInfo(c.Game.LaunchUri) { UseShellExecute = true })?.Dispose();
+                return null;
+            }
+            var psi = new ProcessStartInfo(StartExe(c.GameExe), c.Mode.Args ?? "")
             {
                 WorkingDirectory = Path.GetDirectoryName(c.GameExe),
                 UseShellExecute = false,
             };
             if (c.SrRuntime != null) psi.Environment["PATH"] = c.SrRuntime.BinDir + ";" + Environment.GetEnvironmentVariable("PATH");
             if (c.Game.Store == GameStore.Steam && c.Game.StoreId != null) psi.Environment["SteamAppId"] = c.Game.StoreId;
-            c.Log("starting " + c.GameExe);
+            c.Log("starting " + psi.FileName + (psi.FileName != c.GameExe ? " (it starts " + Path.GetFileName(c.GameExe) + ")" : ""));
             return Process.Start(psi);
         }
     }
@@ -455,6 +495,8 @@ namespace OdySee.Games.Pipelines
             var p = new List<string>();
             if (PackageDir == null || !Directory.Exists(PackageDir)) p.Add("3D layer pack not downloaded: Tools, 3D layers, Download");
             if (c.GameExe == null) { p.Add("Game executable not found"); return p; }
+            if (OdySee.Games.Library.XboxScanner.Protected(c.GameExe)) p.Add("The game is in the protected Xbox app folder: no 3D layer can be placed next to it");
+            if (Type == StereoModeType.Ogl3d && MinecraftSetup.IsMinecraft(c) && MinecraftSetup.LauncherOpen) p.Add("Close the Minecraft Launcher first: it reads the 3D settings only when it starts");
             int bits = Geo11Setup.ExeBits(c.GameExe);
             if (bits == 32 && Type != StereoModeType.Ogl3d) p.Add(Name + " supports 64-bit games only");
             var ac = OdySee.Games.Compatibility.AntiCheat.Detect(c.GameExe);
@@ -473,6 +515,14 @@ namespace OdySee.Games.Pipelines
             {
                 j.PlaceFile(Path.Combine(arch, Dll), Path.Combine(gameDir, Dll));
                 j.PlaceFile(Path.Combine(pkg, Name + ".ini"), Path.Combine(gameDir, Name + ".ini"));
+                if (Type == StereoModeType.Ogl3d && MinecraftSetup.IsMinecraft(c)) MinecraftSetup.PointLwjgl(j, Path.Combine(gameDir, Dll), c.Log);
+                // per-game settings from OdySee (e.g. [Display] stereo_cursor = 0: keep the Windows cursor)
+                if (c.Mode.IniOverrides?.Count > 0)
+                {
+                    string ini = Path.Combine(gameDir, Name + ".ini");
+                    j.WriteText(ini, IniEditor.Apply(File.ReadAllText(ini), c.Mode.IniOverrides));
+                    c.Log(Name + ": " + string.Join(", ", c.Mode.IniOverrides.SelectMany(s => s.Value.Select(kv => kv.Key + " = " + kv.Value))));
+                }
                 if (Type == StereoModeType.Dx12_3d && Directory.Exists(Path.Combine(pkg, "DX12_3D")))
                     j.PlaceDirectory(Path.Combine(pkg, "DX12_3D"), Path.Combine(gameDir, "DX12_3D"));
                 // a per-game fix shipped in the pack (profiles<name>…), matched by exe or folder name

@@ -1,7 +1,7 @@
 ﻿<Window x:Class="OdySee.HubApp.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="OdySee Hub" Icon="Assets/odysee.ico" Width="1280" Height="820" MinWidth="980" MinHeight="640"
+        Title="OdySee Hub Beta" Icon="Assets/odysee.ico" Width="1280" Height="820" MinWidth="980" MinHeight="640"
         WindowStyle="None" ResizeMode="CanResize" StateChanged="Window_StateChanged"
         Background="{StaticResource WindowBrush}" Foreground="{StaticResource Text}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
   <!-- Borderless: our own title strip + caption buttons; WindowChrome keeps native drag, snap and edge resizing -->
@@ -41,23 +41,77 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <Style x:Key="TopTab" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="#99E8EBF0"/>
+      <Setter Property="FontFamily" Value="{StaticResource LabelFont}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Margin" Value="0,0,26,0"/>
+      <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <StackPanel Background="Transparent">
+              <ContentPresenter Margin="0,10,0,6"/>
+              <Border x:Name="Line" Height="3" Width="26" CornerRadius="1.5" Background="White" HorizontalAlignment="Center" Opacity="0"/>
+            </StackPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True"><Setter Property="Foreground" Value="White"/><Setter TargetName="Line" Property="Opacity" Value="0.9"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="White"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="MenuButton" TargetType="Button">
+      <Setter Property="Width" Value="44"/>
+      <Setter Property="Height" Value="44"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" CornerRadius="22" Background="#52101318">
+              <Grid Width="18" Height="14">
+                <Rectangle Height="2.4" RadiusX="1.2" RadiusY="1.2" Fill="White" VerticalAlignment="Top"/>
+                <Rectangle Height="2.4" RadiusX="1.2" RadiusY="1.2" Fill="White" VerticalAlignment="Center"/>
+                <Rectangle Height="2.4" RadiusX="1.2" RadiusY="1.2" Fill="White" VerticalAlignment="Bottom"/>
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#3399FF"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
   </Window.Resources>
   <Border x:Name="WindowFrame" BorderBrush="#232934" BorderThickness="1">
   <Grid>
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="236"/>
+      <ColumnDefinition Width="0"/>
       <ColumnDefinition Width="*"/>
     </Grid.ColumnDefinitions>
+    <!-- the library view in the window (Home, Movies, Games): the whole window (it draws the caption buttons and handles moving and resizing itself) -->
+    <Border x:Name="EmbedArea" Grid.ColumnSpan="2" Margin="0" Panel.ZIndex="5" Visibility="Collapsed" Background="#0B0D11"/>
+    <TextBlock x:Name="TxtEmbedTitle" Grid.ColumnSpan="2" Panel.ZIndex="6" Visibility="Collapsed" Margin="18,10,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
+               FontFamily="{StaticResource Display}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Sub}" IsHitTestVisible="False">OdySee<Run Foreground="{StaticResource Accent}" Text="Hub"/></TextBlock>
+    <!-- the menu: dims the page while open -->
+    <Border x:Name="MenuScrim" Grid.ColumnSpan="2" Panel.ZIndex="29" Background="#99000000" Visibility="Collapsed" MouseDown="MenuScrim_MouseDown"/>
     <!-- caption buttons, top right (above all pages) -->
     <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Panel.ZIndex="10">
       <Button x:Name="BtnHelp" Style="{StaticResource CaptionButton}" Content="&#xE897;" ToolTip="Show or hide explanations" Click="Help_Click"/>
+      <Button x:Name="BtnOpen3D" Style="{StaticResource CaptionButton}" Content="&#xE740;" FontSize="13" ToolTip="Open in 3D: full screen on the Odyssey (this section: Home, Movies or Games)" Click="Open3D_Click"/>
       <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="Minimize" Click="Min_Click"/>
       <Button x:Name="BtnMax" Style="{StaticResource CaptionButton}" Content="&#xE922;" ToolTip="Maximize" Click="Max_Click"/>
       <Button Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" ToolTip="Close" Click="CloseBtn_Click"/>
     </StackPanel>
 
-    <!-- ===================== navigation rail ===================== -->
-    <Border Background="{StaticResource Rail}" BorderBrush="#1C2029" BorderThickness="0,0,1,0">
+    <!-- ===================== menu (the former navigation rail): slides in over the page from the ≡ button ===================== -->
+    <Border x:Name="MenuPanel" Grid.ColumnSpan="2" Panel.ZIndex="30" Width="310" HorizontalAlignment="Left" Visibility="Collapsed"
+            Background="#F2101318" BorderBrush="#1FFFFFFF" BorderThickness="0,0,1,0">
+      <Border.RenderTransform><TranslateTransform x:Name="MenuSlide"/></Border.RenderTransform>
       <DockPanel Margin="16,26,16,16">
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,0,0,24">
           <Canvas Width="30" Height="30" Margin="0,0,10,0">
@@ -66,7 +120,8 @@
             <Ellipse Canvas.Left="9.8" Canvas.Top="11.8" Width="4.4" Height="4.4" Fill="{StaticResource Accent}"/>
             <Ellipse Canvas.Left="15.8" Canvas.Top="11.8" Width="4.4" Height="4.4" Fill="{StaticResource Accent}" Opacity="0.55"/>
           </Canvas>
-          <TextBlock FontFamily="{StaticResource Display}" FontSize="21" FontWeight="Bold" VerticalAlignment="Center">OdySee<Run Foreground="{StaticResource Accent}" Text=" Hub"/></TextBlock>
+          <TextBlock FontFamily="{StaticResource Display}" FontSize="21" FontWeight="Bold" VerticalAlignment="Center">OdySee<Run Foreground="{StaticResource Accent}" Text="Hub"/></TextBlock>
+          <Border Margin="3,4,0,0" Padding="4,0,4,0" CornerRadius="6" BorderThickness="1" BorderBrush="{StaticResource Accent}" VerticalAlignment="Top"><TextBlock Text="BETA" FontSize="8" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/></Border>
         </StackPanel>
         <Border DockPanel.Dock="Bottom" Background="#12151B" BorderBrush="{StaticResource CardBorder}" BorderThickness="1" CornerRadius="14" Padding="12">
           <TextBlock x:Name="TxtRuntimeShort" Style="{StaticResource Hint}" FontSize="12" Text="…"/>
@@ -74,36 +129,49 @@
         <Button x:Name="BtnNavMode" DockPanel.Dock="Bottom" Style="{StaticResource GhostButton}" Margin="0,0,0,12" HorizontalContentAlignment="Left" Click="NavMode_Click" AutomationProperties.Name="Settings">
           <StackPanel Orientation="Horizontal"><TextBlock x:Name="TxtNavModeIcon" FontFamily="{StaticResource Icons}" FontSize="16" Text="&#xE713;" Margin="2,0,12,0" VerticalAlignment="Center"/><TextBlock x:Name="TxtNavMode" Text="Settings" VerticalAlignment="Center"/></StackPanel>
         </Button>
-        <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
           <StackPanel x:Name="NavApps">
             <TextBlock Style="{StaticResource Overline}" Text="APPS" Margin="12,0,0,8"/>
             <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageDashboard" AutomationProperties.Name="Home" IsChecked="True" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE80F;"/><TextBlock Text="Home" VerticalAlignment="Center"/></StackPanel></RadioButton>
             <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PagePlayer" AutomationProperties.Name="3D Player" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE768;"/><TextBlock Text="3D Player" VerticalAlignment="Center"/></StackPanel></RadioButton>
-            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageLibrary" AutomationProperties.Name="Library" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE8B2;"/><TextBlock Text="Library" VerticalAlignment="Center"/></StackPanel></RadioButton>
-            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageConvert" AutomationProperties.Name="2D → 3D" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xF158;"/><TextBlock Text="2D → 3D" VerticalAlignment="Center"/></StackPanel></RadioButton>
+            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageLibrary" AutomationProperties.Name="Movies" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE8B2;"/><TextBlock Text="Movies" VerticalAlignment="Center"/></StackPanel></RadioButton>
             <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageGames" AutomationProperties.Name="Games" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE7FC;"/><TextBlock Text="Games" VerticalAlignment="Center"/></StackPanel></RadioButton>
-            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageGestures" AutomationProperties.Name="Gestures" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xEDA4;"/><TextBlock Text="Gestures" VerticalAlignment="Center"/></StackPanel></RadioButton>
-            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageCamera" AutomationProperties.Name="Camera" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE722;"/><TextBlock Text="Camera" VerticalAlignment="Center"/></StackPanel></RadioButton>
+            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Visibility="Collapsed" Tag="PageGestures" AutomationProperties.Name="Gestures" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xEDA4;"/><TextBlock Text="Gestures" VerticalAlignment="Center"/></StackPanel></RadioButton>
+            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Visibility="Collapsed" Tag="PageCamera" AutomationProperties.Name="Camera" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE722;"/><TextBlock Text="Camera" VerticalAlignment="Center"/></StackPanel></RadioButton>
           </StackPanel>
           <StackPanel x:Name="NavSettings" Visibility="Collapsed">
             <TextBlock Style="{StaticResource Overline}" Text="SETTINGS" Margin="12,0,0,8"/>
+            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageLibrarySetup" AutomationProperties.Name="Movie library" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE8F1;"/><TextBlock Text="Movie library" VerticalAlignment="Center"/></StackPanel></RadioButton>
+            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageConvert" AutomationProperties.Name="2D → 3D" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xF158;"/><TextBlock Text="2D → 3D" VerticalAlignment="Center"/></StackPanel></RadioButton>
             <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="Page3D" AutomationProperties.Name="3D Display" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE7F4;"/><TextBlock Text="3D Display" VerticalAlignment="Center"/></StackPanel></RadioButton>
             <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PagePicture" AutomationProperties.Name="Picture" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE790;"/><TextBlock Text="Picture" VerticalAlignment="Center"/></StackPanel></RadioButton>
             <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageTracking" AutomationProperties.Name="Tracking &amp; Weaving" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE7B3;"/><TextBlock Text="Tracking &amp; Weaving" VerticalAlignment="Center"/></StackPanel></RadioButton>
             <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageGlasses" AutomationProperties.Name="AR glasses" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE954;"/><TextBlock Text="AR glasses" VerticalAlignment="Center"/></StackPanel></RadioButton>
             <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageConvertSettings" AutomationProperties.Name="Depth models" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE896;"/><TextBlock Text="Depth models" VerticalAlignment="Center"/></StackPanel></RadioButton>
-            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageGestureSettings" AutomationProperties.Name="Gesture profiles" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE8F1;"/><TextBlock Text="Gesture profiles" VerticalAlignment="Center"/></StackPanel></RadioButton>
+            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Visibility="Collapsed" Tag="PageGestureSettings" AutomationProperties.Name="Gesture profiles" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE8F1;"/><TextBlock Text="Gesture profiles" VerticalAlignment="Center"/></StackPanel></RadioButton>
             <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageAutomation" AutomationProperties.Name="Automation" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE8AB;"/><TextBlock Text="Automation" VerticalAlignment="Center"/></StackPanel></RadioButton>
             <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageTools" AutomationProperties.Name="Tools" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE90F;"/><TextBlock Text="Tools" VerticalAlignment="Center"/></StackPanel></RadioButton>
             <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageHub" AutomationProperties.Name="Official Hub" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE8A7;"/><TextBlock Text="Official Hub" VerticalAlignment="Center"/></StackPanel></RadioButton>
-            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageLog" AutomationProperties.Name="Diagnostics" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE9D9;"/><TextBlock Text="Diagnostics" VerticalAlignment="Center"/></StackPanel></RadioButton>
+            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageLog" AutomationProperties.Name="Diagnostics" Checked="Nav_Checked" x:Name="NavLastItem"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE9D9;"/><TextBlock Text="Diagnostics" VerticalAlignment="Center"/></StackPanel></RadioButton>
           </StackPanel>
-        </Grid>
+        </StackPanel></ScrollViewer>
       </DockPanel>
     </Border>
 
     <!-- ===================== pages ===================== -->
-    <DockPanel Grid.Column="1" Margin="36,28,36,20">
+    <DockPanel x:Name="PagesPanel" Grid.Column="1" Margin="36,14,36,20">
+    <!-- top bar: menu button, name, the 3D views as tabs (like the full-screen library) -->
+    <DockPanel DockPanel.Dock="Top" Margin="-8,0,190,14" Height="52">
+      <Button x:Name="BtnMenu" DockPanel.Dock="Right" Style="{StaticResource CaptionButton}" FontSize="16" Content="&#xE713;" ToolTip="Settings" Click="MenuToggle_Click" VerticalAlignment="Center"/>
+      <TextBlock FontFamily="{StaticResource Display}" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,3,0">OdySee</TextBlock>
+      <Border Margin="0,14,30,0" Padding="4,0,4,0" CornerRadius="6" BorderThickness="1" BorderBrush="{StaticResource Accent}" VerticalAlignment="Top"><TextBlock Text="BETA" FontSize="8" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/></Border>
+      <StackPanel x:Name="TopTabs" Orientation="Horizontal" VerticalAlignment="Center">
+        <RadioButton Style="{StaticResource TopTab}" GroupName="toptabs" Tag="PageDashboard" Content="HOME" Checked="TopTab_Click"/>
+        <RadioButton Style="{StaticResource TopTab}" GroupName="toptabs" Tag="PageLibrary" Content="MOVIES" Checked="TopTab_Click"/>
+        <RadioButton Style="{StaticResource TopTab}" GroupName="toptabs" Tag="PageGames" Content="GAMES" Checked="TopTab_Click"/>
+        <RadioButton x:Name="TabOther" Style="{StaticResource TopTab}" GroupName="toptabs" Visibility="Collapsed" IsHitTestVisible="False"/>
+      </StackPanel>
+    </DockPanel>
     <!-- shown on every page while the monitor's USB upstream cable (eye tracking + 3D switch) is not connected -->
     <Border x:Name="BannerUsb" DockPanel.Dock="Top" Visibility="Collapsed" CornerRadius="14" Padding="16,10" Margin="0,0,0,16"
             Background="#26FDBA74" BorderBrush="{StaticResource Warn}" BorderThickness="1">
@@ -136,10 +204,10 @@
     <Grid>
 
       <!-- Dashboard -->
-      <ScrollViewer x:Name="PageDashboard" VerticalScrollBarVisibility="Auto">
+      <ScrollViewer x:Name="PageDashboard" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel>
           <DockPanel Margin="0,0,0,18">
-            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Visibility="Collapsed">   <!-- proxy state, resolution / refresh, Refresh: hidden on Home (still updated by code) -->
               <Border Style="{StaticResource Chip}" Background="{StaticResource AccentSoft}" BorderBrush="#5900E5F0">
                 <StackPanel Orientation="Horizontal"><Ellipse x:Name="DotConn" Width="8" Height="8" Fill="{StaticResource Muted}" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock x:Name="TxtConn" Foreground="{StaticResource AccentText}" FontSize="13" Text="Searching…"/></StackPanel>
               </Border>
@@ -165,8 +233,73 @@
               </StackPanel>
             </DockPanel>
           </Border>
-          <TextBlock Style="{StaticResource Overline}" Text="APPS" Margin="0,0,0,10"/>
-          <UniformGrid x:Name="AppGrid" Columns="4" Margin="-6,0,0,16"/>
+          <!-- a Blu-ray / DVD in the drive -->
+          <Border x:Name="CardDisc" Style="{StaticResource CardStyle}" Visibility="Collapsed" BorderBrush="{StaticResource Accent}" Margin="0,0,0,18">
+            <DockPanel>
+              <Border DockPanel.Dock="Left" Width="104" Height="150" CornerRadius="8" ClipToBounds="True" Background="{StaticResource CardBorder}" Margin="0,0,18,0">
+                <Grid>
+                  <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE958;" FontSize="40" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  <Image x:Name="ImgDiscCover" Stretch="UniformToFill"/>
+                </Grid>
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Style="{StaticResource Overline}" Text="IN THE DRIVE"/>
+                <TextBlock x:Name="TxtDiscTitle" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="TxtDiscKind" Foreground="{StaticResource AccentText}" Margin="0,2,0,6"/>
+                <TextBlock x:Name="TxtDiscHint" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                <StackPanel Orientation="Horizontal">
+                  <Button x:Name="BtnDiscPlay" Style="{StaticResource AccentButton}" Content="Play in 3D" MinHeight="32" Click="DiscPlay_Click"/>
+                  <Button Style="{StaticResource GhostButton}" Content="Eject" MinHeight="32" Margin="8,0,0,0" Click="DiscEject_Click"/>
+                </StackPanel>
+              </StackPanel>
+            </DockPanel>
+          </Border>
+
+          <!-- recently played (movies and games), then the libraries -->
+          <StackPanel x:Name="PnlHomeRecentSection" Visibility="Collapsed">
+            <DockPanel Margin="0,0,0,10">
+              <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" MinHeight="32" Click="HomeOpen3D_Click" Visibility="Collapsed" ToolTip="The start page full screen in 3D on the Odyssey: recently played, movies and games (keyboard, mouse or controller)">
+                <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE740;" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="Open in 3D"/></StackPanel>
+              </Button>
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Style="{StaticResource H2Icon}" Text="&#xE81C;"/><TextBlock Style="{StaticResource H2}" Text="Recently played" Margin="0"/></StackPanel>
+            </DockPanel>
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,0,18" PreviewMouseWheel="HomeRow_Wheel">
+              <StackPanel x:Name="PnlHomeRecent" Orientation="Horizontal"/>
+            </ScrollViewer>
+          </StackPanel>
+          <DockPanel x:Name="PnlHomeOpen3D" Margin="0,0,0,6" HorizontalAlignment="Right">
+            <Button Style="{StaticResource AccentButton}" MinHeight="32" Click="HomeOpen3D_Click" ToolTip="The start page full screen in 3D on the Odyssey: movies and games (keyboard, mouse or controller)">
+              <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE740;" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="Open in 3D"/></StackPanel>
+            </Button>
+          </DockPanel>
+          <!-- content first: the movie and game libraries -->
+          <DockPanel Margin="0,0,0,10">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+              <Button Style="{StaticResource GhostButton}" Content="View in 3D" MinHeight="32" Margin="8,0,0,0" Click="LibOpen3D_Click" ToolTip="The library full screen in 3D on the Odyssey"/>
+              <Button Style="{StaticResource GhostButton}" Content="All movies" MinHeight="32" Margin="8,0,0,0" Tag="PageLibrary" Click="NavLink_Click"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Style="{StaticResource H2Icon}" Text="&#xE8B2;"/><TextBlock Style="{StaticResource H2}" Text="Movies &amp; shows" Margin="0"/></StackPanel>
+          </DockPanel>
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,0,8" PreviewMouseWheel="HomeRow_Wheel">
+            <StackPanel x:Name="PnlHomeMovies" Orientation="Horizontal"/>
+          </ScrollViewer>
+          <TextBlock x:Name="TxtHomeMoviesEmpty" Style="{StaticResource Hint}" Margin="0,0,0,14" Visibility="Collapsed"
+                     Text="No videos yet: add your folders on the Movies page (3D and 2D videos; posters come from TMDB)."/>
+
+          <DockPanel Margin="0,10,0,10">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+              <Button Style="{StaticResource GhostButton}" Content="View in 3D" MinHeight="32" Margin="8,0,0,0" Click="GamesOpen3D_Click" ToolTip="The game library full screen in 3D on the Odyssey (keyboard, mouse or controller)"/>
+              <Button Style="{StaticResource GhostButton}" Content="All games" MinHeight="32" Margin="8,0,0,0" Tag="PageGames" Click="NavLink_Click"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Style="{StaticResource H2Icon}" Text="&#xE7FC;"/><TextBlock Style="{StaticResource H2}" Text="Games" Margin="0"/></StackPanel>
+          </DockPanel>
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,0,8" PreviewMouseWheel="HomeRow_Wheel">
+            <StackPanel x:Name="PnlHomeGames" Orientation="Horizontal"/>
+          </ScrollViewer>
+          <TextBlock x:Name="TxtHomeGamesEmpty" Style="{StaticResource Hint}" Margin="0,0,0,14" Visibility="Collapsed" Text="Looking for installed games (Steam, Epic, GOG) …"/>
+
+          <TextBlock Style="{StaticResource Overline}" Text="TOOLS" Margin="0,16,0,10"/>
+          <UniformGrid x:Name="AppGrid" Columns="6" Margin="-6,0,0,16"/>
 
           <Border CornerRadius="24" Padding="32" Background="{StaticResource HeroBrush}" BorderBrush="#1E3A42" BorderThickness="1" Margin="0,0,0,16">
             <Grid>
@@ -261,6 +394,7 @@
                   <CheckBox x:Name="ChkCheckUpdates" Content="Look for new versions on GitHub" VerticalAlignment="Center" Checked="UpdateCfg_Changed" Unchecked="UpdateCfg_Changed"/>
                 </DockPanel>
                 <TextBlock x:Name="TxtUpdateState" Style="{StaticResource Hint}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                <Button Style="{StaticResource GhostButton}" Content="Run setup again" HorizontalAlignment="Left" Margin="0,10,0,0" Click="RunSetup_Click" ToolTip="Hardware check, what you want to do, libraries set up and prepared"/>
               </StackPanel>
             </Border>
           </UniformGrid>
@@ -676,7 +810,29 @@
           <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Click="LibOpen3D_Click" MinWidth="170" ToolTip="Full-screen library on the Odyssey, in 3D (arrow keys or mouse, Enter plays, Esc closes)">
             <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE740;" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="Open in 3D"/></StackPanel>
           </Button>
-          <StackPanel><TextBlock Style="{StaticResource Overline}" Text="FILMS · SERIES · TMDB"/><TextBlock Style="{StaticResource H1}" Text="Library"/></StackPanel>
+          <!-- background world of the 3D views (movies and games) -->
+          <Border DockPanel.Dock="Right" Style="{StaticResource CardStyle}" Padding="10" Margin="0,0,14,0" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal">
+              <Border CornerRadius="8" ClipToBounds="True" Width="160" Height="90" Background="Black" Margin="0,0,12,0">
+                <Image x:Name="ImgWorldPreview" Stretch="UniformToFill"/>
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock x:Name="TxtWorldsLabel" Style="{StaticResource Overline}" Text="3D BACKGROUND"/>
+                <ComboBox x:Name="CmbLibraryWorld" Width="210" Margin="0,4,0,4" SelectionChanged="LibraryWorld_Changed"
+                          ToolTip="The world behind the tiles in the 3D view of movies and games. In the view: W or the controller's Y switches it."/>
+                <TextBlock Style="{StaticResource Overline}" Text="LAYOUT" Margin="0,6,0,0"/>
+                <ComboBox x:Name="CmbLibraryStyle" Width="210" Margin="0,4,0,4" SelectionChanged="LibraryStyle_Changed"
+                          ToolTip="Rows like a TV app, a tile grid, or a cross bar like the PS3. In the view: S or the controller's X switches it."/>
+                <TextBlock x:Name="TxtWorldsHint" Style="{StaticResource Hint}" FontSize="11" Text="In the 3D view: W / Y background, S / X layout"/>
+                <CheckBox x:Name="ChkLibHead" Content="Head tracking" Margin="0,4,0,2" Click="LibHead_Click" ToolTip="The 3D background follows your head (eye tracking of the Odyssey): look around in the world as through a window."/>
+                <CheckBox x:Name="ChkLibAutoplay" Content="Autoplay background (movies)" Margin="0,4,0,2" Click="LibAutoplay_Click" ToolTip="The selected video plays silently behind its title in the library (from 5 to 10 minutes in)."/>
+                <CheckBox x:Name="ChkLibBack3D" Content="Backgrounds in 3D (depth AI)" Margin="0,4,0,2" Click="LibBack3D_Click" ToolTip="The Steam key art behind a game (the picture SteamDB shows) and film backdrops are turned into 3D by the depth AI. Computed once per picture and cached."/>
+                <TextBlock x:Name="TxtWorldCredit" Style="{StaticResource Hint}" FontSize="10" MaxWidth="210" TextWrapping="Wrap" Visibility="Collapsed"
+                           Text="Earth: NASA Blue Marble (public domain) · Moon map: Solar System Scope (CC BY 4.0)"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <StackPanel><TextBlock Style="{StaticResource Overline}" Text="FILMS · SERIES · TMDB"/><TextBlock Style="{StaticResource H1}" Text="Movies"/></StackPanel>
         </DockPanel>
         <Border DockPanel.Dock="Top" Style="{StaticResource CardStyle}">
           <DockPanel>
@@ -703,38 +859,84 @@
       <!-- 3D Player -->
       <Grid x:Name="PagePlayer" Visibility="Collapsed" AllowDrop="True" Drop="Player_Drop" DragOver="Player_DragOver" Background="Transparent">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <DockPanel Margin="0,0,0,14">
-          <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Click="PlayerOpen_Click" MinWidth="150">
-            <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE8E5;" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="Open video"/></StackPanel>
-          </Button>
-          <StackPanel><TextBlock Style="{StaticResource Overline}" Text="SBS · TOP-BOTTOM · 2D → 3D"/><TextBlock Style="{StaticResource H1}" Text="3D Player"/></StackPanel>
-        </DockPanel>
+        <StackPanel Margin="0,0,0,14"><TextBlock Style="{StaticResource Overline}" Text="ANY VIDEO · ANY LINK · IN 3D"/><TextBlock Style="{StaticResource H1}" Text="3D Player"/></StackPanel>
         <Grid Grid.Row="1">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="420"/></Grid.ColumnDefinitions>
-          <!-- drop zone + now playing + recent -->
-          <Border Style="{StaticResource CardStyle}" Margin="0,0,8,0">
-            <Grid>
-              <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="560">
-                <Grid Width="120" Height="120" HorizontalAlignment="Center">
-                  <Ellipse Stroke="{StaticResource CardBorder}" StrokeThickness="2" StrokeDashArray="4 3"/>
-                  <TextBlock x:Name="TxtPlayerBigIcon" FontFamily="{StaticResource Icons}" Text="&#xE768;" FontSize="48" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </Grid>
-                <TextBlock x:Name="TxtPlayerTitle" Text="Drop a video here" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,16,0,0"/>
-                <TextBlock x:Name="TxtPlayerInfo" Style="{StaticResource Hint}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0" Text="MP4 · MKV · AVI · MOV · WMV — anything Windows can play, or a link to a video page (YouTube, Vimeo and many other video sites)"/>
-                <DockPanel Margin="0,18,0,0" Width="480">
-                  <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Margin="8,0,0,0" Click="PlayerLink_Click" ToolTip="Play the video page link in 3D">
-                    <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE774;" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="Play link"/></StackPanel>
-                  </Button>
-                  <TextBox x:Name="TxtPlayerLink" VerticalContentAlignment="Center" KeyDown="PlayerLink_KeyDown" ToolTip="Paste a link to a video page (YouTube, Vimeo, other video sites), or drop one here from the browser"/>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <!-- what to watch: one big link bar (paste and play), a clipboard suggestion, big actions, recent videos; drop anywhere -->
+          <Border Style="{StaticResource CardStyle}" Margin="0,0,8,0" Padding="34,28">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Top">
+                <DockPanel>
+                  <Grid DockPanel.Dock="Left" Width="64" Height="64" Margin="0,0,18,0">
+                    <Ellipse Fill="{StaticResource AccentSoft}"/>
+                    <TextBlock x:Name="TxtPlayerBigIcon" FontFamily="{StaticResource Icons}" Text="&#xE768;" FontSize="28" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Grid>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="TxtPlayerTitle" Text="What do you want to watch?" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtPlayerInfo" Style="{StaticResource Hint}" Margin="0,4,0,0" Text="Paste a link from YouTube, Vimeo or many other sites, open a file, or drop a video anywhere on this page."/>
+                  </StackPanel>
                 </DockPanel>
-                <TextBlock Style="{StaticResource Hint}" HorizontalAlignment="Center" Margin="0,4,0,0" Text="YouTube · Vimeo: paste a link above or drop it here"/>
-                <TextBlock Style="{StaticResource Overline}" Text="RECENT" Margin="0,26,0,6" HorizontalAlignment="Center"/>
-                <ItemsControl x:Name="LstPlayerRecent" HorizontalAlignment="Center"/>
+                <!-- the link bar -->
+                <Border Margin="0,24,0,0" CornerRadius="30" Background="{StaticResource Field}" BorderBrush="{StaticResource Accent}" BorderThickness="1.5" Padding="22,6,6,6">
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" MinHeight="46" MinWidth="120" Click="PlayerLink_Click" ToolTip="Play the link in 3D (Enter)">
+                      <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE768;" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="Play" FontSize="15"/></StackPanel>
+                    </Button>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" MinHeight="46" Margin="0,0,8,0" Click="PlayerAddLink_Click" ToolTip="Add this link (or file) to the movie library">
+                      <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE710;" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="Add to library" FontSize="15"/></StackPanel>
+                    </Button>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" MinHeight="46" Margin="0,0,8,0" Click="PlayerPaste_Click" ToolTip="Paste from the clipboard and play (Ctrl+V anywhere on this page)">
+                      <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE77F;" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="Paste" FontSize="15"/></StackPanel>
+                    </Button>
+                    <Grid>
+                      <TextBlock x:Name="TxtPlayerLinkHint" Text="Paste a video link here (Ctrl+V) …" FontSize="17" Foreground="{StaticResource Muted}" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                      <TextBox x:Name="TxtPlayerLink" FontSize="17" Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center" MinHeight="46"
+                               KeyDown="PlayerLink_KeyDown" TextChanged="PlayerLink_TextChanged" ToolTip="A link to a video page (YouTube, Vimeo, other video sites) or a video file path"/>
+                    </Grid>
+                  </DockPanel>
+                </Border>
+                <!-- a link in the clipboard: one click -->
+                <Border x:Name="CardClipLink" Visibility="Collapsed" Margin="0,12,0,0" CornerRadius="16" Background="{StaticResource AccentSoft}" BorderBrush="#5900E5F0" BorderThickness="1" Padding="16,10">
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" MinHeight="38" Click="PlayerClipLink_Click">
+                      <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE768;" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="Play in 3D"/></StackPanel>
+                    </Button>
+                    <TextBlock DockPanel.Dock="Left" FontFamily="{StaticResource Icons}" Text="&#xE71B;" FontSize="20" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                      <TextBlock Text="Link in your clipboard" FontWeight="SemiBold"/>
+                      <TextBlock x:Name="TxtClipLink" Style="{StaticResource Hint}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
+                <!-- big actions -->
+                <UniformGrid Columns="3" Margin="0,18,0,0">
+                  <Button Style="{StaticResource GhostButton}" Margin="0,0,10,0" Padding="0" MinHeight="96" Click="PlayerOpen_Click" ToolTip="Open a video file">
+                    <StackPanel><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE8E5;" FontSize="26" Foreground="{StaticResource Accent}" HorizontalAlignment="Center"/><TextBlock Text="Open a file" Margin="0,8,0,0" HorizontalAlignment="Center" FontSize="15"/></StackPanel>
+                  </Button>
+                  <Button Style="{StaticResource GhostButton}" Margin="5,0" Padding="0" MinHeight="96" Tag="PageLibrary" Click="NavLink_Click" ToolTip="Your films and series">
+                    <StackPanel><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE8B2;" FontSize="26" Foreground="{StaticResource Accent}" HorizontalAlignment="Center"/><TextBlock Text="Movie library" Margin="0,8,0,0" HorizontalAlignment="Center" FontSize="15"/></StackPanel>
+                  </Button>
+                  <ToggleButton x:Name="BtnPlayerOptions" Content="Options" Margin="10,0,0,0" MinHeight="96" Cursor="Hand" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Width="Auto" Click="PlayerOptions_Click" ToolTip="Video format, screen, depth AI, subtitles">
+                    <ToggleButton.Template>
+                      <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="b" CornerRadius="14" BorderThickness="1" BorderBrush="#2A3E45" Background="Transparent">
+                          <StackPanel VerticalAlignment="Center"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE713;" FontSize="26" Foreground="{StaticResource Accent}" HorizontalAlignment="Center"/><TextBlock Text="{TemplateBinding Content}" Margin="0,8,0,0" HorizontalAlignment="Center" FontSize="15" Foreground="{StaticResource Text}"/></StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource AccentSoft}"/><Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger>
+                          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </ToggleButton.Template>
+                  </ToggleButton>
+                </UniformGrid>
+                <TextBlock Style="{StaticResource Overline}" Text="RECENT" Margin="0,26,0,8"/>
               </StackPanel>
-            </Grid>
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsControl x:Name="LstPlayerRecent"/></ScrollViewer>
+            </DockPanel>
           </Border>
-          <!-- format + output -->
-          <StackPanel Grid.Column="1" Margin="8,0,0,0">
+          <!-- format + output: behind the Options tile -->
+          <ScrollViewer x:Name="PnlPlayerOptions" Grid.Column="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Width="420"><StackPanel Margin="8,0,0,0">
             <Border Style="{StaticResource CardStyle}">
               <StackPanel>
                 <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource H2Icon}" Text="&#xE81E;"/><TextBlock Style="{StaticResource H2}" Text="Video format"/></StackPanel>
@@ -818,7 +1020,7 @@
                 <TextBlock x:Name="TxtSubStatus" Style="{StaticResource Hint}" Margin="0,8,0,0" TextWrapping="Wrap" Text="CC in the player switches subtitles on and off."/>
               </StackPanel>
             </Border>
-          </StackPanel>
+          </StackPanel></ScrollViewer>
         </Grid>
         <!-- transport -->
         <Border Grid.Row="2" Style="{StaticResource CardStyle}" Margin="0,12,0,0" Padding="16,12">
@@ -1026,6 +1228,7 @@
       <DockPanel x:Name="PageGames" Visibility="Collapsed">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
           <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Bottom">
+            <Button Style="{StaticResource AccentButton}" Content="View in 3D" MinHeight="34" Click="GamesOpen3D_Click" ToolTip="The game library full screen in 3D on the Odyssey (keyboard, mouse or controller)"/>
             <Button Style="{StaticResource GhostButton}" Content="Scan library" MinHeight="34" Click="ScanGames_Click"/>
             <Button Style="{StaticResource GhostButton}" Content="Import Samsung list" MinHeight="34" Click="ImportSamsung_Click"/>
             <Button Style="{StaticResource GhostButton}" Content="Profiles folder" MinHeight="34" Click="OpenProfiles_Click"/>
@@ -1052,6 +1255,8 @@
                 <Button Style="{StaticResource GhostButton}" Content="Check" Click="CheckGame_Click"/>
                 <Button x:Name="BtnPlay" Style="{StaticResource AccentButton}" Content="Play in 3D" Click="PlayGame_Click"/>
                 <CheckBox x:Name="ChkForce" Content="Ignore warnings" VerticalAlignment="Center"/>
+                <CheckBox x:Name="ChkWinCursor" Content="Keep the Windows cursor" VerticalAlignment="Center" Margin="12,0,0,0" Click="WinCursor_Click"
+                          ToolTip="VK3D, OGL3D and DX12_3D draw the mouse cursor into both eyes. If the cursor disappears in a game (e.g. Transport Fever 3), tick this: the game keeps the normal Windows cursor."/>
               </StackPanel>
               <ComboBox x:Name="CmbMode" Margin="0,0,12,0" SelectionChanged="Mode_Changed"/>
             </DockPanel>
@@ -1149,7 +1354,7 @@
           <Border Style="{StaticResource CardStyle}">
             <StackPanel>
               <TextBlock Style="{StaticResource H2}" Text="3D layers (Geo-11, OGL3D, VK3D, DX12_3D)"/>
-              <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Sub}" Margin="0,0,0,10" Text="Real stereo from the game's geometry, woven for the Odyssey inside the game. OdySee picks the layer per game: Native (Samsung) first, then geo-11 (DirectX 9/11, Unity, Unreal Engine 4), OGL3D (OpenGL), VK3D (Vulkan) or DX12_3D (DirectX 12); the AI 2D → 3D converter only as the last resort. Games with anti-cheat never get DLL wrappers."/>
+              <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Sub}" Margin="0,0,0,10" Text="Real stereo from the game's geometry, woven for the Odyssey inside the game. OdySee picks the layer per game: Native first, then geo-11 (DirectX 9/11, Unity, Unreal Engine 4), OGL3D (OpenGL), VK3D (Vulkan) or DX12_3D (DirectX 12); the AI 2D → 3D converter only as the last resort. Games with anti-cheat never get DLL wrappers."/>
               <DockPanel Margin="0,0,0,6">
                 <Button x:Name="BtnGeo11Download" DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Download 3D layers" Click="Geo11Download_Click" Margin="10,0,0,0"/>
                 <StackPanel VerticalAlignment="Center">
@@ -1174,6 +1379,17 @@
               <DockPanel Margin="0,0,0,8"><Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Browse" MinHeight="34" Margin="8,0,0,0" Tag="ReShadeShaderDir" Click="BrowseTool_Click"/><TextBox x:Name="TxtShaderDir" LostFocus="Tools_Changed"/></DockPanel>
               <TextBlock Style="{StaticResource Overline}" Text="ADD-ON FOLDER (SR WEAVER)"/>
               <DockPanel><Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Browse" MinHeight="34" Margin="8,0,0,0" Tag="ReShadeAddonDir" Click="BrowseTool_Click"/><TextBox x:Name="TxtAddonDir" LostFocus="Tools_Changed"/></DockPanel>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Language"/>
+              <ComboBox x:Name="CmbLanguage" MaxWidth="360" HorizontalAlignment="Left" Margin="0,4,0,6" SelectionChanged="Language_Changed">
+                <ComboBoxItem Content="Automatic (Windows language)" Tag="auto"/>
+                <ComboBoxItem Content="English" Tag="en"/>
+                <ComboBoxItem Content="Deutsch" Tag="de"/>
+              </ComboBox>
+              <TextBlock Style="{StaticResource Explain}" Text="Applies after a restart of OdySee."/>
             </StackPanel>
           </Border>
           <Border Style="{StaticResource CardStyle}">

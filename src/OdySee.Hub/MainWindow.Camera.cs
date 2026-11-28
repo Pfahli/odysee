@@ -55,7 +55,7 @@ namespace OdySee.HubApp
                 _cam = await Task.Run(() => dev.IsSharedTracker ? (ICameraSource)SrTrackerCamera.Open() : MfCamera.Open(dev));
                 _cam.FrameArrived += OnCameraFrame;
                 _cam.Failed += ex => Dispatcher.BeginInvoke(new Action(() => { Log("camera: " + ex.Message); StopCamera(); }));
-                BtnCamStart.Content = "Stop";
+                BtnCamStart.Content = Lang.T("Stop");
                 if (_handMode == 2) _ = EnsureHandModel();
                 TxtCamPlaceholder.Visibility = Visibility.Collapsed;
                 Log($"camera: {dev.Name} {_cam.Width}×{_cam.Height} (native {_cam.NativeFormat})");
@@ -123,7 +123,7 @@ namespace OdySee.HubApp
         {
             var c = _cam; _cam = null;
             if (c != null) { c.FrameArrived -= OnCameraFrame; Task.Run(() => c.Dispose()); }
-            BtnCamStart.Content = "Start";
+            BtnCamStart.Content = Lang.T("Start");
             _ = ResumeTrackerIfPaused();
         }
 

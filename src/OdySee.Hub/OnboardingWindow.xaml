@@ -1,0 +1,125 @@
+<Window x:Class="OdySee.HubApp.OnboardingWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Set up OdySee" Width="860" Height="640" WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        Background="{StaticResource Bg}" Foreground="{StaticResource Text}" FontFamily="Segoe UI Variable Text, Segoe UI">
+  <Window.Resources>
+    <Style x:Key="Goal" TargetType="ToggleButton">
+      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Margin" Value="0,0,12,12"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="B" CornerRadius="16" Background="{StaticResource Card}" BorderBrush="{StaticResource CardBorder}" BorderThickness="1.5" Padding="18,16">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                <Setter TargetName="B" Property="Background" Value="{StaticResource AccentSoft}"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+
+  <DockPanel Margin="36,28,36,24">
+    <!-- step dots + buttons -->
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,18,0,0">
+      <Button x:Name="BtnNext" DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Next" MinWidth="130" Click="Next_Click"/>
+      <Button x:Name="BtnBack" DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Back" Margin="0,0,10,0" Click="Back_Click"/>
+      <Button x:Name="BtnSkip" DockPanel.Dock="Left" Style="{StaticResource GhostButton}" Content="Skip setup" Click="Skip_Click"/>
+      <TextBlock x:Name="TxtStep" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </DockPanel>
+
+    <Grid>
+      <!-- 1: hardware -->
+      <DockPanel x:Name="Page1">
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Overline}" Text="WELCOME TO ODYSEE"/>
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource H1}" Text="Your setup"/>
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,16" Text="OdySee checks what is connected. Everything marked ! can be fixed later; the hint says how."/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ItemsControl x:Name="LstHardware">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Style="{StaticResource CardStyle}" Margin="0,0,0,8" Padding="16,10">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Left" Text="{Binding Icon}" Foreground="{Binding Brush}" FontSize="18" FontWeight="Bold" Width="30" VerticalAlignment="Center"/>
+                  <StackPanel>
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding Detail}" Foreground="{StaticResource Sub}" FontSize="12" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+
+      <!-- 2: goals -->
+      <StackPanel x:Name="Page2" Visibility="Collapsed">
+        <TextBlock Style="{StaticResource Overline}" Text="WHAT DO YOU WANT TO DO?"/>
+        <TextBlock Style="{StaticResource H1}" Text="Choose what you use OdySee for"/>
+        <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,18" Text="Pick one or more. You can use everything later anyway."/>
+        <UniformGrid Columns="2">
+          <ToggleButton x:Name="GoalMovies" Style="{StaticResource Goal}" IsChecked="True"><StackPanel><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE8B2;" FontSize="26" Foreground="{StaticResource Accent}"/><TextBlock Text="Watch movies in 3D" FontSize="17" FontWeight="SemiBold" Margin="0,8,0,2"/><TextBlock Text="3D and 2D films, series and web videos, with posters" Foreground="{StaticResource Sub}" TextWrapping="Wrap"/></StackPanel></ToggleButton>
+          <ToggleButton x:Name="GoalGames" Style="{StaticResource Goal}" IsChecked="True"><StackPanel><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE7FC;" FontSize="26" Foreground="{StaticResource Accent}"/><TextBlock Text="Play games in 3D" FontSize="17" FontWeight="SemiBold" Margin="0,8,0,2"/><TextBlock Text="Real 3D in your Steam, Epic and GOG games" Foreground="{StaticResource Sub}" TextWrapping="Wrap"/></StackPanel></ToggleButton>
+          <ToggleButton x:Name="GoalConvert" Style="{StaticResource Goal}"><StackPanel><TextBlock FontFamily="{StaticResource Icons}" Text="&#xF158;" FontSize="26" Foreground="{StaticResource Accent}"/><TextBlock Text="Turn anything into 3D" FontSize="17" FontWeight="SemiBold" Margin="0,8,0,2"/><TextBlock Text="Any window or video with the depth AI (Ctrl+Alt+O)" Foreground="{StaticResource Sub}" TextWrapping="Wrap"/></StackPanel></ToggleButton>
+          <ToggleButton x:Name="GoalGlasses" Style="{StaticResource Goal}"><StackPanel><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE7B3;" FontSize="26" Foreground="{StaticResource Accent}"/><TextBlock Text="AR glasses" FontSize="17" FontWeight="SemiBold" Margin="0,8,0,2"/><TextBlock Text="XREAL, RayNeo, VITURE, Rokid as a 3D screen" Foreground="{StaticResource Sub}" TextWrapping="Wrap"/></StackPanel></ToggleButton>
+        </UniformGrid>
+      </StackPanel>
+
+      <!-- 3: set up -->
+      <ScrollViewer x:Name="Page3" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Overline}" Text="SET UP"/>
+          <TextBlock Style="{StaticResource H1}" Text="Your libraries"/>
+          <StackPanel x:Name="PnlSetupMovies" Margin="0,14,0,0">
+            <TextBlock Style="{StaticResource H2}" Text="Movie folders"/>
+            <DockPanel Margin="0,0,0,6">
+              <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0">
+                <Button Style="{StaticResource GhostButton}" Content="Add folder" Click="AddFolder_Click" Margin="0,0,0,6"/>
+                <Button Style="{StaticResource GhostButton}" Content="Remove" Click="RemoveFolder_Click"/>
+              </StackPanel>
+              <ListBox x:Name="LstFolders" Height="90" Background="{StaticResource Field}" Foreground="{StaticResource Text}" BorderBrush="{StaticResource CardBorder}"/>
+            </DockPanel>
+            <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Text="Posters and summaries come from TMDB (free API key at themoviedb.org → Settings → API). Optional: without it the titles show without posters."/>
+            <DockPanel Margin="0,6,0,0"><TextBlock Text="TMDB API key" VerticalAlignment="Center" Width="120"/><PasswordBox x:Name="TxtTmdb"/></DockPanel>
+          </StackPanel>
+          <StackPanel x:Name="PnlSetupGames" Margin="0,18,0,0">
+            <TextBlock Style="{StaticResource H2}" Text="Games"/>
+            <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Text="OdySee finds your installed games and picks the best 3D layer for each."/>
+            <CheckBox x:Name="ChkLayerPack" Margin="0,8,0,0" Content="Download the 3D game layers (Geo Gaming Hub, about 117 MB, from GitHub)"
+                      ToolTip="geo-11, OGL3D, VK3D, DX12_3D and the per-game list, by their authors (MIT and others); stored in your profile, never bundled."/>
+          </StackPanel>
+          <StackPanel Margin="0,18,0,0" Visibility="Collapsed">   <!-- background worlds are off for now -->
+            <TextBlock Style="{StaticResource H2}" Text="3D background"/>
+            <ComboBox x:Name="CmbWorld" Width="260" HorizontalAlignment="Left"/>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- 4: prepare -->
+      <StackPanel x:Name="Page4" Visibility="Collapsed">
+        <TextBlock Style="{StaticResource Overline}" Text="PREPARING"/>
+        <TextBlock x:Name="TxtPrepTitle" Style="{StaticResource H1}" Text="Setting up your libraries"/>
+        <ProgressBar x:Name="PrgPrep" Height="6" Margin="0,16,0,16" Minimum="0" Maximum="1" Foreground="{StaticResource Accent}" Background="{StaticResource Field}" BorderThickness="0"/>
+        <ItemsControl x:Name="LstPrep">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Orientation="Horizontal" Margin="0,4">
+                <TextBlock Text="{Binding Icon}" Foreground="{Binding Brush}" Width="26" FontWeight="Bold"/>
+                <TextBlock Text="{Binding Title}" Foreground="{StaticResource Sub}" TextWrapping="Wrap"/>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Grid>
+  </DockPanel>
+</Window>

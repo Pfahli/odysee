@@ -111,6 +111,8 @@ namespace OdySee.Convert.Native
         public static IntPtr CreateSampler(IntPtr dev, SAMPLER_DESC d) { IntPtr s; Check(((delegate* unmanaged[Stdcall]<IntPtr, SAMPLER_DESC*, IntPtr*, int>)Fn(dev, 23))(dev, &d, &s), "CreateSamplerState"); return s; }
 
         // ---------------------------------------------------------------- ID3D11DeviceContext
+        /// <summary>ID3D11DeviceContext::GenerateMips (texture created with BIND_RENDER_TARGET and RESOURCE_MISC_GENERATE_MIPS).</summary>
+        public static void GenerateMips(IntPtr ctx, IntPtr srv) => ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, void>)Fn(ctx, 54))(ctx, srv);
         public static void PSSetSRVs(IntPtr ctx, params IntPtr[] v) { fixed (IntPtr* p = v) ((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, IntPtr*, void>)Fn(ctx, 8))(ctx, 0, (uint)v.Length, p); }
         public static void PSSetShader(IntPtr ctx, IntPtr s) => ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, uint, void>)Fn(ctx, 9))(ctx, s, IntPtr.Zero, 0);
         public static void PSSetSampler(IntPtr ctx, IntPtr s) => ((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, IntPtr*, void>)Fn(ctx, 10))(ctx, 0, 1, &s);

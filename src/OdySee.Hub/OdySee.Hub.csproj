@@ -25,7 +25,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>Assets\odysee.ico</ApplicationIcon>
     <AssemblyName>OdySeeHub</AssemblyName>
-    <Version>0.4.0</Version>
+    <Version>0.5.0</Version>
     <NoWarn>CA1416;WPF0001</NoWarn>
   </PropertyGroup>
 
@@ -33,6 +33,7 @@
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
     <Resource Include="Assets\odysee.ico" />
+    <EmbeddedResource Include="Lang\*.json" LogicalName="OdySee.HubApp.Lang.%(Filename).json" />
     <!-- LeiaSR weave shim, built locally by src/OdySee.SrWeave/build.cmd against the user's LeiaSR SDK (not in the repo) -->
     <None Include="..\OdySee.SrWeave\bin\OdySeeSrWeave.dll" Condition="Exists('..\OdySee.SrWeave\bin\OdySeeSrWeave.dll')" Link="OdySeeSrWeave.dll" CopyToOutputDirectory="PreserveNewest" />
     <!-- OdySee in-game layer (dxgi.dll proxy placed into game folders while 3D runs), built by src/OdySee.Layer/build.cmd -->

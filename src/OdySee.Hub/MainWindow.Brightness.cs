@@ -261,7 +261,7 @@ namespace OdySee.HubApp
             bool max = WindowState == WindowState.Maximized;
             // a maximized borderless window extends past the screen by the resize border; pad it back in
             WindowFrame.Margin = max ? new Thickness(7) : new Thickness(0);
-            WindowFrame.BorderThickness = max ? new Thickness(0) : new Thickness(1);
+            WindowFrame.BorderThickness = max || EmbedArea.Visibility == Visibility.Visible ? new Thickness(0) : new Thickness(1);   // no frame line while the window view shows
             BtnMax.Content = max ? "" : "";
             BtnMax.ToolTip = max ? "Restore" : "Maximize";
         }

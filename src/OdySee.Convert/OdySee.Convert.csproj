@@ -30,6 +30,8 @@
     </Reference>
     <None Include="$(OdySeeOrtDir)x-dml\runtimes\win-x64\native\*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- Apache-2.0 models only (Depth Anything V2 Small variants, Video Depth Anything Small stream); non-commercial models are downloaded by the user -->
+    <!-- controller and keyboard icons: Kenney "Input Prompts", CC0 (Assets/Prompts/License.txt) -->
+    <None Update="Assets/Prompts/*" Link="prompts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(OdySeeDepthDir)models\**\*.onnx" LinkBase="models" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

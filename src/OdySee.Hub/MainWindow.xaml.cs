@@ -30,7 +30,11 @@ namespace OdySee.HubApp
         public MainWindow()
         {
             InitializeComponent();
+            Lang.Apply(this);
+            SelectLanguage();
             Loaded += OnLoaded;
+            Loaded += (_, _) => InitChrome();
+            ContentRendered += (_, _) => Dispatcher.BeginInvoke(new Action(DumpPages3D), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             Closed += OnClosed;
             Closing += OnClosing;
         }
@@ -65,13 +69,16 @@ namespace OdySee.HubApp
             InitUsbWatch();
             InitSbsApp();
             InitUpdates();
+            InitWorlds();
+            InitDisc();
+            InitOnboarding();
             InitHome();
             var argv = Environment.GetCommandLineArgs();
             ApplyExplanations();
             int playArg = Array.IndexOf(argv, "--play");
             if (playArg >= 0 && playArg + 1 < argv.Length)
             {
-                foreach (var rb in FindVisualChildren<RadioButton>(this)) if ((rb.Tag as string) == "PagePlayer") rb.IsChecked = true;
+                foreach (var rb in NavButtons()) if ((rb.Tag as string) == "PagePlayer") rb.IsChecked = true;
                 if (argv.Contains("--fullscreen") && CmbPlayerOutput.Items.Count > 1) CmbPlayerOutput.SelectedIndex = 1; // first monitor, borderless full screen
                 if (argv.Contains("--loop")) ChkPlayerLoop.IsChecked = true;
                 PlaySource(argv[playArg + 1]);
@@ -91,9 +98,9 @@ namespace OdySee.HubApp
             int pageArg = Array.IndexOf(argv, "--page");
             string startPage = pageArg >= 0 && pageArg + 1 < argv.Length ? "Page" + argv[pageArg + 1] : argv.Contains("--convert-demo") ? "PageConvert" : null;
             if (startPage != null)
-                foreach (var rb in FindVisualChildren<RadioButton>(this)) if (string.Equals(rb.Tag as string, startPage, StringComparison.OrdinalIgnoreCase)) rb.IsChecked = true;
+                foreach (var rb in NavButtons()) if (string.Equals(rb.Tag as string, startPage, StringComparison.OrdinalIgnoreCase)) rb.IsChecked = true;
             if (argv.Contains("--convert-demo")) { CmbConvFormat.SelectedIndex = 1; ConvStart_Click(null, null); }
-            if (argv.Contains("--convert-sbs")) { foreach (var rb in FindVisualChildren<RadioButton>(this)) if ((rb.Tag as string) == "PageConvert") rb.IsChecked = true; CmbConvFormat.SelectedIndex = 0; if (argv.Contains("--fullscreen") && CmbConvOutput.Items.Count > 1) CmbConvOutput.SelectedIndex = 1; _ = Dispatcher.BeginInvoke(new Action(() => ConvStart_Click(null, null)), System.Windows.Threading.DispatcherPriority.ApplicationIdle); }
+            if (argv.Contains("--convert-sbs")) { foreach (var rb in NavButtons()) if ((rb.Tag as string) == "PageConvert") rb.IsChecked = true; CmbConvFormat.SelectedIndex = 0; if (argv.Contains("--fullscreen") && CmbConvOutput.Items.Count > 1) CmbConvOutput.SelectedIndex = 1; _ = Dispatcher.BeginInvoke(new Action(() => ConvStart_Click(null, null)), System.Windows.Threading.DispatcherPriority.ApplicationIdle); }
             if (argv.Contains("--scroll-end") && startPage != null && FindName(startPage) is ScrollViewer sv)
                 Dispatcher.BeginInvoke(new Action(() => sv.ScrollToEnd()), DispatcherPriority.Loaded);
             int scrollArg = Array.IndexOf(argv, "--scroll-to");
@@ -124,7 +131,7 @@ namespace OdySee.HubApp
 #endif
             if (argv.Contains("--hand-sim") || argv.Contains("--hand-model") || argv.Contains("--gesture-demo"))
             {
-                foreach (var rb in FindVisualChildren<RadioButton>(this)) if ((rb.Tag as string) == "PageCamera") rb.IsChecked = true;
+                foreach (var rb in NavButtons()) if ((rb.Tag as string) == "PageCamera") rb.IsChecked = true;
                 CmbHandSource.SelectedIndex = argv.Contains("--hand-model") ? 2 : 1;
                 if (argv.Contains("--hand-model")) { CamRescan_Click(null, null); CamStart_Click(null, null); }
             }
@@ -201,12 +208,12 @@ namespace OdySee.HubApp
             bool proxyOk = await _proxy.CheckProxyAsync(800);
             if (!proxyOk)
             {
-                RunProxy.Text = "not running"; TxtDevice.Text = "no proxy";
+                RunProxy.Text = Lang.T("not running"); TxtDevice.Text = Lang.T("no proxy");
                 ShowState(_proxy.State);
                 if (!quiet) Log("proxy not answering; start it on the 3D Display page");
                 return;
             }
-            RunProxy.Text = "ready";
+            RunProxy.Text = Lang.T("ready");
             var dev = await _proxy.CheckDeviceAsync(800);
             if (dev == true) await _proxy.Get3DAsync(800);
             ShowState(_proxy.State);
@@ -292,7 +299,7 @@ namespace OdySee.HubApp
             var rt = OdySee.Displays.SrRuntimeLocator.Find();
             TxtRuntimeShort.Text = (rt != null ? "LeiaSR " + (rt.Version ?? "?") : "LeiaSR not installed") + Environment.NewLine +
                                    "OdySee " + typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
-            BtnHotkeyHint.Content = "Hotkey  " + (string.IsNullOrWhiteSpace(_cfg.Toggle3DHotkey) ? "none" : _cfg.Toggle3DHotkey.Replace("+", " + "));
+            BtnHotkeyHint.Content = Lang.T("Hotkey  ") + (string.IsNullOrWhiteSpace(_cfg.Toggle3DHotkey) ? "none" : _cfg.Toggle3DHotkey.Replace("+", " + "));
         }
 
         // ---------------------------------------------------------------- explanations ("?" in the title bar)
@@ -316,14 +323,15 @@ namespace OdySee.HubApp
             bool settings = SettingsPages.Contains(page);
             if (settings != (NavSettings.Visibility == Visibility.Visible)) SetNavMode(settings);
             foreach (var name in AllPages)
-                if (FindName(name) is FrameworkElement fe) fe.Visibility = name == page ? Visibility.Visible : Visibility.Collapsed;
+                if (FindName(name) is FrameworkElement fe) fe.Visibility = name == (page == "PageLibrarySetup" ? "PageLibrary" : page) ? Visibility.Visible : Visibility.Collapsed;   // the movie library's set-up is the classic Movies page
             if (page == "PageTracking") TuneReload_Click(null, null);
             if (page == "PageCamera" && _cams.Count == 0) CamRescan_Click(null, null);
             if (page == "PageConvert" || page == "PageConvertSettings") ConvRefresh();
+            OnPageShown(page);
             if (page == "PageDashboard") RefreshHome();
             if (page == "PageGlasses") GlassesRefresh();
             if (page == "PagePlayer") PlayerRefresh();
-            if (page == "PageLibrary") LibraryRefresh();
+            if (page == "PageLibrary" || page == "PageLibrarySetup") LibraryRefresh();
         }
 
         private void Method_Checked(object sender, RoutedEventArgs e)
@@ -415,7 +423,7 @@ namespace OdySee.HubApp
         // ---------------------------------------------------------------- automation
         private void OnForeground(string process)
         {
-            TxtFg.Text = "  foreground: " + process;
+            TxtFg.Text = Lang.T("  foreground: ") + process;
             GesturesForeground(process);
             if (!_cfg.Auto3DEnabled || string.IsNullOrEmpty(process) || process == Process.GetCurrentProcess().ProcessName) return;
             bool match = _cfg.Auto3DProcesses.Any(p => string.Equals(p, process, StringComparison.OrdinalIgnoreCase));
@@ -491,7 +499,7 @@ namespace OdySee.HubApp
             if (_mon == null) return;
             Capabilities caps = null;
             try { caps = _mon.GetCapabilities(); TxtCaps.Text = caps.Raw; }
-            catch (Exception ex) { TxtCaps.Text = "capabilities unavailable: " + ex.Message + " (enable DDC/CI in the monitor OSD)"; }
+            catch (Exception ex) { TxtCaps.Text = Lang.T("capabilities unavailable: ") + ex.Message + " (enable DDC/CI in the monitor OSD)"; }
 
             foreach (var (code, label) in DdcControls)
             {

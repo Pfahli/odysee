@@ -80,7 +80,7 @@ namespace OdySee.HubApp
             {
                 case 1:
                     ChkHandCursor.IsChecked = false; ChkHandCursor.IsEnabled = false; // the mouse drives the simulator: never fight it
-                    TxtHandInfo.Text = "Simulator: move the mouse over the view = hand position, hold the left button = pinch. The cyan dot on the mini screen map shows where the cursor would go.";
+                    TxtHandInfo.Text = Lang.T("Simulator: move the mouse over the view = hand position, hold the left button = pinch. The cyan dot on the mini screen map shows where the cursor would go.");
                     TxtCamPlaceholder.Visibility = Visibility.Collapsed;
                     _simTimer?.Start();
                     break;
@@ -90,8 +90,8 @@ namespace OdySee.HubApp
                     break;
                 default:
                     _simTimer?.Stop(); ChkHandCursor.IsEnabled = true; ChkHandCursor.IsChecked = false;
-                    TxtHandInfo.Text = "Point with index finger and thumb toward the camera; pinch to click, hold the pinch to drag.";
-                    HandOverlay.Children.Clear(); TxtHandState.Text = "off";
+                    TxtHandInfo.Text = Lang.T("Point with index finger and thumb toward the camera; pinch to click, hold the pinch to drag.");
+                    HandOverlay.Children.Clear(); TxtHandState.Text = Lang.T("off");
                     if (_cam == null) TxtCamPlaceholder.Visibility = Visibility.Visible;
                     break;
             }
@@ -169,16 +169,16 @@ namespace OdySee.HubApp
 #if HAS_ONNX
             if (_handModel == null)
             {
-                TxtHandInfo.Text = "Loading the hand model …";
+                TxtHandInfo.Text = Lang.T("Loading the hand model …");
                 try { _handModel = await Task.Run(() => (IHandLandmarkSource)new OdySee.Hands.Onnx.MediaPipeHandSource()); }
-                catch (Exception ex) { TxtHandInfo.Text = "Hand model failed to load: " + ex.Message; Log("hands: " + ex); return; }
+                catch (Exception ex) { TxtHandInfo.Text = Lang.T("Hand model failed to load: ") + ex.Message; Log("hands: " + ex); return; }
                 Log("hands: " + _handModel.Name + (_handModel.IsReady ? "" : " – " + _handModel.NotReadyReason));
             }
             TxtHandInfo.Text = !_handModel.IsReady ? _handModel.NotReadyReason
                 : _cam == null ? _handModel.Name + " ready. Start the camera above, then point with index finger and thumb; pinch to click."
                 : _handModel.Name + " running. Point with index finger and thumb toward the camera; pinch to click, hold to drag.";
 #else
-            TxtHandInfo.Text = "This build has no hand model (ONNX Runtime + MediaPipe models not downloaded; see docs/10-hand-tracking.md).";
+            TxtHandInfo.Text = Lang.T("This build has no hand model (ONNX Runtime + MediaPipe models not downloaded; see docs/10-hand-tracking.md).");
             await Task.CompletedTask;
 #endif
         }

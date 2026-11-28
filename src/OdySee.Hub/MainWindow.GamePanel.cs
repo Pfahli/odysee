@@ -61,17 +61,14 @@ namespace OdySee.HubApp
             // the game in front, else any running game with the layer (e.g. the panel was opened from the Hub)
             var link = LayerLink.Find((int)pid);
             var convSource = link == null ? ConverterSourceNow() : null;
-            if (link == null && convSource == null)
-            {
-                Log("3D panel: nothing in 3D right now (a game with “Play in 3D”, 2D → 3D, SBS for one app or the 3D player)");
-                ShowTrayBalloonSafe("OdySee 3D", "Nothing is in 3D right now. Start a game with “Play in 3D”, 2D → 3D, SBS for one app or the 3D player.");
-                return;
-            }
             if (_gamePanel == null || !_gamePanel.IsLoaded)
             {
                 _gamePanel = new GamePanel { Log = Log, SetDisplay3D = on => Set3D(on, "in-game panel") };
+                _gamePanel.StartConversion = sbs => StartConversionFromPanel(sbs);
+                _gamePanel.OpenConversionSettings = () => { ShowFromTray(); NavigateTo("PageConvert"); };
                 _gamePanel.Closed += (_, __) => _gamePanel = null;
             }
+            if (link == null && convSource == null) { _gamePanel.ShowOffer(fg, GamePanelHotkeyText); return; }   // nothing in 3D: offer 2D -> 3D
             if (convSource != null) { _gamePanel.ShowForConverter(convSource, fg, GamePanelHotkeyText); return; }
             if (link.Pid != pid)
             {
@@ -142,6 +139,27 @@ namespace OdySee.HubApp
         }
 
         private bool _convFlat;
+
+        /// <summary>2D -> 3D from the 3D panel's offer, with the settings of the 2D -> 3D page (now under Settings).</summary>
+        private void StartConversionFromPanel(bool sbs)
+        {
+#if HAS_ONNX
+            if (_conv != null) return;
+            ConvRefresh();                     // monitors and models (filled when the page opens; it may never have been opened)
+            ChkConvSbsInput.IsChecked = sbs;
+            CmbConvFormat.SelectedIndex = 0;   // side by side for the Odyssey weaver
+            // capture the Odyssey and show the 3D picture full screen on it, click-through (the app stays usable underneath)
+            int ody = _convMonitors.FindIndex(IsOdyssey3D);
+            if (ody >= 0)
+            {
+                if (CmbConvSource.Items.Count > ody) CmbConvSource.SelectedIndex = ody;
+                if (CmbConvOutput.Items.Count > ody + 1) CmbConvOutput.SelectedIndex = ody + 1;
+                ChkConvClickThrough.IsChecked = true;
+            }
+            ConvStart_Click(null, null);
+            if (_conv != null) Log("3D panel: " + (sbs ? "weaving the side-by-side screen" : "2D → 3D started") + "; " + GamePanelHotkeyText + " again for its settings");
+#endif
+        }
 
         private void ShowTrayBalloonSafe(string title, string text)
         {

@@ -23,8 +23,8 @@
               <DockPanel>
                 <Path x:Name="ic" DockPanel.Dock="Left" Style="{StaticResource LineIcon}" Data="{StaticResource Icon3D}" Stroke="#9AA3B2" Width="26" Height="26" Margin="0,0,14,0"/>
                 <StackPanel>
-                  <TextBlock x:Name="t1" Text="3D is off" FontSize="16" FontWeight="SemiBold"/>
-                  <TextBlock x:Name="t2" Text="Click to switch on" Foreground="#9AA3B2" FontSize="12"/>
+                  <TextBlock x:Name="t1" Text="{DynamicResource Tr3dOff}" FontSize="16" FontWeight="SemiBold"/>
+                  <TextBlock x:Name="t2" Text="{DynamicResource TrClickOn}" Foreground="#9AA3B2" FontSize="12"/>
                 </StackPanel>
               </DockPanel>
             </Border>
@@ -34,9 +34,9 @@
                 <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Accent}"/>
                 <Setter TargetName="ic" Property="Stroke" Value="{StaticResource Accent}"/>
                 <Setter TargetName="ic" Property="Effect" Value="{StaticResource Glow}"/>
-                <Setter TargetName="t1" Property="Text" Value="3D is ON"/>
+                <Setter TargetName="t1" Property="Text" Value="{DynamicResource Tr3dOn}"/>
                 <Setter TargetName="t1" Property="Foreground" Value="#9FF6FB"/>
-                <Setter TargetName="t2" Property="Text" Value="Click to switch to 2D"/>
+                <Setter TargetName="t2" Property="Text" Value="{DynamicResource TrClick2D}"/>
               </Trigger>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#3A4A52"/></Trigger>
             </ControlTemplate.Triggers>

@@ -29,7 +29,7 @@ namespace OdySee.HubApp
         };
         private static readonly HashSet<string> SettingsPages = new HashSet<string>
         {
-            "Page3D", "PagePicture", "PageTracking", "PageGlasses", "PageConvertSettings", "PageGestureSettings", "PageAutomation", "PageTools", "PageHub", "PageLog",
+            "PageLibrarySetup", "PageConvert", "Page3D", "PagePicture", "PageTracking", "PageGlasses", "PageConvertSettings", "PageGestureSettings", "PageAutomation", "PageTools", "PageHub", "PageLog",
         };
 
         private void InitHome()
@@ -42,24 +42,9 @@ namespace OdySee.HubApp
                 Status = () => _playerConv != null ? ("Playing", true) : ("Ready", false),
 #endif
             });
-            _apps.Add(new AppEntry
-            {
-                Page = "PageConvert", Icon = "", Title = "2D → 3D", Subtitle = "Any window, video or game in 3D",
-#if HAS_ONNX
-                Status = () => _conv != null ? ("Running", true) : ("Off", false),
-#endif
-            });
-            _apps.Add(new AppEntry { Page = "PageGames", Icon = "", Title = "Games", Subtitle = "3D game library (preview)" });
-            _apps.Add(new AppEntry
-            {
-                Page = "PageGestures", Icon = "", Title = "Gestures", Subtitle = "Control apps with your hands",
-                Status = () => ChkGestures.IsChecked == true ? ("On", true) : ("Off", false),
-            });
-            _apps.Add(new AppEntry
-            {
-                Page = "PageCamera", Icon = "", Title = "Camera", Subtitle = "Stereo camera and hand tracking",
-                Status = () => _cam != null ? ("Live", true) : ("Off", false),
-            });
+            // Gestures, Camera and 2D -> 3D are off the start page for now (2D -> 3D: Settings, and offered by the 3D panel)
+            _apps.Add(new AppEntry { Page = "PageLibrary", Icon = "", Title = "Movies", Subtitle = "Your 3D and 2D videos" });
+            _apps.Add(new AppEntry { Page = "PageGames", Icon = "", Title = "Games", Subtitle = "Play in 3D", Status = () => _sessionRunning ? ("Playing", true) : ("Ready", false) });
             _apps.Add(new AppEntry
             {
                 Page = "PageGlasses", Icon = "", Title = "AR glasses", Subtitle = "XREAL, RayNeo, VITURE, Rokid",
@@ -106,9 +91,10 @@ namespace OdySee.HubApp
             var grid = new Grid();
             grid.Children.Add(new StackPanel { Children = { icon, title, sub, status } });
             grid.Children.Add(open);
+            icon.FontSize = 24; icon.Margin = new Thickness(0, 0, 0, 8); title.FontSize = 16; sub.Margin = new Thickness(0, 2, 0, 8);   // compact: content comes first
             var card = new Border
             {
-                Style = (Style)FindResource("CardStyle"), Margin = new Thickness(6, 0, 6, 12), Cursor = Cursors.Hand, Child = grid, MinHeight = 170,
+                Style = (Style)FindResource("CardStyle"), Margin = new Thickness(6, 0, 6, 12), Cursor = Cursors.Hand, Child = grid, MinHeight = 120,
                 ToolTip = a.Page == "Settings" ? "Open the settings" : "Open " + a.Title,
             };
             System.Windows.Automation.AutomationProperties.SetName(card, a.Title);
@@ -119,8 +105,59 @@ namespace OdySee.HubApp
             return card;
         }
 
+        // ---------------------------------------------------------------- content rows (movies, games)
+        private string _homeMoviesSig, _homeGamesSig;
+
+        private void RefreshHomeContent()
+        {
+            _lib ??= MediaLibrary.Load();
+            var movies = VisibleEntries.OrderByDescending(x => x.Added).Take(14).ToList();
+            string ms = string.Join("|", movies.Select(m => m.File + m.PosterPath));
+            if (ms != _homeMoviesSig)
+            {
+                _homeMoviesSig = ms;
+                PnlHomeMovies.Children.Clear();
+                foreach (var e in movies) PnlHomeMovies.Children.Add(PosterButton(e, 132));
+                TxtHomeMoviesEmpty.Visibility = movies.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+            // games that can be woven in the game first, then the rest; covers arrive a little later (Steam)
+            var games = VisibleRows.OrderBy(r => r.Support?.Layer == OdySee.Games.Compatibility.SupportLayer.Ai ? 1 : 0).ThenBy(r => r.Title).Take(14).ToList();
+            string gs = string.Join("|", games.Select(g => g.Game.Key + (g.Cover != null) + g.ArtVersion));
+            if (gs != _homeGamesSig)
+            {
+                _homeGamesSig = gs;
+                PnlHomeGames.Children.Clear();
+                foreach (var g in games) PnlHomeGames.Children.Add(GameCard(g));
+                TxtHomeGamesEmpty.Visibility = games.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+
+        private FrameworkElement GameCard(GameRow g)
+        {
+            var b = new Button { Style = (Style)FindResource("GhostButton"), Margin = new Thickness(0, 0, 12, 6), Padding = new Thickness(0), Width = 132, ToolTip = g.Title + "\n" + g.LayerLabel, Tag = g };
+            var sp = new StackPanel();
+            if (g.Cover != null) sp.Children.Add(RoundedCover(g.Cover, 132, 198));
+            else sp.Children.Add(new Border { Width = 132, Height = 198, CornerRadius = new CornerRadius(13), Background = (Brush)FindResource("CardBorder"), Child = new TextBlock { Text = g.Initials, FontSize = 30, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("Muted"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
+            sp.Children.Add(new TextBlock { Text = g.Title, FontSize = 12, Margin = new Thickness(2, 6, 2, 0), TextTrimming = TextTrimming.CharacterEllipsis });
+            sp.Children.Add(new TextBlock { Text = g.LayerLabel, FontSize = 11, Foreground = g.LayerBrush, Margin = new Thickness(2, 1, 2, 2) });
+            b.Content = sp;
+            // open the game on the Games page, selected (Play in 3D is one click from there)
+            b.Click += (s, a) => { var row = (GameRow)((Button)s).Tag; NavigateTo("PageGames"); LstGames.SelectedItem = row; LstGameTiles.SelectedItem = row; LstGameTiles.ScrollIntoView(row); };
+            return b;
+        }
+
+        private void HomeRow_Wheel(object sender, MouseWheelEventArgs e)
+        {
+            // the mouse wheel scrolls the page, not the row (the rows scroll sideways with their scrollbar or Shift+wheel)
+            if (Keyboard.Modifiers == ModifierKeys.Shift && sender is ScrollViewer sv) { sv.ScrollToHorizontalOffset(sv.HorizontalOffset - e.Delta); e.Handled = true; return; }
+            e.Handled = true;
+            var parent = (UIElement)VisualTreeHelper.GetParent((DependencyObject)sender);
+            parent?.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent, Source = sender });
+        }
+
         private void RefreshHome()
         {
+            try { RefreshHomeRecent(); RefreshHomeContent(); } catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
             foreach (var a in _apps)
             {
                 if (a.Status == null || a.StatusText == null) continue;
@@ -134,7 +171,7 @@ namespace OdySee.HubApp
         /// <summary>Shows a page and switches the navigation to the group that contains it.</summary>
         internal void NavigateTo(string page)
         {
-            foreach (var rb in FindVisualChildren<RadioButton>(this))
+            foreach (var rb in NavButtons())
                 if ((rb.Tag as string) == page && rb.GroupName == "nav") { rb.IsChecked = true; return; }
         }
 
@@ -180,7 +217,7 @@ namespace OdySee.HubApp
         private void UpdateManageSamsungText()
         {
             if (TxtManageSamsung == null) return;
-            if (!OdySee.Hub.SamsungHubSettings.Exists) { TxtManageSamsung.Text = "Samsung's Odyssey 3D Hub settings not found (is the Hub installed and was it started once?)"; return; }
+            if (!OdySee.Hub.SamsungHubSettings.Exists) { TxtManageSamsung.Text = Lang.T("Samsung's Odyssey 3D Hub settings not found (is the Hub installed and was it started once?)"); return; }
             var diff = OdySee.Hub.SamsungHubSettings.Differences(OdySee.Hub.SamsungHubSettings.OdySeeDefaults);
             TxtManageSamsung.Text = diff.Count == 0 ? "Samsung's Hub: full-screen auto detection off, auto convert off, video type Standard." + (_samsungPendingRestart ? " Takes effect after the Samsung Hub restarts: press Apply now (administrator prompt)." : "")
                 : "Differs from OdySee's settings: " + string.Join(", ", diff) + (_cfg.ManageSamsungHub ? "" : " (not managed)");
@@ -199,15 +236,17 @@ namespace OdySee.HubApp
 
         private void SetNavMode(bool settings, bool openFirst = false)
         {
+            // one "Settings" entry: it switches the menu to the settings list ("Back to apps" returns)
             NavApps.Visibility = settings ? Visibility.Collapsed : Visibility.Visible;
             NavSettings.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
+            BtnNavMode.Visibility = Visibility.Visible;
             TxtNavMode.Text = settings ? "Back to apps" : "Settings";
             TxtNavModeIcon.Text = settings ? "" : "";
             System.Windows.Automation.AutomationProperties.SetName(BtnNavMode, TxtNavMode.Text);
             if (!openFirst) return;
             var panel = settings ? NavSettings : NavApps;
-            var current = FindVisualChildren<RadioButton>(panel).FirstOrDefault(r => r.IsChecked == true);
-            if (current == null) FindVisualChildren<RadioButton>(panel).FirstOrDefault()?.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
+            var current = NavButtons(panel).FirstOrDefault(r => r.IsChecked == true);
+            if (current == null) NavButtons(panel).FirstOrDefault()?.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
         }
     }
 }

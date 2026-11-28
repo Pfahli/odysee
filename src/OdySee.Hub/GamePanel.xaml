@@ -65,8 +65,21 @@
       </DockPanel>
       <TextBlock x:Name="TxtStatus" Style="{StaticResource Hint}" Margin="0,2,0,14" Text="connecting …" TextWrapping="Wrap"/>
 
+      <!-- nothing on screen is in 3D: offer OdySee's own conversion -->
+      <StackPanel x:Name="PnlOffer" Visibility="Collapsed" Margin="0,0,0,6">
+        <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,12"
+                   Text="What is on screen is not in 3D. OdySee can turn it into 3D: with the depth AI for normal 2D pictures, or by weaving a picture that already shows left | right."/>
+        <Button Style="{StaticResource AccentButton}" HorizontalAlignment="Stretch" Margin="0,0,0,8" Click="Offer2D_Click">
+          <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xF158;" Margin="0,0,10,0" VerticalAlignment="Center"/><TextBlock Text="Convert to 3D (depth AI)"/></StackPanel>
+        </Button>
+        <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Stretch" Margin="0,0,0,8" Click="OfferSbs_Click">
+          <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE8A9;" Margin="0,0,10,0" VerticalAlignment="Center"/><TextBlock Text="It is side by side: weave it"/></StackPanel>
+        </Button>
+        <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Content="2D → 3D settings" Click="OfferSettings_Click"/>
+      </StackPanel>
+
       <!-- main switches -->
-      <UniformGrid Columns="2" Margin="0,0,0,14">
+      <UniformGrid x:Name="PnlSwitches" Columns="2" Margin="0,0,0,14">
         <ToggleButton x:Name="Tgl3D" Style="{StaticResource Pill}" Margin="0,0,6,0" Click="Control_Changed">
           <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE7B3;" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock x:Name="Txt3D" Text="3D on"/></StackPanel>
         </ToggleButton>
@@ -81,7 +94,8 @@
         <DockPanel Margin="0,4,0,0">
           <TextBlock Style="{StaticResource RowLabel}" Width="120" Text="Depth" ToolTip="Stereo separation in percent (how strong the 3D is)"/>
           <TextBlock x:Name="TxtSep" DockPanel.Dock="Right" Style="{StaticResource RowValue}" Text="–"/>
-          <Slider x:Name="SldSep" Minimum="0" Maximum="100" SmallChange="1" LargeChange="5" VerticalAlignment="Center" ValueChanged="Geo_Changed"/>
+          <!-- slider position 0..1, depth = 100 * position² (fine steps at the low values many games need) -->
+          <Slider x:Name="SldSep" Minimum="0" Maximum="1" SmallChange="0.005" LargeChange="0.05" VerticalAlignment="Center" ValueChanged="Geo_Changed"/>
         </DockPanel>
         <DockPanel Margin="0,6,0,0">
           <TextBlock Style="{StaticResource RowLabel}" Width="120" Text="Convergence" ToolTip="Where the screen plane sits: higher = objects come out of the screen more"/>

@@ -11,15 +11,16 @@
     <SolidColorBrush x:Key="AccentText" Color="#9FF6FB"/>
     <SolidColorBrush x:Key="Bg" Color="#0B0D11"/>
     <SolidColorBrush x:Key="Rail" Color="#0D0F14"/>
-    <SolidColorBrush x:Key="Card" Color="#13161D"/>
-    <SolidColorBrush x:Key="CardBorder" Color="#1F242E"/>
-    <SolidColorBrush x:Key="Field" Color="#0F1217"/>
+    <SolidColorBrush x:Key="Card" Color="#D910131A"/>   <!-- dark glass: the key art shows faintly through -->
+    <SolidColorBrush x:Key="CardBorder" Color="#1FFFFFFF"/>
+    <SolidColorBrush x:Key="Field" Color="#E60C0F14"/>
     <SolidColorBrush x:Key="Text" Color="#E8EBF0"/>
     <SolidColorBrush x:Key="Sub" Color="#C3C9D4"/>
     <SolidColorBrush x:Key="Muted" Color="#9AA3B2"/>
     <SolidColorBrush x:Key="Warn" Color="#FDBA74"/>
     <SolidColorBrush x:Key="Ok" Color="#5EEAD4"/>
     <FontFamily x:Key="Display">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="LabelFont">Bahnschrift, Segoe UI</FontFamily>   <!-- the 3D library's caps labels -->
     <DropShadowEffect x:Key="Glow" Color="#00E5F0" BlurRadius="28" ShadowDepth="0" Opacity="0.55"/>
 
     <LinearGradientBrush x:Key="HeroBrush" StartPoint="0,0" EndPoint="1,1">
@@ -42,8 +43,8 @@
     </Style>
     <Style x:Key="H1" TargetType="TextBlock">
       <Setter Property="FontFamily" Value="{StaticResource Display}"/>
-      <Setter Property="FontSize" Value="32"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontSize" Value="38"/>
+      <Setter Property="FontWeight" Value="Bold"/>
       <Setter Property="Foreground" Value="{StaticResource Text}"/>
     </Style>
     <Style x:Key="H2" TargetType="TextBlock">
@@ -54,7 +55,9 @@
       <Setter Property="Margin" Value="0,0,0,12"/>
     </Style>
     <Style x:Key="Overline" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontFamily" Value="{StaticResource LabelFont}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontSize" Value="12.5"/>
       <Setter Property="Foreground" Value="{StaticResource Muted}"/>
       <Setter Property="Margin" Value="0,0,0,2"/>
     </Style>

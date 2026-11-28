@@ -483,7 +483,7 @@ namespace OdySee.Cli
                 string md = a.Length > 2 ? a[2] : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OdySee", "compatibility.md");
                 var sb = new System.Text.StringBuilder();
                 sb.AppendLine("# OdySee game compatibility (this PC)").AppendLine();
-                sb.AppendLine($"Generated {DateTime.Now:yyyy-MM-dd HH:mm} by `odysee games compat`. Layer order: Native (Samsung) → Geo-11 → OGL3D / VK3D / DX12_3D → AI 2D → 3D (last resort).").AppendLine();
+                sb.AppendLine($"Generated {DateTime.Now:yyyy-MM-dd HH:mm} by `odysee games compat`. Layer order: Native → Geo-11 → OGL3D / VK3D / DX12_3D → AI 2D → 3D (last resort).").AppendLine();
                 sb.AppendLine("## Installed games").AppendLine().AppendLine("| Game | 3D layer | API / engine | Decided by | Anti-cheat | Why |").AppendLine("|---|---|---|---|---|---|");
                 foreach (var (title, i) in rows.OrderBy(r => r.info.Layer).ThenBy(r => r.title))
                     sb.AppendLine($"| {title} | {OdySee.Games.Compatibility.SupportInfo.Label(i.Layer)} | {i.Api} | {i.Source} | {i.AntiCheatName ?? "—"} | {i.Reason} |");

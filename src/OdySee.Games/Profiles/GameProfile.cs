@@ -103,9 +103,34 @@ namespace OdySee.Games.Profiles
             return db;
         }
 
-        public GameProfile Find(InstalledGame g) => _byId.Values.FirstOrDefault(p => p.Matches(g))
-            ?? _byId.Values.FirstOrDefault(p => p.Match?.Exe?.Count > 0 && Directory.Exists(g.InstallDir) &&
-                   p.Match.Exe.Any(e => FindExe(g.InstallDir, e) != null));
+        public GameProfile Find(InstalledGame g)
+        {
+            var hit = _byId.Values.FirstOrDefault(p => p.Matches(g));
+            if (hit != null || !Directory.Exists(g.InstallDir)) return hit;
+            // the game folder's exe names, listed once (not one folder walk per profile: 125 walks of a big game took a minute)
+            HashSet<string> names = null;
+            bool Has(string e)
+            {
+                string n = ExeName((e ?? "").Trim().TrimStart('\\', '/'));
+                if (n.IndexOfAny(new[] { '\\', '/' }) >= 0) return FindExe(g.InstallDir, n) != null;   // relative path: one check
+                names ??= ExeNames(g.InstallDir);
+                return names.Contains(n);
+            }
+            return _byId.Values.FirstOrDefault(p => p.Match?.Exe?.Count > 0 && p.Match.Exe.Any(Has));
+        }
+
+        private static HashSet<string> ExeNames(string dir)
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (var f in Directory.EnumerateFiles(dir, "*.exe", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 5, MatchCasing = MatchCasing.CaseInsensitive, IgnoreInaccessible = true }))
+                    set.Add(Path.GetFileName(f));
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return set;
+        }
 
         public static string ExeName(string e) => e.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? e : e + ".exe";
 

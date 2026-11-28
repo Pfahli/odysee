@@ -35,7 +35,7 @@ namespace OdySee.HubApp
             if (_updating) return;
             try
             {
-                if (manual) TxtUpdateState.Text = "Looking for a new version …";
+                if (manual) TxtUpdateState.Text = Lang.T("Looking for a new version …");
                 var r = await Updater.CheckAsync();
                 if (r == null)
                 {
@@ -56,7 +56,7 @@ namespace OdySee.HubApp
             }
             catch (Exception ex)
             {
-                if (manual) TxtUpdateState.Text = "Could not check for updates: " + ex.Message;
+                if (manual) TxtUpdateState.Text = Lang.T("Could not check for updates: ") + ex.Message;
                 else Log("update check: " + ex.Message);
             }
         }
@@ -88,14 +88,14 @@ namespace OdySee.HubApp
             {
                 var progress = new Progress<double>(p => TxtUpdateSub.Text = $"Downloading OdySee {r.Version} … {p * 100:0} %");
                 await Updater.PrepareAndLaunchAsync(r, progress);
-                TxtUpdateSub.Text = "Installing: OdySee closes and starts again in a moment …";
+                TxtUpdateSub.Text = Lang.T("Installing: OdySee closes and starts again in a moment …");
                 Log($"update: installing OdySee {r.Version}, restarting");
                 await Task.Delay(600);
                 ExitForUpdate();
             }
             catch (Exception ex)
             {
-                TxtUpdateSub.Text = "The update failed: " + ex.Message;
+                TxtUpdateSub.Text = Lang.T("The update failed: ") + ex.Message;
                 Log("update: " + ex.Message);
                 _updating = false; BtnUpdateNow.IsEnabled = true;
             }

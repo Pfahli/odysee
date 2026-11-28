@@ -1,8 +1,72 @@
-# Ody-See: open tooling for the Samsung Odyssey 3D
+# OdySee Hub <sup>Beta</sup>
 
-An unofficial reverse-engineering and tooling project for the **Samsung Odyssey 3D** (G90XF, 27" 4K glasses-free 3D, Leia SR eye-tracked lenticular). It documents how the official **Odyssey 3D Hub 1.6.1** talks to the monitor and ships an independent library, CLI and replacement hub that use those findings.
+**Your games, films and videos in glasses-free 3D on the Samsung Odyssey 3D.**
 
-> Not affiliated with Samsung, Leia or Acer. Vendor binaries are analysed locally for interoperability and are **not** redistributed (`extracted/` and `downloads/` are git-ignored).
+OdySee Hub is a free, open companion to Samsung's Odyssey 3D Hub. It puts everything you want to see in 3D into one library made
+for the 3D screen, finds the best way to show each game and video in 3D, and sets it up for you.
+
+![OdySee Hub](docs/images/0.5.0/home.jpg)
+
+**[Download the latest release](https://github.com/Pfahli/odysee/releases/latest)**: unpack the ZIP anywhere and start
+`OdySeeHub.exe`. Windows 10/11 x64, no installation, no .NET needed. OdySee updates itself with one click.
+What's new: [changelog](CHANGELOG.md).
+
+> Not affiliated with Samsung, Leia or Acer. OdySee works together with Samsung's free Odyssey 3D Hub (see
+> [Before you start](#before-you-start-install-samsungs-odyssey-3d-hub)).
+
+## Features
+
+### A 3D-optimized interface
+The library is designed for the glasses-free 3D panel. Switch 3D on (**D**) and the whole interface is woven for the Odyssey:
+the selected cover and its title logo float in front of the others, backgrounds have depth, and the pointer follows the depth of
+what is under it. Home, Movies and Games are tabs at the top; the window and full screen look the same.
+
+### Box art for everything
+Covers, title logos and full-size backgrounds come from Steam and The Movie Database (TMDB). Don't like one? Pick another cover,
+logo or background per title. Four layouts (showcase, tiles, cross bar, coverflow), switched with **S**.
+
+![Games](docs/images/0.5.0/games.jpg)
+
+### Automatic 3D optimization for games
+OdySee finds your games (Steam, Epic, GOG, Xbox app and games you add yourself) and chooses the best way to show each one in 3D:
+
+* **Native**: games Samsung supports in its own hub.
+* **In-game 3D layers** for DirectX 9/11/12, OpenGL and Vulkan games (Geo-11, OGL3D, VK3D, DX12_3D), woven inside the game.
+* **2D → 3D** with a depth AI for everything else.
+
+The "3D enabled Games" row shows what works, with each game's method on the info line. Layers are placed in the game folder only
+while you play and removed afterwards (crash-safe), and online games with anti-cheat never get one. The monitor switches to 3D
+by itself when a game starts and back when it ends. An in-game 3D panel (**Ctrl+Alt+O**) adjusts depth and convergence live.
+
+### Films, shows and videos in 3D
+Point OdySee at your movie folders. It recognises side-by-side and top-and-bottom 3D (from the name or from the picture), finds
+posters and details on TMDB and sorts everything into Native 3D, Movies, Shows and Videos. A click opens a title's page with the
+rating, the 3D format, seasons and episodes. OdySee remembers where you stopped, and the tiles show how much you watched. The
+selected title plays silently in the background.
+
+![Movies](docs/images/0.5.0/movies.jpg)
+
+### 3D Player for any video
+Paste a link from YouTube, Vimeo and many other sites, or open any file, and it plays in 3D: real 3D videos as they are, 2D
+videos converted to 3D on the fly. **Add to library** keeps a link for later.
+
+![3D Player](docs/images/0.5.0/player.jpg)
+
+### Controller support
+Play from the couch: an Xbox controller works everywhere (A play, B back, triggers switch tabs, View toggles 3D, Start opens the
+settings). The on-screen hints show controller or keyboard buttons, whichever you used last.
+
+### And more
+* Monitor controls: 3D on/off with a hotkey, brightness and picture modes from Windows (DDC/CI), tray icon.
+* Eye tracking and weaving settings Samsung's hub does not show.
+* AR glasses and hand tracking (experimental).
+* All settings in one panel, also in full screen.
+* In English and German (follows the Windows language).
+
+![Settings](docs/images/0.5.0/settings.jpg)
+
+**Beta:** OdySee is young and changes quickly. Please report what does not work in the
+[issues](https://github.com/Pfahli/odysee/issues).
 
 ## Before you start: install Samsung's Odyssey 3D Hub
 
@@ -28,6 +92,10 @@ If the Hub is missing, the OdySee Hub home page shows the same notice with both 
 * OdySee writes these settings to Samsung's settings file at every start. A backup is kept as `SettingsInfo.json.odysee-bak`.
 * A running Samsung Hub only reads that file when it starts. *Settings → Official Hub → Apply now* restarts it; Windows asks for administrator rights.
 * Untick *Let OdySee manage Samsung's 3D Hub* on the same page to keep Samsung's own settings.
+
+# How it works (for developers)
+
+OdySee started as a reverse-engineering project: it documents how the official **Odyssey 3D Hub 1.6.1** talks to the monitor and ships an independent library, CLI and hub built on those findings. Vendor binaries are analysed locally for interoperability and are **not** redistributed.
 
 ## What we found (short)
 
@@ -82,7 +150,7 @@ The official Odyssey 3D Hub must be installed: OdySee uses its `mtkDeviceProxy.e
 ## Status
 Static RE is complete for the device path. The library is validated against the real proxy **without** a monitor attached. Some checks need the monitor connected over USB.
 
-## Driver app (OdySee Hub 0.2)
+## Earlier versions (OdySee Hub 0.2, 0.3)
 
 Feature list: [docs/09-driver-features.md](docs/09-driver-features.md). Mockups: [docs/design/mockups](docs/design/mockups) (also published as a private design canvas). Screenshots of the real app: [docs/design/screenshots](docs/design/screenshots).
 

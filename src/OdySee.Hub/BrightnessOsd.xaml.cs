@@ -12,6 +12,7 @@ namespace OdySee.HubApp
         public BrightnessOsd()
         {
             InitializeComponent();
+            Lang.Apply(this);
             _hide.Tick += (_, __) =>
             {
                 _hide.Stop();

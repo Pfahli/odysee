@@ -511,9 +511,11 @@ Console.WriteLine("In-game layer link (shared memory)");
         Check("status: uniform read with label and range", st.UniformCount == 1 && st.Uniforms[0].Label == "Depth Map Adjust" && st.Uniforms[0].Value == 7.5f && st.Uniforms[0].Max == 250f);
     }
     string dm = OdySee.Games.Layer.Geo11Keys.AddInclude("[Include]\r\ninclude = ShaderFixesDM\\hotkeys.ini\r\n[Device]\r\n");
-    Check("Geo-11: odysee.ini included once", dm.Contains("include = ShaderFixesDM\\odysee.ini") && OdySee.Games.Layer.Geo11Keys.AddInclude(dm) == dm, dm);
+    Check("Geo-11: OdySee folder included once, no second include line (Geo-11 warns about duplicates)", dm.Contains(@"include_recursive = ShaderFixesDM\OdySee") && OdySee.Games.Layer.Geo11Keys.AddInclude(dm) == dm && System.Text.RegularExpressions.Regex.Matches(dm, @"^include\s*=", System.Text.RegularExpressions.RegexOptions.Multiline).Count == 1, dm);
     string keys = OdySee.Games.Layer.Geo11Keys.Ini;
-    Check("Geo-11 key ini: keys set steps, presets apply them (Geo-11 ignores value changes outside presets)", keys.Contains("key = no_modifiers VK_F13") && keys.Contains("$odysee_sep = 10") && keys.Contains("$odysee_conv = -0.01") && keys.Contains("separation = separation + $odysee_sep") && keys.Contains("preset = PresetOdySeeConvergence"));
+    Check("Geo-11 key ini: absolute values from held bit keys, applied in presets", keys.Contains("key = VK_F13") && !keys.Contains("no_modifiers") && keys.Contains("type = hold") && keys.Contains("$os9 * 51.2") && keys.Contains("$oc9 * 5.12") && keys.Contains("preset = PresetOdySeeConvergence"));
+    var enc = OdySee.Games.Layer.Geo11Keys.Encode(4.5f, 0.1f, new ushort[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, 99);
+    Check("Geo-11 value encoding: 4.5 % = 45 = bits 0,2,3,5 + apply", string.Join(",", enc) == "1,3,4,6,99", string.Join(",", enc));
     string ui = OdySee.Games.Layer.Geo11Keys.UserIniWith("[Constants]\r\npre persist separation = 8\r\npre persist dm_popout_bias = 0.02\r\n", 42, 1.5f);
     Check("Geo-11 save: values replaced, other persisted entries kept", ui.Contains("pre persist separation = 42") && ui.Contains("pre persist convergence = 1.5") && ui.Contains("dm_popout_bias = 0.02") && !ui.Contains("= 8"), ui);
     string tmpGeo = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "odysee-geo11-" + Environment.ProcessId);

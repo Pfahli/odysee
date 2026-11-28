@@ -27,12 +27,23 @@ namespace OdySee.HubApp
             public string BackdropPath { get; set; }
             public string Format { get; set; }            // SBS | TB | null (from the name)
             public DateTime Added { get; set; }
+            // from the file (MediaProbe): picture size, length, where the 3D layout came from (name | picture), when it was looked at
+            public int Width { get; set; }
+            public int Height { get; set; }
+            public double Seconds { get; set; }
+            public string FormatSource { get; set; }
+            public DateTime Probed { get; set; }
+            /// <summary>Added by hand (a web video link or a file outside the folders): a scan keeps it.</summary>
+            public bool Pinned { get; set; }
             public DateTime Matched { get; set; }
+            // the user's choices: a TMDB logo other than the first one (file path on TMDB), kept out of the library views
+            public string LogoPath { get; set; }
+            public bool Hidden { get; set; }
         }
 
         public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OdySee", "library");
-        private static string DbFile => Path.Combine(Dir, "library.json");
-        private static string ImgDir => Path.Combine(Dir, "img");
+        private static string DbFile => Demo.On ? Demo.LibraryFile : Path.Combine(Dir, "library.json");   // demo mode: its own file
+        private static string ImgDir => Path.Combine(Demo.On ? Demo.Dir : Dir, "img");
         public static readonly string[] VideoExt = { ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".m4v", ".webm", ".ts", ".m2ts" };
 
         public List<Entry> Entries { get; private set; } = new();
@@ -43,6 +54,17 @@ namespace OdySee.HubApp
             try { if (File.Exists(DbFile)) l.Entries = JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(DbFile)) ?? new(); } catch { }
             return l;
         }
+        /// <summary>Adds a web video link or a file by hand (kept by scans); the existing entry when it is already there.</summary>
+        public Entry AddByHand(string source)
+        {
+            var e = Entries.FirstOrDefault(x => string.Equals(x.File, source, StringComparison.OrdinalIgnoreCase));
+            if (e != null) { e.Pinned = true; Save(); return e; }
+            e = new Entry { File = source, Title = WebVideo.IsLink(source) ? WebVideo.HostName(source) : Path.GetFileNameWithoutExtension(source), Kind = "movie", Added = DateTime.Now, Pinned = true };
+            Entries.Add(e);
+            Save();
+            return e;
+        }
+
         public void Save() { Directory.CreateDirectory(Dir); File.WriteAllText(DbFile, JsonSerializer.Serialize(Entries, new JsonSerializerOptions { WriteIndented = true })); }
 
         // ---------------------------------------------------------------- names
@@ -82,22 +104,24 @@ namespace OdySee.HubApp
                 {
                     if (!VideoExt.Contains(Path.GetExtension(f).ToLowerInvariant())) continue;
                     if (Path.GetFileName(f).Contains("sample", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (Path.GetFileName(f).StartsWith("._")) continue;   // macOS resource-fork leftovers, not videos
                     found.Add(known.TryGetValue(f, out var k) ? k : Parse(f));
                 }
             }
+            found.AddRange(Entries.Where(x => x.Pinned && !found.Contains(x)));   // links and files added by hand stay
             Entries = found;
             return found.Count;
         }
 
         // ---------------------------------------------------------------- TMDB
-        private static HttpClient Client(string key)
+        internal static HttpClient Client(string key)
         {
             var h = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
             h.DefaultRequestHeaders.UserAgent.ParseAdd("OdySee");
             if (key.Length > 40) h.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key); // v4 read access token
             return h;
         }
-        private static string Q(string key, string url) => key.Length > 40 ? url : url + (url.Contains('?') ? "&" : "?") + "api_key=" + Uri.EscapeDataString(key);
+        internal static string Q(string key, string url) => key.Length > 40 ? url : url + (url.Contains('?') ? "&" : "?") + "api_key=" + Uri.EscapeDataString(key);
 
         /// <summary>Matches unmatched entries on TMDB (search by title and year), downloads posters and backdrops. Reports progress.</summary>
         public async Task MatchAsync(string key, IProgress<string> progress, CancellationToken ct = default)
@@ -115,7 +139,7 @@ namespace OdySee.HubApp
                 }
                 catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized) { throw new InvalidOperationException("TMDB does not accept the API key"); }
             // one lookup per distinct title (episodes of a show share it)
-            var groups = Entries.Where(e => e.TmdbId == 0 && (DateTime.Now - e.Matched).TotalDays > 7).GroupBy(e => (e.Kind, e.Title.ToLowerInvariant(), e.Kind == "tv" ? 0 : e.Year)).ToList();
+            var groups = Entries.Where(e => e.TmdbId == 0 && !WebVideo.IsLink(e.File) && (DateTime.Now - e.Matched).TotalDays > 7).GroupBy(e => (e.Kind, e.Title.ToLowerInvariant(), e.Kind == "tv" ? 0 : e.Year)).ToList();
             int i = 0;
             foreach (var grp in groups)
             {
@@ -174,6 +198,106 @@ namespace OdySee.HubApp
             }
         }
 
+        /// <summary>
+        /// The title logo of a film or show (transparent PNG from TMDB, in the UI language, else English, else without text language);
+        /// cached in the image folder. Blocking: call it on a worker thread. Null if there is none (retried after a week).
+        /// </summary>
+        public static string LogoFile(string key, string kind, int tmdbId, string chosen = null)
+        {
+            if (chosen != null) { var c = Download("w500", chosen); if (c != null) return c; }   // the user's pick
+            if (tmdbId <= 0) return null;
+            string file = Path.Combine(ImgDir, $"logo_{(kind == "tv" ? "tv" : "movie")}_{tmdbId}.png"), none = file + ".none";
+            if (File.Exists(file) && new FileInfo(file).Length > 0) return file;
+            if (string.IsNullOrWhiteSpace(key) || (File.Exists(none) && DateTime.UtcNow - File.GetLastWriteTimeUtc(none) < TimeSpan.FromDays(7))) return null;
+            key = key.Trim();
+            try
+            {
+                using var http = Client(key);
+                string lang = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+                using var d = JsonDocument.Parse(http.GetStringAsync(Q(key, $"https://api.themoviedb.org/3/{(kind == "tv" ? "tv" : "movie")}/{tmdbId}/images?include_image_language={lang},en,null")).GetAwaiter().GetResult());
+                var logos = d.RootElement.TryGetProperty("logos", out var l) ? l.EnumerateArray().ToList() : new List<JsonElement>();
+                string Lang(JsonElement e) => e.TryGetProperty("iso_639_1", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                string Path_(JsonElement e) => e.TryGetProperty("file_path", out var v) ? v.GetString() : null;
+                var pick = logos.Where(e => Path_(e)?.EndsWith(".png", StringComparison.OrdinalIgnoreCase) == true)
+                                .OrderBy(e => Lang(e) == lang ? 0 : Lang(e) == "en" ? 1 : 2).FirstOrDefault();
+                if (pick.ValueKind == JsonValueKind.Object)
+                {
+                    var bytes = http.GetByteArrayAsync("https://image.tmdb.org/t/p/w500" + Path_(pick)).GetAwaiter().GetResult();
+                    Directory.CreateDirectory(ImgDir); File.WriteAllBytes(file, bytes);
+                    return file;
+                }
+            }
+            catch { return null; }   // offline: try again next time
+            try { Directory.CreateDirectory(ImgDir); File.WriteAllText(none, ""); } catch { }
+            return null;
+        }
+
         public static string ImageFile(string size, string path) => path == null ? null : Path.Combine(ImgDir, size + "_" + path.TrimStart('/'));
+
+        private static readonly HttpClient ImgHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+
+        /// <summary>A TMDB picture in this size, downloaded into the image folder once (no key needed). Blocking; null on failure.</summary>
+        public static string Download(string size, string path)
+        {
+            var local = ImageFile(size, path);
+            if (local == null) return null;
+            if (File.Exists(local) && new FileInfo(local).Length > 0) return local;
+            try { var b = ImgHttp.GetByteArrayAsync($"https://image.tmdb.org/t/p/{size}{path}").GetAwaiter().GetResult(); Directory.CreateDirectory(ImgDir); File.WriteAllBytes(local, b); return local; }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// Every poster, backdrop or logo TMDB has for a film or show (/movie|tv/{id}/images), the UI language and pictures without
+        /// text first, then English, then the rest; best voted first. Throws InvalidOperationException with a message for the user.
+        /// </summary>
+        public static async Task<List<ArtOption>> ImageOptionsAsync(string key, string kind, int tmdbId, ArtKind art)
+        {
+            if (string.IsNullOrWhiteSpace(key)) throw new InvalidOperationException("No TMDB API key: add yours under Tools → Online services to choose other pictures.");
+            if (tmdbId <= 0) throw new InvalidOperationException("This title is not matched on TMDB (Scan and match with a TMDB key first).");
+            key = key.Trim();
+            using var http = Client(key);
+            string lang = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+            string json;
+            try { json = await http.GetStringAsync(Q(key, $"https://api.themoviedb.org/3/{(kind == "tv" ? "tv" : "movie")}/{tmdbId}/images")); }
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized) { throw new InvalidOperationException("TMDB does not accept the API key."); }
+            catch (Exception ex) { throw new InvalidOperationException("TMDB: " + ex.Message); }
+            using var d = JsonDocument.Parse(json);
+            string prop = art switch { ArtKind.Cover => "posters", ArtKind.Hero => "backdrops", _ => "logos" };
+            var list = new List<ArtOption>();
+            if (!d.RootElement.TryGetProperty(prop, out var arr)) return list;
+            string thumb = art switch { ArtKind.Cover => "w185", _ => "w300" };
+            foreach (var x in arr.EnumerateArray()
+                .Select(x => (x, l: x.TryGetProperty("iso_639_1", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null,
+                                 vote: x.TryGetProperty("vote_average", out var va) && va.ValueKind == JsonValueKind.Number ? va.GetDouble() : 0))
+                .OrderByDescending(t => art == ArtKind.Hero && t.x.TryGetProperty("width", out var bw) ? bw.GetInt32() : 0)   // backgrounds: the largest first
+                .ThenBy(t => t.l == lang ? 0 : t.l == null && art != ArtKind.Logo ? 0 : t.l == "en" ? 1 : 2).ThenByDescending(t => t.vote).Take(60))
+            {
+                string p = x.x.GetProperty("file_path").GetString();
+                if (art == ArtKind.Logo && !p.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) continue;   // the SVG logos cannot be drawn here
+                int w = x.x.TryGetProperty("width", out var ww) ? ww.GetInt32() : 0, h = x.x.TryGetProperty("height", out var hh) ? hh.GetInt32() : 0;
+                list.Add(new ArtOption { Id = p, Source = p, ThumbSource = thumb, W = w, H = h, Label = x.l == null ? "No text" : x.l.ToUpperInvariant() });
+            }
+            return list;
+        }
+
+        /// <summary>The picker's small copy of a TMDB option. Blocking.</summary>
+        public static string Thumb(ArtOption o) => Download(o.ThumbSource ?? "w300", o.Source);
+
+        /// <summary>Uses a TMDB picture for every entry of this title (all episodes of a show); null option = back to TMDB's first one.</summary>
+        public void Choose(Entry e, ArtKind art, ArtOption o, string firstPoster = null, string firstBackdrop = null)
+        {
+            foreach (var x in Same(e))
+                switch (art)
+                {
+                    case ArtKind.Cover: x.PosterPath = o?.Source ?? firstPoster ?? x.PosterPath; break;
+                    case ArtKind.Hero: x.BackdropPath = o?.Source ?? firstBackdrop ?? x.BackdropPath; break;
+                    default: x.LogoPath = o?.Source; break;
+                }
+            if (o != null) Download(art == ArtKind.Cover ? "w342" : art == ArtKind.Hero ? "original" : "w500", o.Source);
+            Save();
+        }
+
+        /// <summary>The entries of the same title (one film, or every episode of a show).</summary>
+        public IEnumerable<Entry> Same(Entry e) => e.TmdbId > 0 ? Entries.Where(x => x.TmdbId == e.TmdbId && x.Kind == e.Kind) : new[] { e };
     }
 }

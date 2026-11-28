@@ -51,7 +51,7 @@ All wrappers find Samsung's LeiaSR runtime in `C:\Program Files\LeiaSR\Platform\
 
 | Game | Layer | Result |
 |---|---|---|
-| — | — | (hardware tests pending) |
+| Grand Theft Auto V Legacy (Steam) | ⬡ Geo-11 (DirectX 11) | Geo-11 goes next to `GTA5.exe`; the game must start through the Rockstar launcher, so OdySee starts `PlayGTAV.exe` and follows `GTA5.exe`. 3D picture: not confirmed yet |
 
 ## OdySee in-game layer (own weaver + 3D settings panel)
 

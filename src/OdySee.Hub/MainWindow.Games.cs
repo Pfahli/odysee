@@ -26,6 +26,16 @@ namespace OdySee.HubApp
             public string RatingText { get => _rating; set { _rating = value; Changed(nameof(RatingText)); Changed(nameof(RatingVisibility)); } }
             public Visibility RatingVisibility => string.IsNullOrEmpty(_rating) ? Visibility.Collapsed : Visibility.Visible;
             public string SteamId => Game.Store == GameStore.Steam ? Game.StoreId : null;
+            /// <summary>Added by hand on the Games page (can be removed again).</summary>
+            public bool IsManual => Game.Store == GameStore.Manual;
+            /// <summary>A hand-added game's Steam app id for artwork and rating (may be empty).</summary>
+            public string ManualSteamId { get; init; }
+            /// <summary>The Steam app id whose pictures and rating this game shows (null: none).</summary>
+            public string ArtSteamId => SteamId ?? (string.IsNullOrWhiteSpace(ManualSteamId) ? null : ManualSteamId.Trim());
+            /// <summary>Where the chosen pictures are kept (SteamArt): the app id, or a key of its own for a game without one.</summary>
+            public string ArtKey => ArtSteamId ?? (IsManual ? SteamArt.ManualKey(Game.LaunchExe) : SteamArt.ManualKey(Game.Key));
+            /// <summary>Counts picture changes (the start page rebuilds its cards then).</summary>
+            public int ArtVersion { get; set; }
             public string Initials => string.Concat(Title.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => char.IsLetterOrDigit(w[0])).Take(2).Select(w => char.ToUpperInvariant(w[0])));
             public InstalledGame Game { get; init; }
             public GameProfile Profile { get; init; }
@@ -36,7 +46,7 @@ namespace OdySee.HubApp
             public string Modes => Profile == null ? "(no profile: generic modes)" : string.Join(", ", Profile.Modes.Select(m => m.Type));
             public string Source => Profile?.Source ?? "";
             // support badge
-            public string LayerLabel => OdySee.Games.Compatibility.SupportInfo.Label(Support?.Layer ?? OdySee.Games.Compatibility.SupportLayer.Unknown);
+            public string LayerLabel => Lang.T(OdySee.Games.Compatibility.SupportInfo.Label(Support?.Layer ?? OdySee.Games.Compatibility.SupportLayer.Unknown));
             public string LayerGlyph => (Support?.Layer) switch
             {
                 OdySee.Games.Compatibility.SupportLayer.Native => "\uE735",
@@ -94,6 +104,7 @@ namespace OdySee.HubApp
 
         private void InitGames()
         {
+            InitGameEdits();
             try { if (File.Exists(ToolsFile)) _tools = JsonSerializer.Deserialize<ToolSettings>(File.ReadAllText(ToolsFile)) ?? new ToolSettings(); } catch { }
             RefreshGeo11Status();
             TxtGeo11Dir.Text = _tools.Geo11Dir; TxtGeo11Fixes.Text = _tools.Geo11FixLibrary; ChkCopySr.IsChecked = _tools.CopySrDlls;
@@ -115,20 +126,35 @@ namespace OdySee.HubApp
             TxtRuntime.Text = string.Join(Environment.NewLine, lines);
         }
 
-        private async void ScanGames_Click(object sender, RoutedEventArgs e)
+        private async void ScanGames_Click(object sender, RoutedEventArgs e) => await ScanGamesAsync();
+
+        /// <summary>Finds the installed games (Steam, Epic, GOG …) and their 3D layers; awaitable (onboarding).</summary>
+        private async Task ScanGamesAsync()
         {
             Log("scanning game library…");
+            var manual = _cfg.ManualGames.ToList();
             var (rows, db) = await Task.Run(() =>
             {
-                var lib = new GameLibrary().ScanAll();
+                var lib = Demo.On ? Demo.Games() : new GameLibrary().ScanAll().ToList();   // demo: Steam's most played as placeholders
                 var d = ProfileDatabase.Load(BuiltInProfiles, UserProfiles);
+                // games added by hand: their .exe is the game (skipped when that .exe is gone or already found in a store)
+                var ids = new Dictionary<InstalledGame, string>();
+                foreach (var m in manual.Where(m => !Demo.On && File.Exists(m.Exe)))
+                {
+                    if (lib.Any(g => string.Equals(g.LaunchExe, m.Exe, StringComparison.OrdinalIgnoreCase))) continue;
+                    var g = ManualToGame(m); lib.Add(g); ids[g] = m.SteamAppId;
+                }
                 // the 3D layer for every game (Native > Geo-11 > OGL3D / VK3D / DX12_3D > AI), best support first in the list
                 return (lib.Select(g =>
                 {
                     var prof = d.Find(g);
                     string exe = null; OdySee.Games.Compatibility.SupportInfo sup = null;
-                    try { exe = GameExeResolver.Resolve(g, prof); sup = OdySee.Games.Compatibility.LayerAdvisor.Advise(g, prof, exe); } catch { }
-                    return new GameRow { Game = g, Profile = prof, Exe = exe, Support = sup };
+                    if (Demo.On) sup = prof?.Modes?.Any(m => m.Type == StereoModeType.SamsungHub) == true   // Palworld: Samsung's own support
+                        ? new OdySee.Games.Compatibility.SupportInfo { Layer = OdySee.Games.Compatibility.SupportLayer.Native, Source = "Samsung list", Reason = "Samsung supports this game natively in the Odyssey 3D Hub" }
+                        : Demo.Support(g);
+                    else try { exe = GameExeResolver.Resolve(g, prof); sup = OdySee.Games.Compatibility.LayerAdvisor.Advise(g, prof, exe); } catch { }
+                    if (g.Store == GameStore.Manual && exe == null) exe = g.LaunchExe;
+                    return new GameRow { Game = g, Profile = prof, Exe = exe, Support = sup, ManualSteamId = ids.TryGetValue(g, out var sid) ? sid : null };
                 }).OrderBy(r => r.Support?.Layer ?? OdySee.Games.Compatibility.SupportLayer.Unknown).ThenBy(r => r.Title).ToList(), d);
             });
             _db = db; _rows = rows;
@@ -136,12 +162,14 @@ namespace OdySee.HubApp
             Log($"{rows.Count} games, {db.All.Count} profiles, {rows.Count(r => r.Profile != null)} matched; 3D: " +
                 string.Join(", ", rows.GroupBy(r => r.LayerLabel).Select(g => g.Count() + " " + g.Key)));
             FilterGames_Changed(null, null);
+            GamesChangedForWindowView();
         }
 
         private void FilterGames_Changed(object sender, RoutedEventArgs e)
         {
-            var list = ChkOnlyProfiled.IsChecked == true ? _rows.Where(r => r.Profile != null).ToList() : _rows;
+            var list = (_chkGamesHidden?.IsChecked == true ? _rows : VisibleRows).Where(r => ChkOnlyProfiled.IsChecked != true || r.Profile != null).ToList();
             LstGames.ItemsSource = list; LstGameTiles.ItemsSource = list;
+            UpdateGamesHiddenBox();
             ApplyGamesView();
             _ = LoadGameArtAsync(list);
         }
@@ -180,9 +208,9 @@ namespace OdySee.HubApp
         private async Task LoadGameArtAsync(List<GameRow> rows)
         {
             int gen = ++_artGeneration;
-            var tasks = rows.Where(r => r.SteamId != null && (r.Cover == null || r.RatingText == null)).Select(async r =>
+            var tasks = rows.Where(r => r.Cover == null || (r.ArtSteamId != null && r.RatingText == null)).Select(async r =>
             {
-                string file = await SteamInfo.CoverAsync(r.SteamId);
+                string file = await SteamInfo.CoverAsync(r.ArtKey);
                 if (file != null && r.Cover == null)
                 {
                     try
@@ -194,8 +222,8 @@ namespace OdySee.HubApp
                     }
                     catch { }
                 }
-                if (r.RatingText != null) return;
-                var rating = await SteamInfo.RatingAsync(r.SteamId);
+                if (r.RatingText != null || r.ArtSteamId == null) return;
+                var rating = await SteamInfo.RatingAsync(r.ArtSteamId);
                 if (rating != null && rating.Total > 0) r.RatingText = "★ " + (SteamInfo.SteamDbScore(rating.Positive, rating.Total) * 100).ToString("0.0") + " %";
                 else if (rating != null) r.RatingText = "";
             });
@@ -241,6 +269,7 @@ namespace OdySee.HubApp
             var row = SelectedRow;
             BtnSteamDb.Visibility = BtnSteamStore.Visibility = row?.SteamId != null ? Visibility.Visible : Visibility.Collapsed;
             if (row == null) return;
+            ChkWinCursor.IsChecked = _cfg.GamesWindowsCursor.Contains(row.Game.Key);
             // Priority: woven in the game (Native, Geo-11, OGL3D, VK3D, DX12_3D) > SBS woven from outside (automatic fallback inside
             // a Geo-11 session) > AI 2D → 3D, the last resort, never recommended and always at the bottom.
             if (row.Support != null && row.Support.Layer != OdySee.Games.Compatibility.SupportLayer.Native)
@@ -269,10 +298,27 @@ namespace OdySee.HubApp
 
         private void Mode_Changed(object sender, SelectionChangedEventArgs e) => CheckGame_Click(null, null);
 
+        private void WinCursor_Click(object sender, RoutedEventArgs e)
+        {
+            var row = SelectedRow; if (row == null) return;
+            _cfg.GamesWindowsCursor.Remove(row.Game.Key);
+            if (ChkWinCursor.IsChecked == true) _cfg.GamesWindowsCursor.Add(row.Game.Key);
+            _cfg.Save();
+            Log("game: " + row.Game.Title + (ChkWinCursor.IsChecked == true ? " keeps the Windows cursor in 3D" : " gets the 3D cursor (drawn into both eyes)") + " from the next start");
+        }
+
         private GameSession BuildSession(IStereoDisplay display)
         {
             var row = SelectedRow; var mode = (CmbMode.SelectedItem as ModeItem)?.Mode;
             if (row == null || mode == null) return null;
+            // VK3D / OGL3D / DX12_3D draw their own cursor into both eyes; where that cursor stays invisible (Transport Fever 3)
+            // the game keeps the normal Windows cursor instead
+            if (mode.Type is StereoModeType.Vk3d or StereoModeType.Ogl3d or StereoModeType.Dx12_3d)
+            {
+                mode.IniOverrides ??= new Dictionary<string, Dictionary<string, string>>();
+                if (_cfg.GamesWindowsCursor.Contains(row.Game.Key)) mode.IniOverrides["Display"] = new Dictionary<string, string> { ["stereo_cursor"] = "0" };
+                else mode.IniOverrides.Remove("Display");
+            }
             return new GameSession(row.Game, row.Profile, mode, _tools, display, s => Dispatcher.BeginInvoke(new Action(() => Log("game: " + s))));
         }
 
@@ -280,7 +326,7 @@ namespace OdySee.HubApp
         {
             if ((CmbMode.SelectedItem as ModeItem)?.Mode.Type == StereoModeType.Ai2D)
             {
-                TxtGameInfo.Text = "AI 2D → 3D: the game runs normally and OdySee's converter shows it in 3D (estimated depth). Run the game borderless at 3840×2160.\nexe: " + (SelectedRow?.Exe ?? "not found");
+                TxtGameInfo.Text = Lang.T("AI 2D → 3D: the game runs normally and OdySee's converter shows it in 3D (estimated depth). Run the game borderless at 3840×2160.\nexe: ") + (SelectedRow?.Exe ?? "not found");
                 return;
             }
             var s = BuildSession(null); if (s == null) { TxtGameInfo.Text = ""; return; }
@@ -305,6 +351,7 @@ namespace OdySee.HubApp
 #endif
                 return;
             }
+            if (Demo.On) { Log("demo mode: no game is started"); return; }
             IStereoDisplay display = _proxy != null ? new ProxyBackedDisplay(_proxy) : DisplayDetector.Detect();
             var s = BuildSession(display); if (s == null) return;
             _sessionRunning = true; BtnPlay.IsEnabled = false;
@@ -313,6 +360,7 @@ namespace OdySee.HubApp
             try
             {
                 var run = Task.Run(() => s.RunAsync(ignoreWarnings: force));
+                NoteRecentlyPlayed("game:" + s.Context.Game.Key);
                 _gameKey = s.Context.Game.Key;
                 if (s.Context.Mode.Type == StereoModeType.Geo11) { _geo11Session = s; _geo11Keys = null; _ = WatchGeo11WeaveAsync(s, watch.Token); }
                 await run;
@@ -491,7 +539,7 @@ namespace OdySee.HubApp
             double mb = OdySee.Games.Compatibility.LayerPack.SizeBytes / 1048576.0;
             TxtGeo11Status.Text = ok ? "3D layers are set up (Geo Gaming Hub " + OdySee.Games.Compatibility.LayerPack.Version + " packages: geo-11, OGL3D, VK3D, DX12_3D, dgVoodoo2). In Games, every game shows its layer; Play in 3D installs it and removes it afterwards."
                 : "Not set up yet. Download the 3D layer packages (Geo Gaming Hub " + OdySee.Games.Compatibility.LayerPack.Version + ", " + mb.ToString("0") + " MB from GitHub); everything else is automatic.";
-            BtnGeo11Download.Content = ok ? "Download again" : "Download 3D layers";
+            BtnGeo11Download.Content = Lang.T(ok ? "Download again" : "Download 3D layers");
             if (!OdySee.Proxy.HubInstallation.SrPlatformInstalled) TxtGeo11Status.Text += " Needs Samsung's Odyssey 3D Hub (LeiaSR runtime) for glasses-free 3D.";
         }
 
@@ -506,7 +554,7 @@ namespace OdySee.HubApp
                 "Download 3D layers", MessageBoxButton.OKCancel, MessageBoxImage.Information);
             if (ask != MessageBoxResult.OK) return;
             BtnGeo11Download.IsEnabled = false; PrgGeo11.Visibility = Visibility.Visible; PrgGeo11.Value = 0;
-            TxtGeo11Status.Text = "Downloading the 3D layer packages …";
+            TxtGeo11Status.Text = Lang.T("Downloading the 3D layer packages …");
             try
             {
                 await OdySee.Games.Compatibility.LayerPack.DownloadAsync(new Progress<double>(v => PrgGeo11.Value = v));

@@ -10,7 +10,13 @@ namespace OdySee.HubApp
         private readonly MainWindow _main;
         private bool _updating;
 
-        public TrayFlyout(MainWindow main) { _main = main; InitializeComponent(); }
+        public TrayFlyout(MainWindow main) {
+            _main = main;
+            // the 3D button's texts live in its template (switched by triggers): resources, so they can be translated
+            Resources["Tr3dOff"] = Lang.T("3D is off"); Resources["TrClickOn"] = Lang.T("Click to switch on");
+            Resources["Tr3dOn"] = Lang.T("3D is ON"); Resources["TrClick2D"] = Lang.T("Click to switch to 2D");
+            InitializeComponent(); Lang.Apply(this);
+        }
 
         /// <summary>Shows the panel above the notification area.</summary>
         public void ShowNearTray()

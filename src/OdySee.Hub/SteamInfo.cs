@@ -32,6 +32,7 @@ namespace OdySee.HubApp
         /// <summary>Local file of a portrait cover (600×900), or of the wide header as a fallback; null if there is none.</summary>
         public static async Task<string> CoverAsync(string appId)
         {
+            var custom = SteamArt.Custom(appId, ArtKind.Cover); if (custom != null) return custom;   // chosen by the user (also for games added by hand)
             if (string.IsNullOrEmpty(appId) || !appId.All(char.IsDigit)) return null;
             Directory.CreateDirectory(CacheDir);
             string cached = Path.Combine(CacheDir, appId + ".jpg");
@@ -62,6 +63,113 @@ namespace OdySee.HubApp
                 return null;
             }
             finally { Gate.Release(); }
+        }
+
+        /// <summary>
+        /// The game's wide key art (library_hero, the picture SteamDB and the Steam library show at the top): the Steam client's
+        /// cache first, then Steam's CDN; cached. Blocking: call it on a worker thread. Null if the game has none.
+        /// </summary>
+        public static string HeroFile(string appId)
+        {
+            var custom = SteamArt.Custom(appId, ArtKind.Hero); if (custom != null) return custom;
+            if (string.IsNullOrEmpty(appId) || !appId.All(char.IsDigit)) return null;
+            Directory.CreateDirectory(CacheDir);
+            // the high-resolution key art first (library_hero_2x, 3840×1240; the Steam client keeps only the 1920 one)
+            string big = Path.Combine(CacheDir, appId + ".hero2x.jpg"), bigNone = big + ".none";
+            if (File.Exists(big) && new FileInfo(big).Length > 0) return big;
+            if (!File.Exists(bigNone) || DateTime.UtcNow - File.GetLastWriteTimeUtc(bigNone) > TimeSpan.FromDays(7))
+            {
+                foreach (var url in new[] { $"https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/{appId}/library_hero_2x.jpg", $"https://cdn.cloudflare.steamstatic.com/steam/apps/{appId}/library_hero_2x.jpg" })
+                {
+                    try
+                    {
+                        using var r = Http.GetAsync(url).GetAwaiter().GetResult();
+                        if (!r.IsSuccessStatusCode) continue;
+                        var bytes = r.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+                        if (bytes.Length < 1000) continue;
+                        File.WriteAllBytes(big, bytes);
+                        return big;
+                    }
+                    catch { }
+                }
+                try { File.WriteAllText(bigNone, ""); } catch { }
+            }
+            string cached = Path.Combine(CacheDir, appId + ".hero.jpg"), none = cached + ".none";
+            if (File.Exists(cached) && new FileInfo(cached).Length > 0) return cached;
+            if (File.Exists(none) && DateTime.UtcNow - File.GetLastWriteTimeUtc(none) < TimeSpan.FromDays(7)) return null;
+            try
+            {
+                string steam = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
+                if (steam != null)
+                {
+                    string lc = Path.Combine(steam.Replace('/', '\\'), "appcache", "librarycache"), dir = Path.Combine(lc, appId);
+                    string local = File.Exists(Path.Combine(lc, appId + "_library_hero.jpg")) ? Path.Combine(lc, appId + "_library_hero.jpg")
+                        : Directory.Exists(dir) ? Directory.EnumerateFiles(dir, "library_hero*.jpg", SearchOption.AllDirectories).FirstOrDefault(f => !f.Contains("blur", StringComparison.OrdinalIgnoreCase)) : null;
+                    if (local != null) { File.Copy(local, cached, true); return cached; }
+                }
+            }
+            catch { }
+            foreach (var url in new[]
+            {
+                $"https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/{appId}/library_hero.jpg",
+                $"https://cdn.cloudflare.steamstatic.com/steam/apps/{appId}/library_hero.jpg",
+            })
+            {
+                try
+                {
+                    using var r = Http.GetAsync(url).GetAwaiter().GetResult();
+                    if (!r.IsSuccessStatusCode) continue;
+                    var bytes = r.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+                    if (bytes.Length < 1000) continue;
+                    File.WriteAllBytes(cached, bytes);
+                    return cached;
+                }
+                catch { }
+            }
+            try { File.WriteAllText(none, ""); } catch { }
+            return null;
+        }
+
+        /// <summary>The game's title logo (transparent PNG): Steam client cache first, then the CDN; cached. Blocking. Null if none.</summary>
+        public static string LogoFile(string appId)
+        {
+            var custom = SteamArt.Custom(appId, ArtKind.Logo); if (custom != null) return custom;
+            if (string.IsNullOrEmpty(appId) || !appId.All(char.IsDigit)) return null;
+            Directory.CreateDirectory(CacheDir);
+            string cached = Path.Combine(CacheDir, appId + ".logo.png"), none = cached + ".none";
+            if (File.Exists(cached) && new FileInfo(cached).Length > 0) return cached;
+            if (File.Exists(none) && DateTime.UtcNow - File.GetLastWriteTimeUtc(none) < TimeSpan.FromDays(7)) return null;
+            try
+            {
+                string steam = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
+                if (steam != null)
+                {
+                    string lc = Path.Combine(steam.Replace('/', '\\'), "appcache", "librarycache"), dir = Path.Combine(lc, appId);
+                    string local = File.Exists(Path.Combine(lc, appId + "_logo.png")) ? Path.Combine(lc, appId + "_logo.png")
+                        : Directory.Exists(dir) ? Directory.EnumerateFiles(dir, "logo.png", SearchOption.AllDirectories).FirstOrDefault() : null;
+                    if (local != null) { File.Copy(local, cached, true); return cached; }
+                }
+            }
+            catch { }
+            foreach (var url in new[]
+            {
+                $"https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/{appId}/logo.png",
+                $"https://cdn.cloudflare.steamstatic.com/steam/apps/{appId}/logo.png",
+            })
+            {
+                try
+                {
+                    using var r = Http.GetAsync(url).GetAwaiter().GetResult();
+                    if (!r.IsSuccessStatusCode) continue;
+                    var bytes = r.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+                    if (bytes.Length < 500) continue;
+                    File.WriteAllBytes(cached, bytes);
+                    return cached;
+                }
+                catch { }
+            }
+            try { File.WriteAllText(none, ""); } catch { }
+            return null;
         }
 
         private static string FromSteamClient(string appId)

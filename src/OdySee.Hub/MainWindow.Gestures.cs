@@ -451,14 +451,14 @@ namespace OdySee.HubApp
 
         private void OnWordWritten(List<List<InkPoint>> strokes)
         {
-            if (_ink == null || !_ink.IsAvailable) { TxtInkResult.Text = "No handwriting recognizer available."; return; }
+            if (_ink == null || !_ink.IsAvailable) { TxtInkResult.Text = Lang.T("No handwriting recognizer available."); return; }
             _ink.RecognizerIndex = Math.Max(0, CmbInkRecognizer.SelectedIndex) - 1;
             List<string> alts;
             try { alts = _ink.Recognize(strokes); }
-            catch (Exception ex) { TxtInkResult.Text = "Recognition failed: " + ex.Message; return; }
+            catch (Exception ex) { TxtInkResult.Text = Lang.T("Recognition failed: ") + ex.Message; return; }
             DrawInk(strokes);
             PnlInkAlternates.Children.Clear();
-            if (alts.Count == 0) { TxtInkResult.Text = "Not recognised. Try bigger, slower letters."; return; }
+            if (alts.Count == 0) { TxtInkResult.Text = Lang.T("Not recognised. Try bigger, slower letters."); return; }
             string word = alts[0] + (ChkInkSpace.IsChecked == true ? " " : "");
             TxtInkResult.Text = $"Recognised: \"{alts[0]}\"" + (ChkGestures.IsChecked == true ? "  → typed" : "  (enable gesture actions to type it)");
             if (ChkGestures.IsChecked == true) _gestureExec.TypeText(word);

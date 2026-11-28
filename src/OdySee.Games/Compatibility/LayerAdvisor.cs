@@ -44,7 +44,7 @@ namespace OdySee.Games.Compatibility
 
         public static string Label(SupportLayer l) => l switch
         {
-            SupportLayer.Native => "Native (Samsung)",
+            SupportLayer.Native => "Native",
             SupportLayer.Geo11 => "Geo-11",
             SupportLayer.Ogl3d => "OGL3D",
             SupportLayer.Vk3d => "VK3D",
@@ -221,6 +221,13 @@ namespace OdySee.Games.Compatibility
                 return r;
             }
             if (exe == null) { r.Layer = SupportLayer.Unknown; r.Reason = "game executable not found"; return r; }
+            if (XboxScanner.Protected(exe))
+            {
+                // no layer can be placed there anyway; reading these exes (several GB for Flight Simulator) made the scan take a minute
+                r.Layer = SupportLayer.Ai; r.Source = "detected";
+                r.Reason = "installed in the protected Xbox app folder: no in-game 3D layer can be placed next to it, the 2D → 3D converter works";
+                return r;
+            }
 
             var cand = CandidateList.Find(g);
             var (kind, bits, uv, target) = Geo11Setup.Detect(exe);
@@ -249,6 +256,8 @@ namespace OdySee.Games.Compatibility
                 case Geo11Setup.Kind.Dx9: Add(SupportLayer.Geo11); r.Api ??= "DirectX 9"; break;
             }
             bool Uses(string dll) => imports.Contains(dll) || mentioned.Contains(dll);
+            // Java games (Minecraft: Java Edition): LWJGL loads OpenGL at run time, javaw.exe itself names no graphics API
+            if (string.Equals(Path.GetFileName(target), "javaw.exe", StringComparison.OrdinalIgnoreCase)) { Add(SupportLayer.Ogl3d); r.Api ??= "OpenGL (Java)"; }
             if (Uses("vulkan-1.dll")) { Add(SupportLayer.Vk3d); r.Api ??= "Vulkan"; }
             if (Uses("opengl32.dll")) { Add(SupportLayer.Ogl3d); r.Api ??= "OpenGL"; }
             if (Uses("d3d12.dll")) { Add(SupportLayer.Dx12_3d); r.Api ??= "DirectX 12"; }
@@ -257,6 +266,8 @@ namespace OdySee.Games.Compatibility
             // drop what cannot work here
             layers.RemoveAll(l => (l == SupportLayer.Vk3d || l == SupportLayer.Dx12_3d) && bits == 32);  // 64-bit only
             if (r.AntiCheat) layers.RemoveAll(l => l == SupportLayer.Ogl3d || l == SupportLayer.Vk3d || l == SupportLayer.Dx12_3d);
+            bool sealedDir = XboxScanner.Protected(target);                     // Xbox app folder: nothing can be placed next to the exe
+            if (sealedDir) layers.Clear();
             // order: geo-11 first; among the wrappers, the API the exe uses most (Transport Fever 3: Vulkan main, OpenGL fallback)
             var weight = ApiWeights(target);
             layers = layers.OrderBy(l => l == SupportLayer.Geo11 ? 0 : 1)
@@ -275,9 +286,10 @@ namespace OdySee.Games.Compatibility
                     Geo11Setup.Kind.Dx9 => "DirectX 9: geo-11 through dgVoodoo2",
                     _ => "DirectX 11: geo-11 (generic)",
                 } + (r.AntiCheat ? $" — {r.AntiCheatName} found: risk for online accounts" : ""),
-                SupportLayer.Ogl3d => "OpenGL: OGL3D wrapper",
+                SupportLayer.Ogl3d => r.Api == "OpenGL (Java)" ? "OpenGL: OGL3D wrapper (Minecraft 26: the picture stays on the loading screen, not working yet)" : "OpenGL: OGL3D wrapper",
                 SupportLayer.Vk3d => "Vulkan: VK3D wrapper (generic stereo without a game fix)",
                 SupportLayer.Dx12_3d => "DirectX 12: DX12_3D wrapper (DLSS reaches only one eye: use FSR/XeSS)",
+                _ when sealedDir => "installed in the protected Xbox app folder: no in-game 3D layer can be placed next to it, the 2D → 3D converter works",
                 _ => r.AntiCheat ? $"{r.AntiCheatName} found: no DLL wrappers, the 2D → 3D converter is safe" : "no stereo layer fits this game: the 2D → 3D converter (AI depth) works with anything",
             };
             return r;
@@ -293,6 +305,15 @@ namespace OdySee.Games.Compatibility
                 return (Count("vulkan"), Count("opengl"), Count("d3d12"));
             }
             catch { return (0, 0, 0); }
+        }
+
+        /// <summary>The layer the community list names for a game that is not installed (no exe to look at); null when unlisted.</summary>
+        public static SupportInfo FromList(InstalledGame g)
+        {
+            var c = CandidateList.Find(g);
+            if (c?.Method == null) return null;
+            var l = FromMethod(c.Method, Geo11Setup.Kind.Unknown);
+            return new SupportInfo { Layer = l == SupportLayer.Unknown ? SupportLayer.Ai : l, Source = "community list", Api = c.Api, CommunityStatus = c.Status, Reason = "listed for " + c.Method };
         }
 
         private static SupportLayer FromMethod(string m, Geo11Setup.Kind kind) => (m ?? "").ToLowerInvariant() switch

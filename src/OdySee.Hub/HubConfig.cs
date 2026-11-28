@@ -26,6 +26,21 @@ namespace OdySee.HubApp
         public bool SbsAppsEnabled { get; set; }
         /// <summary>Look for new releases on GitHub (only the project's release list is requested).</summary>
         public bool CheckUpdates { get; set; } = true;
+        /// <summary>Games (keys) where VK3D / OGL3D / DX12_3D keep the Windows cursor instead of drawing their own 3D cursor.</summary>
+        public List<string> GamesWindowsCursor { get; set; } = new List<string>();
+        /// <summary>Background world of the 3D library views (OdySee.Convert.LibraryWorld).</summary>
+        public int LibraryWorld { get; set; }
+        /// <summary>Layout of the 3D library views (OdySee.Convert.LibraryStyle: rows, tiles, PS3-style cross bar).</summary>
+        public int LibraryStyle { get; set; }
+        /// <summary>3D library views: the background world follows the head (SR eye tracking).</summary>
+        public bool LibraryHeadTracking { get; set; } = true;
+        public bool LibraryBackdrop3D { get; set; } = true;
+        /// <summary>Movies: the selected video plays silently in the background of the library views.</summary>
+        public bool LibraryAutoplay { get; set; } = true;
+        /// <summary>The first-start setup has run (or was skipped).</summary>
+        public bool OnboardingDone { get; set; }
+        /// <summary>Newest first: "media:" + file or link, and "game:" + key (the start page's "Recently played").</summary>
+        public List<string> RecentlyPlayed { get; set; } = new List<string>();
         /// <summary>A release the user chose "Later" for: not shown again until a newer one appears.</summary>
         public string UpdateSkipped { get; set; }
         public List<string> SbsApps { get; set; } = new List<string> { "firefox" };
@@ -60,6 +75,8 @@ namespace OdySee.HubApp
         public string YtCookiesBrowser { get; set; } = "";
         /// <summary>The user's own TMDB API key (v3 key or v4 read access token) for the media library.</summary>
         public string TmdbApiKey { get; set; }
+        /// <summary>UI language: "auto" (Windows' language when translated), "en", "de".</summary>
+        public string Language { get; set; } = "auto";
         public List<string> LibraryFolders { get; set; } = new List<string>();
         public int LibraryFocusRow { get; set; }
         // 3D player depth AI (separate from desktop 2D → 3D)
@@ -76,6 +93,10 @@ namespace OdySee.HubApp
         public bool GamesTileView { get; set; } = true;
         // games woven from outside (Geo-11 SBS): games whose eyes are swapped (Ctrl+Alt+S while playing), by game key
         public List<string> GameSwapEyes { get; set; } = new List<string>();
+        /// <summary>Games kept out of the lists and the 3D views (game keys); "Show hidden" brings them back to unhide.</summary>
+        public List<string> HiddenGames { get; set; } = new List<string>();
+        /// <summary>Games added by hand (an .exe, a name, optionally a Steam app id for the artwork).</summary>
+        public List<ManualGame> ManualGames { get; set; } = new List<ManualGame>();
         public int LibraryFocusIndex { get; set; }
         /// <summary>Show the longer explanation texts (title bar "?").</summary>
         public bool ShowExplanations { get; set; }
@@ -97,13 +118,17 @@ namespace OdySee.HubApp
 
         public static HubConfig Load()
         {
-            try { if (File.Exists(FilePath)) return JsonSerializer.Deserialize<HubConfig>(File.ReadAllText(FilePath)) ?? new HubConfig(); }
+            HubConfig c = null;
+            try { if (File.Exists(FilePath)) c = JsonSerializer.Deserialize<HubConfig>(File.ReadAllText(FilePath)); }
             catch { }
-            return new HubConfig();
+            c ??= new HubConfig();
+            if (Demo.On) { c.RecentlyPlayed = Demo.Recent(); c.PlayerRecent = new List<string>(); }   // demo: placeholders, no own history
+            return c;
         }
 
         public void Save()
         {
+            if (Demo.On) return;                                                // demo mode never changes the user's settings
             Directory.CreateDirectory(Dir);
             File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Opts));
         }
@@ -112,6 +137,15 @@ namespace OdySee.HubApp
 
 namespace OdySee.HubApp
 {
+    /// <summary>A game added by hand on the Games page.</summary>
+    public sealed class ManualGame
+    {
+        public string Exe { get; set; }
+        public string Title { get; set; }
+        /// <summary>Steam app id whose artwork (and rating) the game uses; empty = none.</summary>
+        public string SteamAppId { get; set; }
+    }
+
     /// <summary>Serialised gesture profile (OdySee.Hands.GestureProfile).</summary>
     public sealed class GestureProfileDto
     {

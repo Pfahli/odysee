@@ -51,11 +51,11 @@ namespace OdySee.HubApp
 
         private void SbsAppAdd_Click(object sender, RoutedEventArgs e)
         {
-            TxtSbsAppState.Text = "Switch to the app now (3 s) …";
+            TxtSbsAppState.Text = Lang.T("Switch to the app now (3 s) …");
             _ = Task.Delay(3000).ContinueWith(_ => Dispatcher.BeginInvoke(new Action(() =>
             {
                 var p = Win32Hooks.CurrentForegroundProcess();
-                if (string.IsNullOrEmpty(p) || p == Process.GetCurrentProcess().ProcessName) { TxtSbsAppState.Text = "No other app was in front."; return; }
+                if (string.IsNullOrEmpty(p) || p == Process.GetCurrentProcess().ProcessName) { TxtSbsAppState.Text = Lang.T("No other app was in front."); return; }
                 if (!_cfg.SbsApps.Contains(p, StringComparer.OrdinalIgnoreCase)) _cfg.SbsApps.Add(p);
                 TxtSbsApps.Text = string.Join(", ", _cfg.SbsApps);
                 SaveCfg(); Log("SBS for one app: added " + p);

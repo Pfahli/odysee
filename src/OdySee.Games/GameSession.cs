@@ -48,17 +48,19 @@ namespace OdySee.Games
                 }
                 var proc = Pipeline.Launch(Context);
                 string exeName = Path.GetFileNameWithoutExtension(Context.GameExe);
-                if (proc == null) proc = await WaitForProcessAsync(exeName, TimeSpan.FromSeconds(120), ct);
+                if (proc == null) proc = await WaitForProcessAsync(exeName, TimeSpan.FromSeconds(Context.Game.LaunchUri != null ? 300 : 120), ct);   // Xbox app / Minecraft: the launcher first
                 if (proc == null) { Context.Log("game process not seen"); return null; }
 
                 // Launchers and Steam re-spawn the real game (e.g. Gw2-64.exe exits and Steam starts it again a few seconds
                 // later): follow the game's exes by name, and only call it over when none has come back for a while.
                 var names = GameExeNames(exeName);
                 var started = DateTime.UtcNow;
+                // through a launcher (Rockstar: sign-in, updates) the game can take minutes to appear
+                var firstWait = OdySee.Games.Pipelines.GameRunner.StartExe(Context.GameExe) != Context.GameExe || Context.Game.LaunchUri != null ? TimeSpan.FromSeconds(180) : TimeSpan.FromSeconds(45);
                 await proc.WaitForExitAsync(ct);
                 while (!ct.IsCancellationRequested)
                 {
-                    var again = await WaitForAnyAsync(names, TimeSpan.FromSeconds(DateTime.UtcNow - started < TimeSpan.FromSeconds(60) ? 45 : 8), ct);
+                    var again = await WaitForAnyAsync(names, DateTime.UtcNow - started < TimeSpan.FromSeconds(60) ? firstWait : TimeSpan.FromSeconds(8), ct);
                     if (again == null) break;
                     Context.Log("game process " + again.ProcessName + " running (relaunched)");
                     await again.WaitForExitAsync(ct);

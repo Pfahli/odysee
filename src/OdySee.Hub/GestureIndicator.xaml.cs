@@ -23,6 +23,7 @@ namespace OdySee.HubApp
         public GestureIndicator()
         {
             InitializeComponent();
+            Lang.Apply(this);
             _hide.Tick += (_, __) => { _hide.Stop(); FadeOut(); };
             SourceInitialized += (_, __) =>
             {
@@ -52,7 +53,7 @@ namespace OdySee.HubApp
             _showingFired = true;
             SetArc(1);
             Check.Visibility = Visibility.Visible;
-            TxtHint.Text = "detected";
+            TxtHint.Text = Lang.T("detected");
             Appear();
             _hide.Stop(); _hide.Interval = TimeSpan.FromMilliseconds(1300); _hide.Start();
         }
