@@ -1,0 +1,142 @@
+<Window x:Class="OdySee.HubApp.GamePanel"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="OdySee 3D" WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True"
+        ShowInTaskbar="False" ShowActivated="True" ResizeMode="NoResize" SizeToContent="Height" Width="452"
+        FontFamily="Segoe UI Variable Text, Segoe UI" Foreground="{StaticResource Text}" KeyDown="Window_KeyDown">
+  <Window.Resources>
+    <!-- pill toggle in the Hub's look: field background, accent outline + soft fill when on -->
+    <Style x:Key="Pill" TargetType="ToggleButton">
+      <Setter Property="Foreground" Value="{StaticResource Sub}"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="MinHeight" Value="44"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="B" CornerRadius="14" Background="{StaticResource Field}" BorderBrush="{StaticResource CardBorder}" BorderThickness="1" Padding="14,8">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="B" Property="Background" Value="{StaticResource AccentSoft}"/>
+                <Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                <Setter Property="Foreground" Value="{StaticResource AccentText}"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Accent}"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="RowLabel" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource Sub}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style x:Key="RowValue" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Width" Value="56"/>
+      <Setter Property="TextAlignment" Value="Right"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+  </Window.Resources>
+
+  <Border CornerRadius="22" Padding="22,18,22,18" Margin="16" Background="#F213161D" BorderBrush="#3300E5F0" BorderThickness="1">
+    <Border.Effect><DropShadowEffect BlurRadius="28" ShadowDepth="0" Opacity="0.55" Color="Black"/></Border.Effect>
+    <StackPanel>
+      <!-- header -->
+      <DockPanel Margin="0,0,0,4">
+        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" ToolTip="Close (Esc)" Click="Close_Click"/>
+        <Path DockPanel.Dock="Left" Style="{StaticResource LineIcon}" Data="{StaticResource Icon3D}" Margin="0,0,12,0" VerticalAlignment="Center"/>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Style="{StaticResource Overline}" Text="ODYSEE 3D · IN GAME"/>
+          <TextBlock x:Name="TxtGame" FontFamily="{StaticResource Display}" FontSize="20" FontWeight="SemiBold" Text="Game" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+      </DockPanel>
+      <TextBlock x:Name="TxtStatus" Style="{StaticResource Hint}" Margin="0,2,0,14" Text="connecting …" TextWrapping="Wrap"/>
+
+      <!-- main switches -->
+      <UniformGrid Columns="2" Margin="0,0,0,14">
+        <ToggleButton x:Name="Tgl3D" Style="{StaticResource Pill}" Margin="0,0,6,0" Click="Control_Changed">
+          <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE7B3;" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock x:Name="Txt3D" Text="3D on"/></StackPanel>
+        </ToggleButton>
+        <ToggleButton x:Name="TglSwap" Style="{StaticResource Pill}" Margin="6,0,0,0" Click="Control_Changed">
+          <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE8AB;" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="Swap eyes"/></StackPanel>
+        </ToggleButton>
+      </UniformGrid>
+
+      <!-- Geo-11 -->
+      <StackPanel x:Name="PnlGeo11" Visibility="Collapsed" Margin="0,0,0,10">
+        <TextBlock Style="{StaticResource Overline}" Text="DEPTH · GEO-11"/>
+        <DockPanel Margin="0,4,0,0">
+          <TextBlock Style="{StaticResource RowLabel}" Width="120" Text="Depth" ToolTip="Stereo separation in percent (how strong the 3D is)"/>
+          <TextBlock x:Name="TxtSep" DockPanel.Dock="Right" Style="{StaticResource RowValue}" Text="–"/>
+          <Slider x:Name="SldSep" Minimum="0" Maximum="100" SmallChange="1" LargeChange="5" VerticalAlignment="Center" ValueChanged="Geo_Changed"/>
+        </DockPanel>
+        <DockPanel Margin="0,6,0,0">
+          <TextBlock Style="{StaticResource RowLabel}" Width="120" Text="Convergence" ToolTip="Where the screen plane sits: higher = objects come out of the screen more"/>
+          <TextBlock x:Name="TxtConv" DockPanel.Dock="Right" Style="{StaticResource RowValue}" Text="–"/>
+          <Slider x:Name="SldConv" Minimum="0" Maximum="10" SmallChange="0.01" LargeChange="0.25" VerticalAlignment="Center" ValueChanged="Geo_Changed"/>
+        </DockPanel>
+      </StackPanel>
+
+      <!-- when Geo-11's depth control is not reachable from the layer: its own keys still work in the game -->
+      <StackPanel x:Name="PnlGeoKeys" Visibility="Collapsed" Margin="0,0,0,10">
+        <TextBlock Style="{StaticResource Overline}" Text="DEPTH · GEO-11 KEYS (IN THE GAME)"/>
+        <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,0"
+                   Text="Depth: Ctrl+F3 less / Ctrl+F4 more · Convergence: Ctrl+F5 / Ctrl+F6 · Ctrl+F7 saves · Ctrl+F1 shows the values. If the two pictures are too far apart, lower the depth (Ctrl+F3) and the convergence (Ctrl+F5)."/>
+      </StackPanel>
+
+      <!-- ReShade -->
+      <StackPanel x:Name="PnlReShade" Visibility="Collapsed" Margin="0,0,0,10">
+        <DockPanel>
+          <CheckBox x:Name="ChkReShadeFx" DockPanel.Dock="Right" Content="Effects on" Click="Control_Changed" VerticalAlignment="Center"/>
+          <TextBlock x:Name="TxtReShadeHead" Style="{StaticResource Overline}" Text="DEPTH SHADER · RESHADE" VerticalAlignment="Center"/>
+        </DockPanel>
+        <StackPanel x:Name="PnlUniforms" Margin="0,4,0,0"/>
+      </StackPanel>
+
+      <!-- OdySee's own 2D -> 3D / SBS weaving (no game layer): the 2D -> 3D page's effect settings -->
+      <StackPanel x:Name="PnlConv" Visibility="Collapsed" Margin="0,0,0,10">
+        <TextBlock x:Name="TxtConvHead" Style="{StaticResource Overline}" Text="DEPTH · 2D → 3D"/>
+        <DockPanel Margin="0,4,0,0">
+          <TextBlock Style="{StaticResource RowLabel}" Width="120" Text="Depth" ToolTip="How strong the 3D effect is"/>
+          <TextBlock x:Name="TxtCStrength" DockPanel.Dock="Right" Style="{StaticResource RowValue}" Text="–"/>
+          <Slider x:Name="SldCStrength" Minimum="0" Maximum="0.06" SmallChange="0.001" LargeChange="0.005" VerticalAlignment="Center" ValueChanged="Conv_Changed"/>
+        </DockPanel>
+        <DockPanel Margin="0,6,0,0">
+          <TextBlock Style="{StaticResource RowLabel}" Width="120" Text="Convergence" ToolTip="Which depth sits on the screen plane: higher = more comes out of the screen"/>
+          <TextBlock x:Name="TxtCConv" DockPanel.Dock="Right" Style="{StaticResource RowValue}" Text="–"/>
+          <Slider x:Name="SldCConv" Minimum="0" Maximum="1" SmallChange="0.01" LargeChange="0.1" VerticalAlignment="Center" ValueChanged="Conv_Changed"/>
+        </DockPanel>
+      </StackPanel>
+
+      <!-- weaver (game layer only) -->
+      <StackPanel x:Name="PnlWeave">
+        <TextBlock Style="{StaticResource Overline}" Text="SR WEAVING"/>
+        <DockPanel Margin="0,4,0,0">
+          <TextBlock Style="{StaticResource RowLabel}" Width="120" Text="Eye prediction" ToolTip="Eye-tracking prediction in frames: raise it if the picture lags behind fast head movements"/>
+          <TextBlock x:Name="TxtLatency" DockPanel.Dock="Right" Style="{StaticResource RowValue}" Text="1"/>
+          <Slider x:Name="SldLatency" Minimum="0" Maximum="4" SmallChange="1" LargeChange="1" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="Latency_Changed"/>
+        </DockPanel>
+        <CheckBox x:Name="ChkLens" Content="Switch the lens to 3D while the game is woven" Margin="0,8,0,0" Click="Control_Changed"/>
+      </StackPanel>
+
+      <!-- footer -->
+      <DockPanel Margin="0,16,0,0">
+        <Button x:Name="BtnSave" DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Save for this game" Click="Save_Click"/>
+        <TextBlock x:Name="TxtHint" Style="{StaticResource Hint}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
+      </DockPanel>
+    </StackPanel>
+  </Border>
+</Window>

@@ -162,7 +162,7 @@ namespace OdySee.HubApp
         /// <summary>3D effect settings of the 2D → 3D page (shared by the desktop conversion and the 3D player).</summary>
         private void ApplyEffectSettings(OdySee.Convert.StereoConverter c)
         {
-            c.Settings.Strength = (float)SldConvStrength.Value;
+            c.Settings.Strength = _convFlat ? 0f : (float)SldConvStrength.Value;   // 3D off in the 3D panel: flat until switched on
             c.Settings.Convergence = (float)SldConvConvergence.Value;
             c.Settings.SwapEyes = ChkConvSwap.IsChecked == true;
             c.Settings.DrawCursor = ChkConvCursor.IsChecked == true;
@@ -213,12 +213,16 @@ namespace OdySee.HubApp
 #if HAS_ONNX
             if (_conv != null) { ConvStop(); return; }
             if (!CheckOdysseyUsb("2D → 3D")) return;
+            bool sbsInput = ChkConvSbsInput.IsChecked == true;
             int mi = CmbDepthModel.SelectedIndex;
-            if (mi < 0 || mi >= _depthModels.Count || !_depthModels[mi].Available) { TxtConvStats.Text = "Pick an available depth model."; return; }
+            bool haveModel = mi >= 0 && mi < _depthModels.Count && _depthModels[mi].Available;
+            if (!sbsInput && !haveModel) { TxtConvStats.Text = "Pick an available depth model."; return; }
             int oi = CmbConvOutput.SelectedIndex;
             var opt = new OdySee.Convert.ConverterOptions
             {
-                Model = _depthModels[mi],
+                // SBS mode: the captured screen is already left | right, it is only woven (no depth model runs)
+                Input = sbsInput ? OdySee.Convert.StereoInput.SideBySide : OdySee.Convert.StereoInput.Mono2D,
+                Model = haveModel ? _depthModels[mi] : null,
                 DynamicHeight = new[] { 294, 392, 518 }[Math.Max(0, CmbDepthQuality.SelectedIndex)],
                 SourceMonitor = CmbConvSource.SelectedIndex >= 0 && CmbConvSource.SelectedIndex < _convMonitors.Count ? _convMonitors[CmbConvSource.SelectedIndex] : null,
                 OutputMonitor = oi > 0 && oi - 1 < _convMonitors.Count ? _convMonitors[oi - 1] : null,
@@ -243,14 +247,14 @@ namespace OdySee.HubApp
             if (ownWeave) _ = Task.Delay(3000).ContinueWith(_ => Dispatcher.BeginInvoke(new Action(() => { if (conv.Stats.Weaver != null) Log("2D→3D: " + conv.Stats.Weaver); })));
             BtnConvStart.Content = "Stop";
             _convTimer.Start();
-            Log($"2D→3D: started ({opt.Model.Name}, source {opt.SourceMonitor ?? "primary"}, output {opt.OutputMonitor ?? "preview window"})");
+            Log($"2D→3D: started ({(sbsInput ? "SBS mode, weave only" : opt.Model.Name)}, source {opt.SourceMonitor ?? "primary"}, output {opt.OutputMonitor ?? "preview window"})");
 #endif
         }
 
         private void ConvStop()
         {
 #if HAS_ONNX
-            var c = _conv; _conv = null;
+            var c = _conv; _conv = null; _convFlat = false;
             _convTimer?.Stop();
             BtnConvStart.Content = "Start";
             if (c != null) { Task.Run(() => c.Stop()); TxtConvStats.Text = "Stopped."; Log("2D→3D: stopped"); }

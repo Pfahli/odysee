@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using System.Text;
 using OdySee.Displays;
+using OdySee.Games.Layer;
 using OdySee.Games.Library;
 using OdySee.Games.Profiles;
 using OdySee.Hub;
@@ -23,6 +24,11 @@ namespace OdySee.Games.Pipelines
         /// <summary>SR DLL file patterns copied next to the game for Geo-11 when <see cref="CopySrDlls"/> is on.</summary>
         public List<string> SrDllPatterns { get; set; } = new() { "SimulatedReality*.dll" };
         public bool CopySrDlls { get; set; } = false;
+        /// <summary>
+        /// Weave with OdySee's own in-game layer (dxgi.dll proxy: Direct3D 11/12 weaving, live settings panel) instead of the
+        /// third-party SRWeave / ReShade weaver add-ons. 64-bit games only; off = the previous behaviour.
+        /// </summary>
+        public bool UseOdySeeLayer { get; set; } = true;
     }
 
     public sealed class PipelineContext
@@ -193,13 +199,22 @@ namespace OdySee.Games.Pipelines
                 .Where(n => n.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(gameDir, n))).ToList();
             if (setAside.Count > 0) c.Log("your own " + string.Join(", ", setAside) + " (another mod) is set aside while 3D runs and restored afterwards; those mods are off during the session");
             var j = InstallJournal.Begin(c.Game.Key, "geo11", c.JournalRoot);
+            // OdySee's own in-game layer replaces the package's SRWeave (same role: a dxgi.dll proxy that weaves Geo-11's SBS)
+            string layerDll = LayerFor(c, c.Geo11TargetExe ?? c.GameExe);
             try
             {
                 foreach (var f in Directory.EnumerateFiles(srcDir))
                 {
                     string name = Path.GetFileName(f);
                     if (name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) || name.Contains("Loader", StringComparison.OrdinalIgnoreCase) || Geo11Setup.SkipFile(name)) continue;
+                    if (layerDll != null && (name.Equals("dxgi.dll", StringComparison.OrdinalIgnoreCase) || name.Equals("SRWeave.ini", StringComparison.OrdinalIgnoreCase))) continue;
                     j.PlaceFile(f, Path.Combine(gameDir, name));
+                }
+                if (layerDll != null)
+                {
+                    j.PlaceFile(layerDll, Path.Combine(gameDir, OdySeeLayer.DllName));
+                    j.WriteText(Path.Combine(gameDir, OdySeeLayer.IniName), OdySeeLayer.LocalIni());
+                    c.Log("OdySee in-game layer placed (weaves Geo-11's picture in the game; settings panel: see the Games page)");
                 }
                 foreach (var d in Directory.EnumerateDirectories(srcDir))
                     j.PlaceDirectory(d, Path.Combine(gameDir, Path.GetFileName(d)));
@@ -231,6 +246,18 @@ namespace OdySee.Games.Pipelines
                     string ini = Path.Combine(gameDir, "d3dx.ini");
                     j.WriteText(ini, IniEditor.Apply(File.Exists(ini) ? File.ReadAllText(ini) : "", c.Mode.IniOverrides));
                 }
+                // live depth / convergence from OdySee's 3D panel: Geo-11 key bindings on F13-F22 (keys no keyboard has), and
+                // Geo-11 reacting to keys while the panel (not the game) has the focus
+                string dmIni = Path.Combine(gameDir, "d3dxdm.ini"), dmDir = Path.Combine(gameDir, "ShaderFixesDM");
+                if (File.Exists(dmIni) && Directory.Exists(dmDir))
+                {
+                    j.WriteText(Path.Combine(dmDir, Geo11Keys.IniName), Geo11Keys.Ini);
+                    j.WriteText(dmIni, Geo11Keys.AddInclude(File.ReadAllText(dmIni)));
+                    string mainIni = Path.Combine(gameDir, "d3dx.ini");
+                    if (File.Exists(mainIni))
+                        j.WriteText(mainIni, IniEditor.Apply(File.ReadAllText(mainIni), new() { ["System"] = new() { ["check_foreground_window"] = "0" } }));
+                    c.Log("Geo-11: depth and convergence can be changed from OdySee's 3D panel");
+                }
                 if (c.Tools.CopySrDlls && c.SrRuntime != null)
                     foreach (var pat in c.Tools.SrDllPatterns)
                         foreach (var f in Directory.EnumerateFiles(c.SrRuntime.BinDir, pat))
@@ -254,7 +281,14 @@ namespace OdySee.Games.Pipelines
                 // pick up the weaver next to the exe. Put the SR weaver (SRWeave dxgi proxy + its ini) there too, so the game's own
                 // swap chain is woven in the game.
                 string weaver = Path.Combine(srcDir, "dxgi.dll"), weaverIni = Path.Combine(srcDir, "SRWeave.ini");
-                if (File.Exists(weaver))
+                if (layerDll != null)
+                    foreach (var sub in WeaverSubdirs(gameDir))
+                    {
+                        j.PlaceFile(layerDll, Path.Combine(gameDir, sub, OdySeeLayer.DllName));
+                        j.WriteText(Path.Combine(gameDir, sub, OdySeeLayer.IniName), OdySeeLayer.LocalIni());
+                        c.Log("OdySee in-game layer also placed in " + sub + " (the game loads dxgi.dll from there)");
+                    }
+                else if (File.Exists(weaver))
                     foreach (var sub in WeaverSubdirs(gameDir))
                     {
                         j.PlaceFile(weaver, Path.Combine(gameDir, sub, "dxgi.dll"));
@@ -268,6 +302,13 @@ namespace OdySee.Games.Pipelines
         }
 
         public Process Launch(PipelineContext c) => GameRunner.StartWithSrPath(c);
+
+        /// <summary>The OdySee layer dll to place for this game, or null (turned off, not in this build, or a 32-bit game).</summary>
+        internal static string LayerFor(PipelineContext c, string exe)
+        {
+            if (c.Tools?.UseOdySeeLayer != true || OdySeeLayer.DllPath == null || exe == null) return null;
+            return Geo11Setup.ExeBits(exe) == 64 ? OdySeeLayer.DllPath : null;
+        }
     }
 
     /// <summary>Depth-based 3D: ReShade + a depthâ†’SBS shader (Rendepth / SuperDepth3D) + an SR weaver add-on.</summary>
@@ -285,7 +326,8 @@ namespace OdySee.Games.Pipelines
                 p.Add("ReShade shader folder not configured");
             else if (c.Mode.Shader != null && !File.Exists(Path.Combine(c.Tools.ReShadeShaderDir, c.Mode.Shader)))
                 p.Add($"Shader {c.Mode.Shader} not found in the shader folder");
-            if (string.IsNullOrEmpty(c.Tools.ReShadeAddonDir) || !Directory.EnumerateFiles(c.Tools.ReShadeAddonDir, "*.addon64").Any())
+            if (UsesLayer(c)) { }   // OdySee's layer weaves ReShade's side-by-side output: no weaver add-on needed
+            else if (string.IsNullOrEmpty(c.Tools.ReShadeAddonDir) || !Directory.EnumerateFiles(c.Tools.ReShadeAddonDir, "*.addon64").Any())
                 p.Add("No ReShade SR weaver add-on configured: the game will show plain SBS (fine for testing, not woven for the lens)");
             if (c.GameExe == null) p.Add("Game executable not found");
             return p;
@@ -298,10 +340,22 @@ namespace OdySee.Games.Pipelines
             try
             {
                 string proxy = c.Mode.ProxyDll ?? "dxgi.dll";
-                j.PlaceFile(Path.Combine(c.Tools.ReShadeDir, "ReShade64.dll"), Path.Combine(gameDir, proxy));
-                if (!string.IsNullOrEmpty(c.Tools.ReShadeAddonDir))
-                    foreach (var a in Directory.EnumerateFiles(c.Tools.ReShadeAddonDir, "*.addon64"))
-                        j.PlaceFile(a, Path.Combine(gameDir, Path.GetFileName(a)));
+                if (UsesLayer(c))
+                {
+                    // the layer is dxgi.dll and loads ReShade behind it: ReShade's effects (depth -> SBS) run first, then the
+                    // layer weaves the result and shows the shader's settings in the in-game panel
+                    j.PlaceFile(Path.Combine(c.Tools.ReShadeDir, "ReShade64.dll"), Path.Combine(gameDir, "ReShade64.dll"));
+                    j.PlaceFile(Geo11Pipeline.LayerFor(c, c.GameExe), Path.Combine(gameDir, OdySeeLayer.DllName));
+                    j.WriteText(Path.Combine(gameDir, OdySeeLayer.IniName), OdySeeLayer.LocalIni("ReShade64.dll", c.Mode.Shader ?? "Rendepth.fx"));
+                    c.Log("OdySee in-game layer placed in front of ReShade (SR weaver add-ons are not needed and stay out)");
+                }
+                else
+                {
+                    j.PlaceFile(Path.Combine(c.Tools.ReShadeDir, "ReShade64.dll"), Path.Combine(gameDir, proxy));
+                    if (!string.IsNullOrEmpty(c.Tools.ReShadeAddonDir))
+                        foreach (var a in Directory.EnumerateFiles(c.Tools.ReShadeAddonDir, "*.addon64"))
+                            j.PlaceFile(a, Path.Combine(gameDir, Path.GetFileName(a)));
+                }
                 string technique = c.Mode.Technique ?? (Path.GetFileNameWithoutExtension(c.Mode.Shader ?? "Rendepth.fx") + "@" + (c.Mode.Shader ?? "Rendepth.fx"));
                 var preset = new StringBuilder();
                 preset.AppendLine("Techniques=" + technique).AppendLine("TechniqueSorting=" + technique).AppendLine();
@@ -324,11 +378,15 @@ namespace OdySee.Games.Pipelines
                     ["OVERLAY"] = new() { ["TutorialProgress"] = "4" },
                 });
                 j.WriteText(iniPath, ini);
-                c.Log($"ReShade ({proxy}) + {technique} installed into {gameDir}");
+                c.Log($"ReShade ({(UsesLayer(c) ? "ReShade64.dll behind the OdySee layer" : proxy)}) + {technique} installed into {gameDir}");
                 return j;
             }
             catch { j.Restore(); throw; }
         }
+
+        /// <summary>The layer fronts ReShade only where ReShade would be dxgi.dll anyway (Direct3D 10/11/12), 64-bit.</summary>
+        private static bool UsesLayer(PipelineContext c) =>
+            string.Equals(c.Mode.ProxyDll ?? "dxgi.dll", "dxgi.dll", StringComparison.OrdinalIgnoreCase) && Geo11Pipeline.LayerFor(c, c.GameExe) != null;
 
         public Process Launch(PipelineContext c) => GameRunner.StartWithSrPath(c);
     }

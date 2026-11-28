@@ -1,0 +1,459 @@
+// OdySee in-game layer
+//
+// A dxgi.dll proxy that weaves a game's own swap chain for SR displays (Samsung Odyssey 3D) in the game, the way a
+// shader mod (ReShade) sits in the game: it is loaded from the game folder, forwards everything to the system dxgi.dll
+// and adds a step to Present. No injection, no code patching of the game.
+//
+//   game / Geo-11 / ReShade  ->  Present on the real DXGI swap chain  ->  [layer: side-by-side frame -> SR weaver]  ->  screen
+//
+// The layer hooks the methods of the *real* DXGI factory and swap chain classes (their shared method tables), so it
+// always runs last: after Geo-11 has composed its left|right frame and after ReShade's effects, whichever API wrapper
+// sits in between. Direct3D 11 and 12 swap chains are woven (Weave11.cpp, Weave12.cpp).
+//
+// Settings come from %LOCALAPPDATA%\OdySee\games\<exe>.layer.ini (the game's saved defaults) and OdySeeLayer.ini next
+// to the dll (placed by the Hub: chain, ReShade effects). While the game runs the Hub changes them live through shared
+// memory (LayerShared.h); its in-game settings panel opens with a user-defined hotkey.
+#include "Layer.h"
+#include <cstdio>
+#include <share.h>
+#include <cstdarg>
+#include <vector>
+#include <mutex>
+
+namespace layer
+{
+    HMODULE g_module = nullptr;
+    Settings g_set;
+    OslShared* g_shared = nullptr;
+    std::wstring g_dir, g_exeName;
+
+    static HMODULE s_sysDxgi = nullptr, s_next = nullptr;
+    static bool s_chained = false;
+    static FILE* s_log = nullptr;
+    static std::mutex s_logLock;
+    static std::wstring s_userIni, s_localIni;
+    static int s_appliedSeq = -1, s_appliedSave = 0;
+
+    // ------------------------------------------------------------------ log
+    void Log(const char* fmt, ...)
+    {
+        if (!g_set.log || !s_log) return;
+        std::lock_guard<std::mutex> g(s_logLock);
+        SYSTEMTIME t; GetLocalTime(&t);
+        fprintf(s_log, "%02d:%02d:%02d.%03d ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
+        va_list a; va_start(a, fmt); vfprintf(s_log, fmt, a); va_end(a);
+        fputc('\n', s_log); fflush(s_log);
+    }
+
+    // ------------------------------------------------------------------ settings
+    static int IniInt(const std::wstring& file, const wchar_t* key, int def) { return (int)GetPrivateProfileIntW(L"Layer", key, def, file.c_str()); }
+    static float IniFloat(const std::wstring& file, const wchar_t* key, float def)
+    {
+        wchar_t b[64]; GetPrivateProfileStringW(L"Layer", key, L"", b, 64, file.c_str());
+        return b[0] ? (float)_wtof(b) : def;
+    }
+    static std::wstring IniStr(const std::wstring& file, const wchar_t* key)
+    {
+        wchar_t b[1024]; GetPrivateProfileStringW(L"Layer", key, L"", b, 1024, file.c_str()); return b;
+    }
+    static void ReadDisplaySettings(const std::wstring& f)
+    {
+        if (GetFileAttributesW(f.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+        g_set.enable3D = IniInt(f, L"enable3d", g_set.enable3D);
+        g_set.swapEyes = IniInt(f, L"swap_eyes", g_set.swapEyes);
+        g_set.lens = IniInt(f, L"lens", g_set.lens);
+        g_set.latencyFrames = IniInt(f, L"latency_frames", g_set.latencyFrames);
+        g_set.separation = IniFloat(f, L"separation", g_set.separation);
+        g_set.convergence = IniFloat(f, L"convergence", g_set.convergence);
+        g_set.reshadeEffects = IniInt(f, L"reshade_effects", g_set.reshadeEffects);
+    }
+
+    static void LoadSettings()
+    {
+        s_localIni = g_dir + L"OdySeeLayer.ini";
+        g_set.log = IniInt(s_localIni, L"log", 1);
+        g_set.chain = IniStr(s_localIni, L"chain");
+        auto fx = IniStr(s_localIni, L"reshade_effect_files");
+        char fxa[1024] = {}; WideCharToMultiByte(CP_UTF8, 0, fx.c_str(), -1, fxa, sizeof(fxa), nullptr, nullptr);
+        g_set.reshadeEffectFiles = fxa;
+        ReadDisplaySettings(s_localIni);       // the Hub's defaults for this launch
+        wchar_t la[MAX_PATH]; DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", la, MAX_PATH);
+        if (n > 0 && n < MAX_PATH)
+        {
+            std::wstring dir = std::wstring(la) + L"\\OdySee\\games";
+            CreateDirectoryW((std::wstring(la) + L"\\OdySee").c_str(), nullptr);
+            CreateDirectoryW(dir.c_str(), nullptr);
+            std::wstring base = g_exeName.substr(0, g_exeName.find_last_of(L'.'));
+            s_userIni = dir + L"\\" + base + L".layer.ini";
+            ReadDisplaySettings(s_userIni);    // what the user saved for this game wins
+        }
+    }
+
+    void SaveDefaults()
+    {
+        if (s_userIni.empty()) return;
+        auto put = [](const wchar_t* k, const std::wstring& v) { WritePrivateProfileStringW(L"Layer", k, v.c_str(), s_userIni.c_str()); };
+        put(L"enable3d", std::to_wstring(g_set.enable3D));
+        put(L"swap_eyes", std::to_wstring(g_set.swapEyes));
+        put(L"lens", std::to_wstring(g_set.lens));
+        put(L"latency_frames", std::to_wstring(g_set.latencyFrames));
+        wchar_t b[32];
+        swprintf_s(b, L"%.3f", g_set.separation); put(L"separation", b);
+        swprintf_s(b, L"%.4f", g_set.convergence); put(L"convergence", b);
+        put(L"reshade_effects", std::to_wstring(g_set.reshadeEffects));
+        Log("settings saved as the game's defaults (%ls)", s_userIni.c_str());
+    }
+
+    // ------------------------------------------------------------------ shared memory with the Hub
+    static void CreateShared()
+    {
+        wchar_t name[64]; swprintf_s(name, L"Local\\OdySeeLayer_%lu", GetCurrentProcessId());
+        HANDLE h = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(OslShared), name);
+        if (!h) { Log("shared memory not available (%lu): the Hub cannot change settings live", GetLastError()); return; }
+        g_shared = static_cast<OslShared*>(MapViewOfFile(h, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(OslShared)));
+        if (!g_shared) return;
+        ZeroMemory(g_shared, sizeof(OslShared));
+        g_shared->magic = OSL_MAGIC; g_shared->version = OSL_VERSION; g_shared->size = sizeof(OslShared);
+        g_shared->layerPid = GetCurrentProcessId();
+        auto& c = g_shared->control;
+        c.enable3D = g_set.enable3D; c.swapEyes = g_set.swapEyes; c.lens = g_set.lens; c.latencyFrames = g_set.latencyFrames;
+        c.separation = g_set.separation; c.convergence = g_set.convergence; c.reshadeEffects = g_set.reshadeEffects;
+        s_appliedSeq = c.seq;
+        WideCharToMultiByte(CP_UTF8, 0, g_exeName.c_str(), -1, g_shared->status.exeName, sizeof(g_shared->status.exeName), nullptr, nullptr);
+    }
+
+    // Hub -> layer, once per frame
+    static void ControlFrame()
+    {
+        if (!g_shared) return;
+        auto& c = g_shared->control;
+        int seq = c.seq;
+        if (seq != s_appliedSeq)
+        {
+            s_appliedSeq = seq;
+            if (c.enable3D != g_set.enable3D) Log("3D %s", c.enable3D ? "on" : "off (flat)");
+            if (c.swapEyes != g_set.swapEyes) Log("eyes %s", c.swapEyes ? "swapped" : "normal");
+            g_set.enable3D = c.enable3D; g_set.swapEyes = c.swapEyes; g_set.lens = c.lens;
+            g_set.latencyFrames = c.latencyFrames < 0 ? 0 : c.latencyFrames > 4 ? 4 : c.latencyFrames;
+            g_set.separation = c.separation; g_set.convergence = c.convergence; g_set.reshadeEffects = c.reshadeEffects;
+        }
+        if (c.saveSeq != s_appliedSave) { s_appliedSave = c.saveSeq; SaveDefaults(); ReShadeSave(); }
+    }
+
+    FrameMode CurrentMode() { return FrameMode{ g_set.enable3D != 0, g_set.swapEyes != 0 }; }
+
+    void StatusFrame(int api, bool weaving, UINT w, UINT h, DXGI_FORMAT fmt)
+    {
+        static ULONGLONG last = 0, frames = 0;
+        frames++;
+        ULONGLONG now = GetTickCount64();
+        if (!g_shared || now - last < 250) return;
+        auto& s = g_shared->status;
+        s.fps = last ? frames * 1000.f / (float)(now - last) : 0.f;
+        frames = 0; last = now;
+        s.api = api; s.weaving = weaving ? 1 : 0; s.srState = (int)SrStateNow();
+        s.width = (int)w; s.height = (int)h; s.format = (int)fmt; s.lensOn = SrLensOn() ? 1 : 0;
+        s.seq++;
+    }
+
+    // ------------------------------------------------------------------ formats
+    DXGI_FORMAT TypelessOf(DXGI_FORMAT f)
+    {
+        switch (f)
+        {
+        case DXGI_FORMAT_R8G8B8A8_UNORM: case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB: case DXGI_FORMAT_R8G8B8A8_TYPELESS: return DXGI_FORMAT_R8G8B8A8_TYPELESS;
+        case DXGI_FORMAT_B8G8R8A8_UNORM: case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB: case DXGI_FORMAT_B8G8R8A8_TYPELESS: return DXGI_FORMAT_B8G8R8A8_TYPELESS;
+        case DXGI_FORMAT_B8G8R8X8_UNORM: case DXGI_FORMAT_B8G8R8X8_UNORM_SRGB: case DXGI_FORMAT_B8G8R8X8_TYPELESS: return DXGI_FORMAT_B8G8R8X8_TYPELESS;
+        case DXGI_FORMAT_R10G10B10A2_UNORM: case DXGI_FORMAT_R10G10B10A2_TYPELESS: return DXGI_FORMAT_R10G10B10A2_TYPELESS;
+        case DXGI_FORMAT_R16G16B16A16_FLOAT: case DXGI_FORMAT_R16G16B16A16_TYPELESS: return DXGI_FORMAT_R16G16B16A16_TYPELESS;
+        default: return f;
+        }
+    }
+    DXGI_FORMAT ViewFormatOf(DXGI_FORMAT f)
+    {
+        switch (TypelessOf(f))
+        {
+        case DXGI_FORMAT_R8G8B8A8_TYPELESS: return DXGI_FORMAT_R8G8B8A8_UNORM;
+        case DXGI_FORMAT_B8G8R8A8_TYPELESS: return DXGI_FORMAT_B8G8R8A8_UNORM;
+        case DXGI_FORMAT_B8G8R8X8_TYPELESS: return DXGI_FORMAT_B8G8R8X8_UNORM;
+        case DXGI_FORMAT_R10G10B10A2_TYPELESS: return DXGI_FORMAT_R10G10B10A2_UNORM;
+        case DXGI_FORMAT_R16G16B16A16_TYPELESS: return DXGI_FORMAT_R16G16B16A16_FLOAT;
+        default: return f;
+        }
+    }
+
+    // ------------------------------------------------------------------ method-table hooks
+    // The real DXGI classes share one method table per class, so patching a slot once covers every object of the class,
+    // including the ones an API wrapper (Geo-11, ReShade) creates internally. The original is kept per table.
+    struct Patch { void** table; int slot; void* original; };
+    static std::vector<Patch> s_patches;
+    static SRWLOCK s_patchLock = SRWLOCK_INIT;
+
+    static void* Original(void* obj, int slot)
+    {
+        void** table = *static_cast<void***>(obj);
+        AcquireSRWLockShared(&s_patchLock);
+        void* r = nullptr;
+        for (auto& p : s_patches) if (p.table == table && p.slot == slot) { r = p.original; break; }
+        ReleaseSRWLockShared(&s_patchLock);
+        return r;
+    }
+
+    static void PatchSlot(void* obj, int slot, void* hook)
+    {
+        void** table = *static_cast<void***>(obj);
+        AcquireSRWLockExclusive(&s_patchLock);
+        bool known = false;
+        for (auto& p : s_patches) if (p.table == table && p.slot == slot) { known = true; break; }
+        if (!known && table[slot] != hook)
+        {
+            DWORD old;
+            if (VirtualProtect(&table[slot], sizeof(void*), PAGE_EXECUTE_READWRITE, &old))
+            {
+                s_patches.push_back({ table, slot, table[slot] });
+                table[slot] = hook;
+                VirtualProtect(&table[slot], sizeof(void*), old, &old);
+                FlushInstructionCache(GetCurrentProcess(), &table[slot], sizeof(void*));
+            }
+        }
+        ReleaseSRWLockExclusive(&s_patchLock);
+    }
+
+    // slots: IDXGIFactory 10 CreateSwapChain; IDXGIFactory2 15 ForHwnd, 16 ForCoreWindow, 24 ForComposition
+    //        IDXGISwapChain 8 Present, 13 ResizeBuffers; IDXGISwapChain1 22 Present1; IDXGISwapChain3 39 ResizeBuffers1
+    using PresentFn = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
+    using Present1Fn = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain1*, UINT, UINT, const DXGI_PRESENT_PARAMETERS*);
+    using ResizeBuffersFn = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT, UINT, DXGI_FORMAT, UINT);
+    using ResizeBuffers1Fn = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain3*, UINT, UINT, UINT, DXGI_FORMAT, UINT, const UINT*, IUnknown* const*);
+    using CreateSwapChainFn = HRESULT(STDMETHODCALLTYPE*)(IDXGIFactory*, IUnknown*, DXGI_SWAP_CHAIN_DESC*, IDXGISwapChain**);
+    using ForHwndFn = HRESULT(STDMETHODCALLTYPE*)(IDXGIFactory2*, IUnknown*, HWND, const DXGI_SWAP_CHAIN_DESC1*, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC*, IDXGIOutput*, IDXGISwapChain1**);
+    using ForCoreWindowFn = HRESULT(STDMETHODCALLTYPE*)(IDXGIFactory2*, IUnknown*, IUnknown*, const DXGI_SWAP_CHAIN_DESC1*, IDXGIOutput*, IDXGISwapChain1**);
+    using ForCompositionFn = HRESULT(STDMETHODCALLTYPE*)(IDXGIFactory2*, IUnknown*, const DXGI_SWAP_CHAIN_DESC1*, IDXGIOutput*, IDXGISwapChain1**);
+
+    static thread_local int t_inPresent = 0;
+    static IDXGISwapChain* s_main = nullptr;
+    static ULONGLONG s_mainLast = 0;
+
+    // The game's main swap chain: the one that presents a big visible window. Small helper windows (launchers, embedded
+    // browsers) are left alone.
+    static bool IsMain(IDXGISwapChain* sc)
+    {
+        ULONGLONG now = GetTickCount64();
+        if (sc == s_main) { s_mainLast = now; return true; }
+        if (s_main && now - s_mainLast < 500) return false;
+        DXGI_SWAP_CHAIN_DESC d{};
+        if (FAILED(sc->GetDesc(&d)) || d.BufferDesc.Width < 640 || d.BufferDesc.Height < 360) return false;
+        if (d.OutputWindow && !IsWindowVisible(d.OutputWindow)) return false;
+        if (s_main) ForgetSwapChain(s_main);
+        s_main = sc; s_mainLast = now;
+        Log("main swap chain %p: %ux%u format %d, window %p", (void*)sc, d.BufferDesc.Width, d.BufferDesc.Height, (int)d.BufferDesc.Format, (void*)d.OutputWindow);
+        SrStart();
+        return true;
+    }
+
+    static void FrameWork(IDXGISwapChain* sc)
+    {
+        ControlFrame();
+        if (!IsMain(sc)) return;
+        if (!Weave11(sc)) Weave12(sc);
+        ReShadeFrame();
+    }
+
+    static void SafeFrame(IDXGISwapChain* sc)
+    {
+        __try { FrameWork(sc); }
+        __except (EXCEPTION_EXECUTE_HANDLER) { static int n = 0; if (n++ < 5) Log("exception 0x%08lx while weaving (frame skipped)", GetExceptionCode()); }
+    }
+
+    static HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* sc, UINT sync, UINT flags)
+    {
+        auto orig = reinterpret_cast<PresentFn>(Original(sc, 8));
+        if (t_inPresent++ == 0 && !(flags & DXGI_PRESENT_TEST)) SafeFrame(sc);
+        HRESULT hr = orig(sc, sync, flags);
+        t_inPresent--;
+        return hr;
+    }
+    static HRESULT STDMETHODCALLTYPE HookPresent1(IDXGISwapChain1* sc, UINT sync, UINT flags, const DXGI_PRESENT_PARAMETERS* p)
+    {
+        auto orig = reinterpret_cast<Present1Fn>(Original(sc, 22));
+        if (t_inPresent++ == 0 && !(flags & DXGI_PRESENT_TEST)) SafeFrame(sc);
+        HRESULT hr = orig(sc, sync, flags, p);
+        t_inPresent--;
+        return hr;
+    }
+    static HRESULT STDMETHODCALLTYPE HookResizeBuffers(IDXGISwapChain* sc, UINT n, UINT w, UINT h, DXGI_FORMAT f, UINT fl)
+    {
+        Release11(sc); Release12(sc);   // the buffers must not be referenced while they are resized
+        return reinterpret_cast<ResizeBuffersFn>(Original(sc, 13))(sc, n, w, h, f, fl);
+    }
+    static HRESULT STDMETHODCALLTYPE HookResizeBuffers1(IDXGISwapChain3* sc, UINT n, UINT w, UINT h, DXGI_FORMAT f, UINT fl, const UINT* mask, IUnknown* const* queues)
+    {
+        Release11(sc); Release12(sc);
+        return reinterpret_cast<ResizeBuffers1Fn>(Original(sc, 39))(sc, n, w, h, f, fl, mask, queues);
+    }
+
+    static void HookSwapChain(IUnknown* obj, IUnknown* deviceOrQueue)
+    {
+        if (!obj) return;
+        IDXGISwapChain* sc = nullptr;
+        if (SUCCEEDED(obj->QueryInterface(__uuidof(IDXGISwapChain), (void**)&sc)))
+        {
+            PatchSlot(sc, 8, (void*)&HookPresent);
+            PatchSlot(sc, 13, (void*)&HookResizeBuffers);
+            RememberQueue(sc, deviceOrQueue);
+            sc->Release();
+        }
+        IDXGISwapChain1* sc1 = nullptr;
+        if (SUCCEEDED(obj->QueryInterface(__uuidof(IDXGISwapChain1), (void**)&sc1))) { PatchSlot(sc1, 22, (void*)&HookPresent1); sc1->Release(); }
+        IDXGISwapChain3* sc3 = nullptr;
+        if (SUCCEEDED(obj->QueryInterface(__uuidof(IDXGISwapChain3), (void**)&sc3))) { PatchSlot(sc3, 39, (void*)&HookResizeBuffers1); sc3->Release(); }
+    }
+
+    static HRESULT STDMETHODCALLTYPE HookCreateSwapChain(IDXGIFactory* f, IUnknown* dev, DXGI_SWAP_CHAIN_DESC* d, IDXGISwapChain** out)
+    {
+        HRESULT hr = reinterpret_cast<CreateSwapChainFn>(Original(f, 10))(f, dev, d, out);
+        if (SUCCEEDED(hr) && out && *out) { Log("swap chain created (CreateSwapChain)"); HookSwapChain(*out, dev); }
+        return hr;
+    }
+    static HRESULT STDMETHODCALLTYPE HookForHwnd(IDXGIFactory2* f, IUnknown* dev, HWND w, const DXGI_SWAP_CHAIN_DESC1* d, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fs, IDXGIOutput* o, IDXGISwapChain1** out)
+    {
+        HRESULT hr = reinterpret_cast<ForHwndFn>(Original(f, 15))(f, dev, w, d, fs, o, out);
+        if (SUCCEEDED(hr) && out && *out) { Log("swap chain created (CreateSwapChainForHwnd)"); HookSwapChain(*out, dev); }
+        return hr;
+    }
+    static HRESULT STDMETHODCALLTYPE HookForCoreWindow(IDXGIFactory2* f, IUnknown* dev, IUnknown* w, const DXGI_SWAP_CHAIN_DESC1* d, IDXGIOutput* o, IDXGISwapChain1** out)
+    {
+        HRESULT hr = reinterpret_cast<ForCoreWindowFn>(Original(f, 16))(f, dev, w, d, o, out);
+        if (SUCCEEDED(hr) && out && *out) HookSwapChain(*out, dev);
+        return hr;
+    }
+    static HRESULT STDMETHODCALLTYPE HookForComposition(IDXGIFactory2* f, IUnknown* dev, const DXGI_SWAP_CHAIN_DESC1* d, IDXGIOutput* o, IDXGISwapChain1** out)
+    {
+        HRESULT hr = reinterpret_cast<ForCompositionFn>(Original(f, 24))(f, dev, d, o, out);
+        if (SUCCEEDED(hr) && out && *out) HookSwapChain(*out, dev);
+        return hr;
+    }
+
+    static void HookFactory(IUnknown* obj)
+    {
+        IDXGIFactory* f = nullptr;
+        if (obj && SUCCEEDED(obj->QueryInterface(__uuidof(IDXGIFactory), (void**)&f))) { PatchSlot(f, 10, (void*)&HookCreateSwapChain); f->Release(); }
+        IDXGIFactory2* f2 = nullptr;
+        if (obj && SUCCEEDED(obj->QueryInterface(__uuidof(IDXGIFactory2), (void**)&f2)))
+        {
+            PatchSlot(f2, 15, (void*)&HookForHwnd);
+            PatchSlot(f2, 16, (void*)&HookForCoreWindow);
+            PatchSlot(f2, 24, (void*)&HookForComposition);
+            f2->Release();
+        }
+    }
+
+    // ------------------------------------------------------------------ start-up
+    using CreateFactoryFn = HRESULT(WINAPI*)(REFIID, void**);
+    using CreateFactory2Fn = HRESULT(WINAPI*)(UINT, REFIID, void**);
+    static CreateFactoryFn s_sysCreate = nullptr, s_sysCreate1 = nullptr, s_nextCreate = nullptr, s_nextCreate1 = nullptr;
+    static CreateFactory2Fn s_sysCreate2 = nullptr, s_nextCreate2 = nullptr;
+    static INIT_ONCE s_init = INIT_ONCE_STATIC_INIT;
+
+    HMODULE SystemDxgi()
+    {
+        if (!s_sysDxgi)
+        {
+            wchar_t sys[MAX_PATH]; GetSystemDirectoryW(sys, MAX_PATH);
+            s_sysDxgi = LoadLibraryW((std::wstring(sys) + L"\\dxgi.dll").c_str());
+        }
+        return s_sysDxgi;
+    }
+
+    static BOOL CALLBACK InitOnce(PINIT_ONCE, PVOID, PVOID*)
+    {
+        wchar_t path[MAX_PATH]; GetModuleFileNameW(g_module, path, MAX_PATH);
+        g_dir = path; g_dir = g_dir.substr(0, g_dir.find_last_of(L"\\/") + 1);
+        GetModuleFileNameW(nullptr, path, MAX_PATH);
+        g_exeName = path; g_exeName = g_exeName.substr(g_exeName.find_last_of(L"\\/") + 1);
+        LoadSettings();
+        // rewritten each run; shared so the Hub (and you) can read it while the game runs
+        // one log per program: several processes of a game can load the same dll (GW2 and its browser helpers)
+        if (g_set.log) s_log = _wfsopen((g_dir + L"OdySeeLayer-" + g_exeName.substr(0, g_exeName.find_last_of(L'.')) + L".log").c_str(), L"w", _SH_DENYNO);
+        Log("OdySee in-game layer 1.0 in %ls (%ls, pid %lu)", g_dir.c_str(), g_exeName.c_str(), GetCurrentProcessId());
+        Log("settings: 3D %d, swap %d, lens %d, latency %d, separation %.1f, convergence %.3f", g_set.enable3D, g_set.swapEyes, g_set.lens, g_set.latencyFrames, g_set.separation, g_set.convergence);
+        CreateShared();
+
+        HMODULE sys = SystemDxgi();
+        if (!sys) { Log("system dxgi.dll could not be loaded (%lu)", GetLastError()); return TRUE; }
+        s_sysCreate = (CreateFactoryFn)GetProcAddress(sys, "CreateDXGIFactory");
+        s_sysCreate1 = (CreateFactoryFn)GetProcAddress(sys, "CreateDXGIFactory1");
+        s_sysCreate2 = (CreateFactory2Fn)GetProcAddress(sys, "CreateDXGIFactory2");
+
+        // patch the real factory class before anything else can wrap it
+        IUnknown* probe = nullptr;
+        if (s_sysCreate1 && SUCCEEDED(s_sysCreate1(__uuidof(IDXGIFactory1), (void**)&probe))) { HookFactory(probe); /* kept: the patched table stays valid */ }
+        else Log("could not create a DXGI factory to hook");
+
+        if (!g_set.chain.empty())
+        {
+            s_next = LoadLibraryW((g_dir + g_set.chain).c_str());
+            if (s_next)
+            {
+                s_chained = true;
+                s_nextCreate = (CreateFactoryFn)GetProcAddress(s_next, "CreateDXGIFactory");
+                s_nextCreate1 = (CreateFactoryFn)GetProcAddress(s_next, "CreateDXGIFactory1");
+                s_nextCreate2 = (CreateFactory2Fn)GetProcAddress(s_next, "CreateDXGIFactory2");
+                Log("next layer loaded: %ls", g_set.chain.c_str());
+            }
+            else Log("next layer %ls not loaded (%lu)", g_set.chain.c_str(), GetLastError());
+        }
+        ReShadeAttach();
+        // the SR service is contacted only once a big game window presents (IsMain): helper processes that load this dll
+        // too (Guild Wars 2: CefHost.exe, its embedded browser) never become SR clients
+        return TRUE;
+    }
+
+    void Init() { InitOnceExecuteOnce(&s_init, InitOnce, nullptr, nullptr); }
+
+    HRESULT CreateFactory(int kind, UINT flags, REFIID riid, void** out)
+    {
+        Init();
+        HRESULT hr = E_FAIL;
+        if (kind == 2) hr = s_nextCreate2 ? s_nextCreate2(flags, riid, out) : s_sysCreate2 ? s_sysCreate2(flags, riid, out) : E_NOINTERFACE;
+        else if (kind == 1) hr = s_nextCreate1 ? s_nextCreate1(riid, out) : s_sysCreate1 ? s_sysCreate1(riid, out) : E_NOINTERFACE;
+        else hr = s_nextCreate ? s_nextCreate(riid, out) : s_sysCreate ? s_sysCreate(riid, out) : E_NOINTERFACE;
+        // a next layer returns its own wrapper: never patch that (we would run before its effects); the real class is patched
+        if (SUCCEEDED(hr) && !s_chained && out && *out) HookFactory(static_cast<IUnknown*>(*out));
+        return hr;
+    }
+}
+
+// ---------------------------------------------------------------------- exports
+// The rarely used dxgi exports are forwarded unchanged by Forward.asm (any signature); it calls ResolveForwards once.
+extern "C"
+{
+    void* g_fwd[32] = {};
+    static const char* const s_fwdNames[] = {
+        "ApplyCompatResolutionQuirking", "CompatString", "CompatValue", "DXGID3D10CreateDevice", "DXGID3D10CreateLayeredDevice",
+        "DXGID3D10GetLayeredDeviceSize", "DXGID3D10RegisterLayers", "DXGIDeclareAdapterRemovalSupport", "DXGIDisableVBlankVirtualization",
+        "DXGIDumpJournal", "DXGIGetDebugInterface1", "DXGIReportAdapterConfiguration", "PIXBeginCapture", "PIXEndCapture",
+        "PIXGetCaptureState", "SetAppCompatStringPointer", "UpdateHMDEmulationStatus",
+    };
+    void ResolveForwards()
+    {
+        HMODULE sys = layer::SystemDxgi();
+        if (!sys) return;
+        for (size_t i = 0; i < sizeof(s_fwdNames) / sizeof(s_fwdNames[0]); i++)
+            if (!g_fwd[i]) g_fwd[i] = (void*)GetProcAddress(sys, s_fwdNames[i]);
+    }
+
+    HRESULT WINAPI OdyCreateDXGIFactory(REFIID riid, void** f) { return layer::CreateFactory(0, 0, riid, f); }
+    HRESULT WINAPI OdyCreateDXGIFactory1(REFIID riid, void** f) { return layer::CreateFactory(1, 0, riid, f); }
+    HRESULT WINAPI OdyCreateDXGIFactory2(UINT flags, REFIID riid, void** f) { return layer::CreateFactory(2, flags, riid, f); }
+
+    // lets ReShade show this dll by name in its add-on list
+    __declspec(dllexport) const char* NAME = "OdySee";
+    __declspec(dllexport) const char* DESCRIPTION = "OdySee in-game layer: SR weaving and the OdySee 3D settings.";
+}
+
+BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID)
+{
+    if (reason == DLL_PROCESS_ATTACH) { layer::g_module = h; DisableThreadLibraryCalls(h); }
+    return TRUE;
+}

@@ -203,6 +203,7 @@ Console.WriteLine("Hand pointer: gesture engine (simulated hands)");
     Check("arming: no events before activate delay", all.Count == 0 && eng.State == OdySee.Hands.PointerState.Arming);
     for (int i = 0; i < 30; i++) Step(0.5f, 0.45f);
     Check("pointing after delay", eng.State == OdySee.Hands.PointerState.Pointing);
+    Check("SendInput INPUT size matches native", OdySee.Hands.SendInputCursor.InputSize == (IntPtr.Size == 8 ? 40 : 28), OdySee.Hands.SendInputCursor.InputSize.ToString());
     var aim = OdySee.Hands.GestureEngine.AimPoint(OdySee.Hands.SimulatedHand.Create(0.5f, 0.45f));
     // hand moves to image-RIGHT → cursor moves LEFT (mirror)
     double x0 = eng.Process(new[] { OdySee.Hands.SimulatedHand.Create(0.5f, 0.45f) }, t += 0.016).CursorX;
@@ -487,6 +488,43 @@ Console.WriteLine("Geo-11 automatic setup");
     var imp = OdySee.Games.Pipelines.Geo11Setup.ImportNames(System.IO.Path.Combine(Environment.SystemDirectory, "notepad.exe"));
     Check("PE import parser reads real import tables", imp.Contains("USER32.dll"), string.Join(",", imp));
     Check("PE bitness", OdySee.Games.Pipelines.Geo11Setup.ExeBits(System.IO.Path.Combine(Environment.SystemDirectory, "notepad.exe")) == 64);
+}
+
+Console.WriteLine("In-game layer link (shared memory)");
+{
+    const int fakePid = 987654;   // the self-test plays the layer's part under a pid no game has
+    using var map = OdySee.Games.Layer.LayerLink.CreateForTest(fakePid);
+    OdySee.Games.Layer.LayerLink.WriteTestUniform(map, 0, "Depth Map Adjust", 7.5f, 1, 250);
+    using var link = OdySee.Games.Layer.LayerLink.Open(fakePid);
+    Check("layer link opens a valid mapping", link != null);
+    Check("no layer for an unknown process", OdySee.Games.Layer.LayerLink.Open(fakePid + 1) == null);
+    if (link != null)
+    {
+        link.WriteControl(new OdySee.Games.Layer.LayerControl { Enable3D = false, SwapEyes = true, Lens = true, LatencyFrames = 9, Separation = 42.5f, Convergence = 1.25f });
+        var c = link.ReadControl();
+        Check("control round trip (latency clamped to 4)", !c.Enable3D && c.SwapEyes && c.LatencyFrames == 4 && c.Separation == 42.5f && c.Convergence == 1.25f);
+        using var raw = map.CreateViewAccessor(0, OdySee.Games.Layer.LayerLink.Size);
+        Check("control sequence bumped", raw.ReadInt32(16) == 1);
+        link.SetUniform(0, 9f);
+        Check("uniform request written (seq, index, value)", raw.ReadInt32(16 + 32) == 1 && raw.ReadInt32(16 + 36) == 0 && raw.ReadSingle(16 + 40) == 9f);
+        var st = link.ReadStatus();
+        Check("status: uniform read with label and range", st.UniformCount == 1 && st.Uniforms[0].Label == "Depth Map Adjust" && st.Uniforms[0].Value == 7.5f && st.Uniforms[0].Max == 250f);
+    }
+    string dm = OdySee.Games.Layer.Geo11Keys.AddInclude("[Include]\r\ninclude = ShaderFixesDM\\hotkeys.ini\r\n[Device]\r\n");
+    Check("Geo-11: odysee.ini included once", dm.Contains("include = ShaderFixesDM\\odysee.ini") && OdySee.Games.Layer.Geo11Keys.AddInclude(dm) == dm, dm);
+    string keys = OdySee.Games.Layer.Geo11Keys.Ini;
+    Check("Geo-11 key ini: keys set steps, presets apply them (Geo-11 ignores value changes outside presets)", keys.Contains("key = no_modifiers VK_F13") && keys.Contains("$odysee_sep = 10") && keys.Contains("$odysee_conv = -0.01") && keys.Contains("separation = separation + $odysee_sep") && keys.Contains("preset = PresetOdySeeConvergence"));
+    string ui = OdySee.Games.Layer.Geo11Keys.UserIniWith("[Constants]\r\npre persist separation = 8\r\npre persist dm_popout_bias = 0.02\r\n", 42, 1.5f);
+    Check("Geo-11 save: values replaced, other persisted entries kept", ui.Contains("pre persist separation = 42") && ui.Contains("pre persist convergence = 1.5") && ui.Contains("dm_popout_bias = 0.02") && !ui.Contains("= 8"), ui);
+    string tmpGeo = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "odysee-geo11-" + Environment.ProcessId);
+    System.IO.Directory.CreateDirectory(tmpGeo);
+    System.IO.File.WriteAllText(System.IO.Path.Combine(tmpGeo, "d3dxdm.ini"), "[Stereo]\r\ndm_convergence = 3.0\r\ndm_separation = 80\r\n");
+    System.IO.File.WriteAllText(System.IO.Path.Combine(tmpGeo, "d3dx_user.ini"), "[Constants]\r\npre persist separation = 8\r\npre persist convergence = 3.49681664\r\n");
+    var gk = new OdySee.Games.Layer.Geo11Keys(tmpGeo);
+    Check("Geo-11 values: saved values win over the defaults", gk.Separation == 8f && Math.Abs(gk.Convergence - 3.4968f) < 0.001f, gk.Separation + " / " + gk.Convergence);
+    try { System.IO.Directory.Delete(tmpGeo, true); } catch { }
+    string ini = OdySee.Games.Layer.OdySeeLayer.LocalIni("ReShade64.dll", "SuperDepth3D.fx");
+    Check("layer ini names the next layer and the shader", ini.Contains("chain=ReShade64.dll") && ini.Contains("reshade_effect_files=SuperDepth3D.fx"));
 }
 
 try { Directory.Delete(tmp, true); } catch { }

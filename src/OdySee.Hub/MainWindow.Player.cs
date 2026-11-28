@@ -164,7 +164,18 @@ namespace OdySee.HubApp
                 sp.Children.Add(new TextBlock { Text = web ? f : Path.GetFileName(f), MaxWidth = 420, TextTrimming = TextTrimming.CharacterEllipsis });
                 b.Content = sp;
                 b.Click += (s, e) => PlaySource((string)((Button)s).Tag);
-                LstPlayerRecent.Items.Add(b);
+                // trash can: removes the entry from the history (the file itself is not touched)
+                var del = new Button { Style = (Style)FindResource("IconButton"), Content = "", ToolTip = "Remove from the history", Tag = f, Margin = new Thickness(6, 3, 0, 3), VerticalAlignment = VerticalAlignment.Center };
+                del.Click += (s, e) =>
+                {
+                    string key = (string)((Button)s).Tag;
+                    _cfg.PlayerRecent.RemoveAll(x => string.Equals(x, key, StringComparison.OrdinalIgnoreCase));
+                    _cfg.Save(); RefreshRecent();
+                };
+                var row = new DockPanel { HorizontalAlignment = HorizontalAlignment.Stretch };
+                DockPanel.SetDock(del, Dock.Right);
+                row.Children.Add(del); row.Children.Add(b);
+                LstPlayerRecent.Items.Add(row);
             }
             if (LstPlayerRecent.Items.Count == 0) LstPlayerRecent.Items.Add(new TextBlock { Text = "—", Foreground = (System.Windows.Media.Brush)FindResource("Muted"), HorizontalAlignment = HorizontalAlignment.Center });
         }
@@ -175,7 +186,7 @@ namespace OdySee.HubApp
             if (dlg.ShowDialog(this) == true) PlaySource(dlg.FileName);
         }
 
-        // drops: video files, or YouTube / Vimeo links (from a browser's address bar or a link)
+        // drops: video files, or video page links (from a browser's address bar or a link)
         private static string DroppedSource(IDataObject d)
         {
             if (d.GetData(DataFormats.FileDrop) is string[] f && f.Length > 0) return f[0];
@@ -198,12 +209,12 @@ namespace OdySee.HubApp
         private void PlayerLink_Click(object sender, RoutedEventArgs e)
         {
             var link = WebVideo.FindLink(TxtPlayerLink.Text);
-            if (link == null) { TxtPlayerInfo.Text = "Paste a YouTube or Vimeo link (https://…)."; return; }
+            if (link == null) { TxtPlayerInfo.Text = "Paste a link to a video page (https://…)."; return; }
             PlaySource(link);
         }
         private void PlayerLink_KeyDown(object sender, System.Windows.Input.KeyEventArgs e) { if (e.Key == System.Windows.Input.Key.Enter) PlayerLink_Click(null, null); }
 
-        /// <summary>Plays a file or a YouTube / Vimeo link.</summary>
+        /// <summary>Plays a file or a video page link.</summary>
         private async void PlaySource(string source)
         {
             if (!WebVideo.IsLink(source)) { PlayFile(source); return; }

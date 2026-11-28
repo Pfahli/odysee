@@ -20,6 +20,15 @@ namespace OdySee.HubApp
         /// <summary>"flag" (MTK 3D flag), "sr" (LeiaSR lens hint), "both".</summary>
         public string ControlMethod { get; set; }
         public string Toggle3DHotkey { get; set; } = "Ctrl+Alt+D";
+        /// <summary>Opens/closes the in-game 3D settings panel for the game in front (OdySee in-game layer).</summary>
+        public string GamePanelHotkey { get; set; } = "Ctrl+Alt+O";
+        /// <summary>Weave these programs' side-by-side picture while they are full screen on the Odyssey (and only then).</summary>
+        public bool SbsAppsEnabled { get; set; }
+        /// <summary>Look for new releases on GitHub (only the project's release list is requested).</summary>
+        public bool CheckUpdates { get; set; } = true;
+        /// <summary>A release the user chose "Later" for: not shown again until a newer one appears.</summary>
+        public string UpdateSkipped { get; set; }
+        public List<string> SbsApps { get; set; } = new List<string> { "firefox" };
         public int DdcMonitorIndex { get; set; } = -1;
 
         // tray + brightness (0.3)

@@ -13,9 +13,16 @@ namespace OdySee.Hands
     {
         [StructLayout(LayoutKind.Sequential)]
         private struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public IntPtr dwExtraInfo; }
+        // INPUT must match sizeof(INPUT) exactly (40 bytes on x64, 28 on x86) or SendInput rejects the call.
+        // MOUSEINPUT is the largest member of the union on both, so no extra padding is needed.
         [StructLayout(LayoutKind.Sequential)]
-        private struct INPUT { public uint type; public MOUSEINPUT mi; public uint pad1, pad2; } // union padded to KEYBDINPUT/HARDWAREINPUT size
+        private struct INPUT { public uint type; public MOUSEINPUT mi; }
         [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint n, INPUT[] inputs, int size);
+
+        /// <summary>Win32 error of the last rejected SendInput (0 = last call went through).</summary>
+        public int LastError { get; private set; }
+        /// <summary>Raised once per run of failures, so the hub can log why the cursor does not move.</summary>
+        public event Action<int> Failed;
         [DllImport("user32.dll")] private static extern int GetSystemMetrics(int i);
 
         private const uint MOVE = 0x0001, LEFTDOWN = 0x0002, LEFTUP = 0x0004, ABSOLUTE = 0x8000, VIRTUALDESK = 0x4000;
@@ -34,8 +41,14 @@ namespace OdySee.Hands
             if (e.Kind == GestureEventKind.Down) flags |= LEFTDOWN;
             if (e.Kind == GestureEventKind.Up) flags |= LEFTUP;
             var input = new INPUT { type = 0, mi = new MOUSEINPUT { dx = nx, dy = ny, dwFlags = flags } };
-            SendInput(1, new[] { input }, Marshal.SizeOf<INPUT>());
+            if (SendInput(1, new[] { input }, Marshal.SizeOf<INPUT>()) == 1) { LastError = 0; return; }
+            int err = Marshal.GetLastWin32Error();
+            if (LastError == 0) Failed?.Invoke(err == 0 ? -1 : err); // -1: blocked without an error code (UIPI: elevated window in front)
+            LastError = err == 0 ? -1 : err;
         }
+
+        /// <summary>Size the struct marshals to; must equal the native sizeof(INPUT).</summary>
+        public static int InputSize => Marshal.SizeOf<INPUT>();
     }
 
     /// <summary>Records events instead of moving the cursor (tests, dry-run "preview" mode in the hub).</summary>

@@ -1,0 +1,22 @@
+LIBRARY dxgi
+EXPORTS
+    CreateDXGIFactory=OdyCreateDXGIFactory
+    CreateDXGIFactory1=OdyCreateDXGIFactory1
+    CreateDXGIFactory2=OdyCreateDXGIFactory2
+    ApplyCompatResolutionQuirking
+    CompatString
+    CompatValue
+    DXGID3D10CreateDevice
+    DXGID3D10CreateLayeredDevice
+    DXGID3D10GetLayeredDeviceSize
+    DXGID3D10RegisterLayers
+    DXGIDeclareAdapterRemovalSupport
+    DXGIDisableVBlankVirtualization
+    DXGIDumpJournal
+    DXGIGetDebugInterface1
+    DXGIReportAdapterConfiguration
+    PIXBeginCapture
+    PIXEndCapture
+    PIXGetCaptureState
+    SetAppCompatStringPointer
+    UpdateHMDEmulationStatus

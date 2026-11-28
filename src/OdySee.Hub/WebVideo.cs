@@ -5,7 +5,7 @@ using System.Net.Http;
 namespace OdySee.HubApp
 {
     /// <summary>
-    /// YouTube / Vimeo links for the 3D player. yt-dlp (github.com/yt-dlp/yt-dlp, Unlicense) turns the page link into a direct
+    /// Web video links for the 3D player (YouTube, Vimeo and any other page yt-dlp can read). yt-dlp (github.com/yt-dlp/yt-dlp, Unlicense) turns the page link into a direct
     /// stream URL (HLS or progressive MP4 with sound), which the Media Engine plays like a file. yt-dlp is downloaded on request
     /// into %LOCALAPPDATA%\OdySee\tools\yt-dlp, never bundled.
     /// </summary>
@@ -37,19 +37,25 @@ namespace OdySee.HubApp
         {
             if (err.Contains("not a bot") || err.Contains("Sign in to confirm") || err.Contains("only works when logged-in") || err.Contains("logged-in"))
                 return string.IsNullOrWhiteSpace(CookiesBrowser)
-                    ? "The site asks for a sign-in for this video. Under Tools → Online services, choose the browser in which you are signed in (YouTube / Vimeo); OdySee then uses that sign-in."
+                    ? "The site asks for a sign-in for this video. Under Tools → Online services, choose the browser in which you are signed in on that site; OdySee then uses that sign-in."
                     : "The site still asks for a sign-in. Make sure you are signed in in " + CookiesBrowser + " (and close it if it is Chrome or Edge, which lock their cookies).";
             if (err.Contains("could not copy") && err.Contains("cookie")) return "The browser's cookie file is locked: close " + CookiesBrowser + " and try again.";
             return err;
         }
 
-        /// <summary>True for a YouTube or Vimeo page link.</summary>
+        /// <summary>
+        /// True for a web video link: any http(s) page address. yt-dlp decides whether it can play it (it supports many video
+        /// sites, and plain media addresses through its generic extractor); YouTube and Vimeo get extra handling below.
+        /// </summary>
         public static bool IsLink(string s)
         {
             if (!Uri.TryCreate(s?.Trim(), UriKind.Absolute, out var u) || (u.Scheme != "http" && u.Scheme != "https")) return false;
-            var h = u.Host.ToLowerInvariant();
-            return Hosts.Any(x => h == x || h.EndsWith("." + x));
+            return !string.IsNullOrEmpty(u.Host);
         }
+
+        /// <summary>YouTube or Vimeo (the sites with special handling: sign-in hints, Vimeo's embed fallback).</summary>
+        public static bool IsKnownHost(string link) =>
+            Uri.TryCreate(link, UriKind.Absolute, out var u) && Hosts.Any(x => u.Host.ToLowerInvariant() == x || u.Host.ToLowerInvariant().EndsWith("." + x));
 
         /// <summary>Finds a link in dropped or pasted text (first http(s) word).</summary>
         public static string FindLink(string text)
@@ -59,7 +65,14 @@ namespace OdySee.HubApp
             return null;
         }
 
-        public static string HostName(string link) => Uri.TryCreate(link, UriKind.Absolute, out var u) ? (u.Host.Contains("vimeo") ? "Vimeo" : "YouTube") : "the web";
+        public static string HostName(string link)
+        {
+            if (!Uri.TryCreate(link, UriKind.Absolute, out var u)) return "the web";
+            var h = u.Host.ToLowerInvariant();
+            if (h.Contains("vimeo")) return "Vimeo";
+            if (h.Contains("youtu")) return "YouTube";
+            return h.StartsWith("www.") ? h[4..] : h;
+        }
 
         public static async Task DownloadAsync(IProgress<double> progress)
         {
@@ -124,9 +137,13 @@ namespace OdySee.HubApp
             var psi = new ProcessStartInfo(Exe) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
             foreach (var a in CookieArgs()) psi.ArgumentList.Add(a);
             foreach (var a in extra) psi.ArgumentList.Add(a);
-            foreach (var a in new[] { "--no-playlist", "--no-warnings", "-f",
-                "best[height<=2160][vcodec!=none][acodec!=none][protocol^=m3u8]/best[height<=2160][vcodec!=none][acodec!=none][protocol^=http]/bv*[protocol^=m3u8][height<=2160]/best",
-                "--print", "%(title)s", "--print", "acodec=%(acodec)s", "--print", "%(url)s", "--print", "manifest=%(manifest_url)s", link })
+            // YouTube / Vimeo: HLS first (their progressive files stop at 360p). Other sites: a progressive MP4 first; many serve
+            // HLS in MPEG-TS segments, which the Media Engine does not open, and their MP4s need the site's headers (relay below).
+            string formats = (IsKnownHost(link) ? "" : "best[height<=2160][protocol^=http][protocol!*=dash][ext=mp4]/")
+                + "best[height<=2160][vcodec!=none][acodec!=none][protocol^=m3u8]/best[height<=2160][vcodec!=none][acodec!=none][protocol^=http]/bv*[protocol^=m3u8][height<=2160]/best";
+            foreach (var a in new[] { "--no-playlist", "--no-warnings", "-f", formats,
+                "--print", "%(title)s", "--print", "acodec=%(acodec)s", "--print", "%(url)s", "--print", "manifest=%(manifest_url)s",
+                "--print", "headers=%(http_headers)j", "--print", "protocol=%(protocol)s", link })
                 psi.ArgumentList.Add(a);
             using var p = Process.Start(psi);
             var outTask = p.StandardOutput.ReadToEndAsync(ct);
@@ -144,7 +161,23 @@ namespace OdySee.HubApp
                 var err = (await errTask).Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) ?? "no stream found";
                 throw new InvalidOperationException(Explain(err.Replace("ERROR: ", "")));
             }
-            string title = lines.FirstOrDefault(l => !l.StartsWith("http", StringComparison.OrdinalIgnoreCase) && !l.StartsWith("acodec=") && !l.StartsWith("manifest=")) ?? link;
+            string title = lines.FirstOrDefault(l => !l.StartsWith("http", StringComparison.OrdinalIgnoreCase) && !l.StartsWith("acodec=") && !l.StartsWith("manifest=")
+                && !l.StartsWith("headers=") && !l.StartsWith("protocol=")) ?? link;
+            // a progressive file from a site that wants its own headers: play it through the local relay that adds them
+            string protocol = lines.FirstOrDefault(l => l.StartsWith("protocol="))?.Substring(9) ?? "";
+            if (!IsKnownHost(link) && protocol.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+            {
+                var headers = new Dictionary<string, string>();
+                try
+                {
+                    var json = lines.FirstOrDefault(l => l.StartsWith("headers="))?.Substring(8);
+                    if (!string.IsNullOrEmpty(json))
+                        foreach (var kv in System.Text.Json.JsonDocument.Parse(json).RootElement.EnumerateObject())
+                            if (kv.Value.ValueKind == System.Text.Json.JsonValueKind.String) headers[kv.Name] = kv.Value.GetString();
+                }
+                catch { }
+                url = StreamRelay.Register(url, headers);
+            }
             return (url, title);
         }
     }

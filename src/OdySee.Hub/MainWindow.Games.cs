@@ -314,13 +314,13 @@ namespace OdySee.HubApp
             {
                 var run = Task.Run(() => s.RunAsync(ignoreWarnings: force));
                 _gameKey = s.Context.Game.Key;
-                if (s.Context.Mode.Type == StereoModeType.Geo11) _ = WatchGeo11WeaveAsync(s, watch.Token);
+                if (s.Context.Mode.Type == StereoModeType.Geo11) { _geo11Session = s; _geo11Keys = null; _ = WatchGeo11WeaveAsync(s, watch.Token); }
                 await run;
             }
             catch (Exception ex) { Log("game: not started: " + ex.Message.Replace("\n", " | ")); Debug.WriteLine(ex); }
             finally
             {
-                watch.Cancel(); StopGameWeave();
+                watch.Cancel(); StopGameWeave(); _geo11Session = null; _geo11Keys = null;
                 _sessionRunning = false; BtnPlay.IsEnabled = true; if (!(display is ProxyBackedDisplay)) display.Dispose();
             }
         }
@@ -352,7 +352,7 @@ namespace OdySee.HubApp
         private async Task WatchGeo11WeaveAsync(GameSession s, CancellationToken ct)
         {
             string dir = Path.GetDirectoryName(s.Context.GameExe);
-            DateTime? swapSeen = null;
+            DateTime? swapSeen = null, layerSeen = null;
             // the logs of an earlier run are still there until the game starts and rewrites them: wait for that
             var since = DateTime.UtcNow;
             bool Fresh(string f) { try { var fi = new FileInfo(f); return fi.Exists && fi.LastWriteTimeUtc > since; } catch { return false; } }
@@ -363,6 +363,16 @@ namespace OdySee.HubApp
                     await Task.Delay(2000, ct);
                     dir = Path.GetDirectoryName(s.Context.Geo11TargetExe ?? s.Context.GameExe);
                     string migotoLog = Path.Combine(dir, "d3d11_log.txt");
+                    // OdySee's own layer says so in its log once it weaves
+                    var layerLogs = new[] { dir }.Concat(Geo11Pipeline.WeaverSubdirs(dir).Select(sd => Path.Combine(dir, sd)))
+                        .SelectMany(OdySee.Games.Layer.OdySeeLayer.Logs).Where(Fresh).ToList();
+                    if (layerLogs.Count > 0 && await Task.Run(() => layerLogs.Any(f => FileContains(f, OdySee.Games.Layer.OdySeeLayer.WovenMarker))))
+                    {
+                        Log("game: woven in the game by the OdySee layer — " + GamePanelHotkeyText + " opens the 3D settings");
+                        return;
+                    }
+                    // the layer is loaded but still connecting to the SR service: give it time before weaving from outside
+                    if (layerLogs.Count > 0) { layerSeen ??= DateTime.UtcNow; if (DateTime.UtcNow - layerSeen < TimeSpan.FromSeconds(20)) continue; }
                     // the weaver also sits in the game's own DLL folders (GW2: bin64\cef); any copy that does more than start counts
                     var weaveLogs = new[] { dir }.Concat(Geo11Pipeline.WeaverSubdirs(dir).Select(sd => Path.Combine(dir, sd))).Select(d => Path.Combine(d, "SRWeave.log")).Where(Fresh).ToList();
                     if (weaveLogs.Count == 0 || !Fresh(migotoLog)) continue;

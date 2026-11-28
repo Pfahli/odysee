@@ -103,7 +103,37 @@
     </Border>
 
     <!-- ===================== pages ===================== -->
-    <Grid Grid.Column="1" Margin="36,28,36,20">
+    <DockPanel Grid.Column="1" Margin="36,28,36,20">
+    <!-- shown on every page while the monitor's USB upstream cable (eye tracking + 3D switch) is not connected -->
+    <Border x:Name="BannerUsb" DockPanel.Dock="Top" Visibility="Collapsed" CornerRadius="14" Padding="16,10" Margin="0,0,0,16"
+            Background="#26FDBA74" BorderBrush="{StaticResource Warn}" BorderThickness="1">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Check again" MinHeight="32" Margin="12,0,0,0" Click="UsbCheckAgain_Click"/>
+        <TextBlock DockPanel.Dock="Left" FontFamily="{StaticResource Icons}" Text="&#xE7BA;" FontSize="22" Foreground="{StaticResource Warn}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Text="Odyssey 3D USB cable not connected" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource Warn}"/>
+          <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Sub}" FontSize="12"
+                     Text="Without the monitor's USB upstream cable there is no eye tracking and no 3D switch: games, videos and 2D → 3D stay flat. Plug the cable from the monitor's USB-B port into the PC."/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <!-- a newer OdySee release on GitHub -->
+    <Border x:Name="BannerUpdate" DockPanel.Dock="Top" Visibility="Collapsed" CornerRadius="14" Padding="16,10" Margin="0,0,0,16"
+            Background="{StaticResource AccentSoft}" BorderBrush="{StaticResource Accent}" BorderThickness="1">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button Style="{StaticResource GhostButton}" Content="What's new" MinHeight="32" Margin="12,0,0,0" Click="UpdateNotes_Click"/>
+          <Button x:Name="BtnUpdateNow" Style="{StaticResource AccentButton}" Content="Update now" MinHeight="32" Margin="8,0,0,0" Click="UpdateNow_Click"/>
+          <Button Style="{StaticResource IconButton}" Content="&#xE711;" ToolTip="Later" Margin="6,0,0,0" Click="UpdateLater_Click"/>
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Left" FontFamily="{StaticResource Icons}" Text="&#xE896;" FontSize="22" Foreground="{StaticResource Accent}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock x:Name="TxtUpdateTitle" Text="A new OdySee version is available" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource AccentText}"/>
+          <TextBlock x:Name="TxtUpdateSub" TextWrapping="Wrap" Foreground="{StaticResource Sub}" FontSize="12"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <Grid>
 
       <!-- Dashboard -->
       <ScrollViewer x:Name="PageDashboard" VerticalScrollBarVisibility="Auto">
@@ -225,6 +255,12 @@
                 <TextBlock x:Name="TxtHotkeyState" Style="{StaticResource Hint}" Margin="0,0,0,8"/>
                 <CheckBox x:Name="ChkAutoProxy" Content="Start the MediaTek proxy automatically" Checked="Cfg_Changed" Unchecked="Cfg_Changed"/>
                 <CheckBox x:Name="ChkAutoStart" Content="Start OdySee Hub with Windows" Checked="AutoStart_Changed" Unchecked="AutoStart_Changed"/>
+                <TextBlock Style="{StaticResource Overline}" Text="UPDATES" Margin="0,12,0,0"/>
+                <DockPanel Margin="0,4,0,0">
+                  <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Check now" MinHeight="32" Margin="8,0,0,0" Click="UpdateCheck_Click"/>
+                  <CheckBox x:Name="ChkCheckUpdates" Content="Look for new versions on GitHub" VerticalAlignment="Center" Checked="UpdateCfg_Changed" Unchecked="UpdateCfg_Changed"/>
+                </DockPanel>
+                <TextBlock x:Name="TxtUpdateState" Style="{StaticResource Hint}" Margin="0,4,0,0" TextWrapping="Wrap"/>
               </StackPanel>
             </Border>
           </UniformGrid>
@@ -684,12 +720,12 @@
                   <TextBlock x:Name="TxtPlayerBigIcon" FontFamily="{StaticResource Icons}" Text="&#xE768;" FontSize="48" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Grid>
                 <TextBlock x:Name="TxtPlayerTitle" Text="Drop a video here" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,16,0,0"/>
-                <TextBlock x:Name="TxtPlayerInfo" Style="{StaticResource Hint}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0" Text="MP4 · MKV · AVI · MOV · WMV — anything Windows can play, or a YouTube / Vimeo link"/>
+                <TextBlock x:Name="TxtPlayerInfo" Style="{StaticResource Hint}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0" Text="MP4 · MKV · AVI · MOV · WMV — anything Windows can play, or a link to a video page (YouTube, Vimeo and many other video sites)"/>
                 <DockPanel Margin="0,18,0,0" Width="480">
-                  <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Margin="8,0,0,0" Click="PlayerLink_Click" ToolTip="Play the YouTube or Vimeo link in 3D">
+                  <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Margin="8,0,0,0" Click="PlayerLink_Click" ToolTip="Play the video page link in 3D">
                     <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE774;" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="Play link"/></StackPanel>
                   </Button>
-                  <TextBox x:Name="TxtPlayerLink" VerticalContentAlignment="Center" KeyDown="PlayerLink_KeyDown" ToolTip="Paste a YouTube or Vimeo link, or drop one here from the browser"/>
+                  <TextBox x:Name="TxtPlayerLink" VerticalContentAlignment="Center" KeyDown="PlayerLink_KeyDown" ToolTip="Paste a link to a video page (YouTube, Vimeo, other video sites), or drop one here from the browser"/>
                 </DockPanel>
                 <TextBlock Style="{StaticResource Hint}" HorizontalAlignment="Center" Margin="0,4,0,0" Text="YouTube · Vimeo: paste a link above or drop it here"/>
                 <TextBlock Style="{StaticResource Overline}" Text="RECENT" Margin="0,26,0,6" HorizontalAlignment="Center"/>
@@ -766,7 +802,7 @@
             <Border Style="{StaticResource CardStyle}">
               <StackPanel>
                 <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource H2Icon}" Text="&#xE7F0;"/><TextBlock Style="{StaticResource H2}" Text="Subtitles"/></StackPanel>
-                <CheckBox x:Name="ChkSubAuto" Content="Load automatically (file next to the video, YouTube / Vimeo)" Checked="SubSettings_Changed" Unchecked="SubSettings_Changed"/>
+                <CheckBox x:Name="ChkSubAuto" Content="Load automatically (file next to the video, or the video site's subtitles)" Checked="SubSettings_Changed" Unchecked="SubSettings_Changed"/>
                 <DockPanel Margin="0,8,0,0">
                   <TextBlock DockPanel.Dock="Left" Text="Languages" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{StaticResource Sub}"/>
                   <TextBox x:Name="TxtSubLangs" LostFocus="SubSettings_Changed" ToolTip="Language codes, best first, e.g. de,en"/>
@@ -871,6 +907,16 @@
                 <CheckBox x:Name="ChkConvCursor" Content="Draw cursor" IsChecked="True" Margin="0,0,18,0" Checked="ConvLive_Changed" Unchecked="ConvLive_Changed"/>
                 <CheckBox x:Name="ChkConvVsync" Content="VSync" IsChecked="True" Margin="0,0,18,0" Checked="ConvLive_Changed" Unchecked="ConvLive_Changed"/>
                 <CheckBox x:Name="ChkConvClickThrough" Content="Click-through full-screen output" IsChecked="True"/>
+                <CheckBox x:Name="ChkConvSbsInput" Margin="0,6,0,0" Content="Screen already shows side by side: weave it (SBS mode, no depth AI)"
+                          ToolTip="For anything that already outputs left | right (a game with Geo-11 or ReShade SBS, an SBS video in another player): OdySee weaves it on the Odyssey without estimating depth."/>
+                <TextBlock Style="{StaticResource Overline}" Text="SBS FOR ONE APP" Margin="0,16,0,0"/>
+                <CheckBox x:Name="ChkSbsApp" Content="Weave these apps side by side only while they are full screen on the Odyssey" Click="SbsAppCfg_Changed"
+                          ToolTip="E.g. Firefox with an SBS video in full screen (F11 / the video's full-screen button): woven while it is full screen and in front; leave full screen or switch apps and the Odyssey is back in 2D. Nothing else is touched."/>
+                <DockPanel Margin="0,6,0,0">
+                  <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="+ App in front (3 s)" MinHeight="32" Margin="8,0,0,0" Click="SbsAppAdd_Click"/>
+                  <TextBox x:Name="TxtSbsApps" ToolTip="Program names, separated by commas (e.g. firefox, chrome, vlc)" LostFocus="SbsAppCfg_Changed"/>
+                </DockPanel>
+                <TextBlock x:Name="TxtSbsAppState" Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap"/>
               </WrapPanel>
               <Button Style="{StaticResource GhostButton}" Content="Save output snapshot" HorizontalAlignment="Left" Margin="0,10,0,0" Click="ConvSnap_Click"/>
             </StackPanel>
@@ -1010,6 +1056,12 @@
               <ComboBox x:Name="CmbMode" Margin="0,0,12,0" SelectionChanged="Mode_Changed"/>
             </DockPanel>
             <TextBlock x:Name="TxtGameInfo" Style="{StaticResource Hint}" Margin="0,10,0,0"/>
+            <DockPanel Margin="0,10,0,0">
+              <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Apply" MinHeight="32" Margin="8,0,0,0" Click="ApplyGamePanelHotkey_Click"/>
+              <TextBox x:Name="TxtGamePanelHotkey" DockPanel.Dock="Right" Width="160" ToolTip="Key combination, e.g. Ctrl+Alt+O, Ctrl+Shift+F12"/>
+              <TextBlock x:Name="TxtGamePanelHint" Style="{StaticResource Hint}" VerticalAlignment="Center" TextWrapping="Wrap"
+                         Text="In the game: the hotkey opens OdySee's 3D settings (3D on/off, depth, convergence, eyes, ReShade shader settings)."/>
+            </DockPanel>
           </StackPanel>
         </Border>
         <Grid>
@@ -1134,7 +1186,7 @@
               <TextBlock Style="{StaticResource Overline}" Text="TMDB API KEY (MEDIA LIBRARY: POSTERS, SUMMARIES)" Margin="0,12,0,0"/>
               <PasswordBox x:Name="TxtTmdbKey" LostFocus="TmdbKey_Changed" Margin="0,0,0,4"/>
               <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,4"><Hyperlink NavigateUri="https://www.themoviedb.org/settings/api" RequestNavigate="OpenLink_Click">Get a free key at themoviedb.org/settings/api</Hyperlink> · This product uses the TMDB API but is not endorsed or certified by TMDB.</TextBlock>
-              <TextBlock Style="{StaticResource Overline}" Text="YOUTUBE / VIMEO SIGN-IN" Margin="0,12,0,0"/>
+              <TextBlock Style="{StaticResource Overline}" Text="VIDEO SITE SIGN-IN" Margin="0,12,0,0"/>
               <ComboBox x:Name="CmbYtCookies" SelectionChanged="SubSettings_Changed" Margin="0,0,0,4">
                 <ComboBoxItem Tag="" Content="Off (never use a browser sign-in)" IsSelected="True"/>
                 <ComboBoxItem Tag="firefox" Content="Use my sign-in from Firefox"/>
@@ -1142,7 +1194,7 @@
                 <ComboBoxItem Tag="chrome" Content="Use my sign-in from Chrome (close Chrome first)"/>
                 <ComboBoxItem Tag="brave" Content="Use my sign-in from Brave"/>
               </ComboBox>
-              <TextBlock Style="{StaticResource Explain}" TextWrapping="Wrap" Text="Only when YouTube or Vimeo asks for a sign-in. yt-dlp then reads that browser's cookies on this PC to play the video as you; nothing is sent anywhere else."/>
+              <TextBlock Style="{StaticResource Explain}" TextWrapping="Wrap" Text="Only when a video site asks for a sign-in. yt-dlp then reads that browser's cookies on this PC to play the video as you; nothing is sent anywhere else."/>
             </StackPanel>
           </Border>
           <Border Style="{StaticResource CardStyle}">
@@ -1187,6 +1239,7 @@
         <TextBox x:Name="TxtLog" IsReadOnly="True" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto"/>
       </DockPanel>
     </Grid>
+    </DockPanel>
   </Grid>
   </Border>
 </Window>

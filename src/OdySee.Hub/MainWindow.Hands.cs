@@ -66,6 +66,9 @@ namespace OdySee.HubApp
             HandSlider_Changed(null, null);
             ApplyMirror();
             InitGestures();
+            _realCursor.Failed += err => Dispatcher.BeginInvoke(new Action(() => Log(err == -1
+                ? "hand cursor: Windows blocked the cursor input (an app running as administrator is in front; run OdySee as administrator to control it)"
+                : "hand cursor: SendInput failed, Win32 error " + err)));
         }
 
         private void HandSource_Changed(object sender, SelectionChangedEventArgs e)

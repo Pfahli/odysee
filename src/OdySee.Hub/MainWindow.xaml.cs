@@ -61,6 +61,10 @@ namespace OdySee.HubApp
             ApplyHotkey_Click(null, null);
             InitBrightnessAndTray();
             InitHands();
+            InitGamePanel();
+            InitUsbWatch();
+            InitSbsApp();
+            InitUpdates();
             InitHome();
             var argv = Environment.GetCommandLineArgs();
             ApplyExplanations();
@@ -346,21 +350,34 @@ namespace OdySee.HubApp
         private void Refresh_Click(object sender, RoutedEventArgs e) => _ = RefreshAsync();
 
         // ---------------------------------------------------------------- 3D control
+        private bool _switching3D;
+
         private async Task Set3D(bool on, string why)
         {
-            string method = _cfg.ControlMethod ?? "flag";
-            Log($"3D {(on ? "ON" : "off")} ({why}, method {method})");
-            bool hinted = false;
-            if (method != "flag" && SrPlatform.IsAvailable)
+            if (_switching3D) return;             // a second click while the monitor is still switching would undo the first
+            _switching3D = true;
+            Btn3D.IsEnabled = false;
+            _last3D = on;                         // so the hotkey/tray toggle the right way even before the monitor answers
+            try
             {
-                try { _sr ??= new SrPlatform(); if (on) _sr.EnableLens(); else _sr.DisableLens(); hinted = true; }
-                catch (Exception ex) { Log("SR lens hint failed: " + ex.Message + "; falling back to the 3D flag"); }
+                string method = _cfg.ControlMethod ?? "flag";
+                Log($"3D {(on ? "ON" : "off")} ({why}, method {method})");
+                bool hinted = false;
+                if (method != "flag" && SrPlatform.IsAvailable)
+                {
+                    try { _sr ??= new SrPlatform(); if (on) _sr.EnableLens(); else _sr.DisableLens(); hinted = true; }
+                    catch (Exception ex) { Log("SR lens hint failed: " + ex.Message + "; falling back to the 3D flag"); }
+                }
+                else if (method != "flag") Log("SR runtime not installed; using the monitor 3D flag");
+                if (!(method == "sr" && hinted) && _proxy != null) // with "sr" the runtime (and Samsung's service) switch the panel
+                {
+                    var r = await _proxy.Set3DAsync(on);
+                    Log("monitor confirmed 3D = " + F(r, "on", "off"));
+                }
+                // show the new state at once (the regular status poll runs only every 5 s)
+                await RefreshAsync(quiet: true);
             }
-            else if (method != "flag") Log("SR runtime not installed; using the monitor 3D flag");
-            if (method == "sr" && hinted) return; // the runtime (and Samsung's service) switch the panel
-            if (_proxy == null) return;
-            var r = await _proxy.Set3DAsync(on);
-            Log("monitor confirmed 3D = " + F(r, "on", "off"));
+            finally { _switching3D = false; Btn3D.IsEnabled = true; }
         }
 
         private void Toggle3D_Click(object sender, RoutedEventArgs e) => _ = Set3D(!(_last3D ?? false), sender == null ? "hotkey" : "button");

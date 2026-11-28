@@ -212,8 +212,12 @@
     </Style>
 
     <Style x:Key="Chip" TargetType="Border">
-      <Setter Property="CornerRadius" Value="99"/>
+      <!-- half the chip's height: a larger radius turns the ends into ovals in WPF -->
+      <Setter Property="CornerRadius" Value="15"/>
       <Setter Property="Padding" Value="12,6"/>
+      <Setter Property="MinHeight" Value="30"/>
+      <!-- never stretched to a taller neighbour (e.g. a button in the same row) -->
+      <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="Margin" Value="0,0,8,0"/>
       <Setter Property="Background" Value="#151920"/>
       <Setter Property="BorderBrush" Value="#232934"/>
