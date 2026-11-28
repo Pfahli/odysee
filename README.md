@@ -92,3 +92,6 @@ Feature list: [docs/09-driver-features.md](docs/09-driver-features.md). Mockups:
 Tray icon with a quick flyout, Windows-integrated brightness (DDC/CI + Windows WMI, hotkeys, OSD) and icon tiles for picture mode.
 
 <img src="docs/design/screenshots/07-tray-flyout.png" width="320"> <img src="docs/design/screenshots/08-brightness-osd.png" width="420">
+
+## License
+OdySee is free software under the [GNU General Public License v3.0](LICENSE). Third-party components keep their own licences (see `THIRD-PARTY-NOTICES.txt` in the release). The LeiaSR runtime and Samsung's software are not part of this project and are not covered by this licence.
