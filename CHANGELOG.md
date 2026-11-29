@@ -1,6 +1,9 @@
 # Changelog
 
 ## 0.5.1 — games in true 3D
+
+![Games: wiz3D first, the game's description and how it comes into 3D](docs/images/0.5.1/games.jpg)
+
 - **Minecraft: Java Edition in true stereo**: with the StereoCraft mod (Fabric, LGPL-3.0, needs Sodium) in its own launcher profile "OdySee 3D" (own game folder, your saves linked, your normal Minecraft untouched), Minecraft draws a picture for each eye side by side and OdySee weaves it for the Odyssey as soon as the game window is up. The Games page offers it as "StereoCraft" once the profile is set up.
 - **OpenCiM in the game library**: the open-source Cities in Motion engine shows up when it is installed. It has Leia SR built in, so OdySee only starts it ("Built-in 3D"; Stereo 3D in OpenCiM's graphics settings) and puts nothing in its folder.
 - **GTA V with wiz3D: the Social Club overlay**: the overlay creates its own Direct3D 11 device in the game, and wiz3D wrapped it too, which crashed the game. A small wiz3D change (a per-game list of overlay modules whose devices stay unwrapped, offered to the wiz3D project) fixes it; with it, Story Mode runs in 3D. Until wiz3D ships it, GTA V can still crash with the stock wiz3D build.
@@ -46,6 +49,10 @@
 - **Crash reports**: when a game crashes in 3D (Windows Error Reporting, a Windows error exit code, or it did not start), OdySee asks what happened and shows the automatic report: game, 3D layer, crash cause, versions, GPU and the session log, without user names or personal paths. "Report on GitHub" opens it as a new issue in the browser, where you check and send it with your own account.
 - Off with "Ask how 3D worked after a game" on the Games page.
 - **Report a bug**: the bug button beside the settings gear opens a report with common issues to pick, a description, a screenshot of the OdySee window (or a picture you choose) and the OdySee log, anonymised (user name, PC name, personal folders, e-mail addresses, keys, links and video file names taken out; shown before sending). GitHub opens with the text filled in, the screenshot is on the clipboard (Ctrl+V) and a folder with the screenshot and the full log opens to drag them in.
+
+![Home with the new type and tags](docs/images/0.5.1/home.jpg)
+
+![Library settings: layout, 3D depth and convergence, navigation sounds](docs/images/0.5.1/library-settings.jpg)
 
 ## 0.5.0 — the 3D library
 
