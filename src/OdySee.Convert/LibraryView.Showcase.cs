@@ -92,7 +92,7 @@ namespace OdySee.Convert
         {
             EnsureShowcase();
             float A = _A;
-            ShowBack(_heroPrev, 1);
+            ShowBack(_heroPrev, PrevBackAlpha);
             ShowBack(_heroItem, _heroFade);
             // shading so the text stays readable: from the left, from the bottom, a little from the top
             Quad(IntPtr.Zero, 3, 0, 0, 0.78f, 1, 0, 0.88f, 0, 0.02f, 0.02f, 0.04f, 1, g0: 0, g1: 0.22f, g2: 1);

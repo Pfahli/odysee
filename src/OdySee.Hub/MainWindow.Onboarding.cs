@@ -21,6 +21,7 @@ namespace OdySee.HubApp
 
         private void InitOnboarding()
         {
+            if (Demo.On && Environment.GetEnvironmentVariable("ODYSEE_SETUP_SIM") == "1") { Dispatcher.BeginInvoke(new Action(() => { Log("setup test: simulated"); ShowOnboarding(); }), System.Windows.Threading.DispatcherPriority.Background); return; }   // test: simulated setup
             if (_cfg.OnboardingDone) return;
             Dispatcher.BeginInvoke(new Action(() => ShowOnboarding()), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
@@ -32,7 +33,20 @@ namespace OdySee.HubApp
             var w = new OnboardingWindow(_cfg.LibraryFolders, _cfg.TmdbApiKey, _cfg.LibraryWorld) { Owner = IsVisible ? this : null };
             w.DetectHardware = DetectHardware;
             w.Prepare = PrepareFromOnboardingAsync;
-            w.ShowDialog();
+            if (Demo.On && Environment.GetEnvironmentVariable("ODYSEE_SETUP_SIM") == "1")   // test: simulated progress, straight to the preparing step (demo mode only)
+            {
+                w.Prepare = async (c, report) =>
+                {
+                    report("Scanning your movie folders and fetching posters (TMDB)", 0, null);
+                    for (int i = 0; i < 60; i++) { w.ShowDetail("match", i, 60, "Film " + (i + 1)); report(null, i / 60.0 * 0.9, null); await Task.Delay(800); }
+                    report(null, 1, true);
+                    await Dispatcher.InvokeAsync(SetupFinished);
+                };
+                w.Loaded += (_, _) => w.StartAtPrepare();
+            }
+            _onboarding = w;
+            w.Status += (line, p) => Dispatcher.BeginInvoke(new Action(() => SetSetupStatus(line, p)));
+            w.ShowDialog();   // returns at once when it is sent to the background (Hide ends the dialog); the work goes on
             _cfg.OnboardingDone = true; _cfg.Save();
         }
 
@@ -58,6 +72,27 @@ namespace OdySee.HubApp
             return l;
         }
 
+        private OnboardingWindow _onboarding;
+        private string _setupStatus; private double _setupProgress = -1;
+
+        /// <summary>The background setup's line at the bottom right of the window's 3D view (kept for a view opened later).</summary>
+        private void SetSetupStatus(string line, double progress)
+        {
+            _setupStatus = line; _setupProgress = progress;
+            if (_embed != null) { _embed.StatusText = line; _embed.StatusProgress = (float)progress; }
+        }
+
+        /// <summary>Setup done: the rows show what was found; in the background, a short "done" at the bottom right.</summary>
+        private async void SetupFinished()
+        {
+            var v = _embedV; _ = Task.Run(() => v?.Rebuild());
+            if (_onboarding?.InBackground != true) return;
+            SetSetupStatus(Lang.T("Your libraries are set up") + "  ✓", -1);
+            try { _onboarding.Close(); } catch { }
+            await Task.Delay(6000);
+            if (_setupStatus?.EndsWith("✓") == true) SetSetupStatus(null, -1);
+        }
+
         private async Task PrepareFromOnboardingAsync(OnboardingChoices c, Action<string, double, bool?> report)
         {
             if (c.Skipped) return;
@@ -76,7 +111,15 @@ namespace OdySee.HubApp
             if (c.Movies && c.Folders.Count > 0)
             {
                 Step(string.IsNullOrWhiteSpace(c.TmdbKey) ? "Scanning your movie folders" : "Scanning your movie folders and fetching posters (TMDB)");
-                await Dispatcher.InvokeAsync(async () => await LibraryScanAsync()).Task.Unwrap();
+                double stepAt = (done - 1) / steps;
+                // the bar moves inside this step: looking titles up is most of it, the pictures the rest
+                var detail = new Progress<MediaLibrary.ScanProgress>(p =>
+                {
+                    double f = p.Total <= 0 ? 0 : Math.Clamp(p.Done / (double)p.Total, 0, 1);
+                    report(null, stepAt + (p.Phase == "match" ? f * 0.75 : 0.75 + f * 0.25) / steps, null);
+                    _onboarding?.ShowDetail(p.Phase, p.Done, p.Total, p.Title);
+                });
+                await Dispatcher.InvokeAsync(async () => await LibraryScanAsync(detail)).Task.Unwrap();
                 report(null, -1, true);
             }
             if (c.Games)
@@ -84,7 +127,7 @@ namespace OdySee.HubApp
                 Step("Finding your installed games");
                 await Dispatcher.InvokeAsync(async () => await ScanGamesAsync()).Task.Unwrap();
                 report(null, -1, _rows.Count > 0);
-                Step($"Fetching game covers ({_rows.Count(r => r.SteamId != null)} from Steam)");
+                Step(string.Format(Lang.T("Fetching game covers ({0} from Steam)"), _rows.Count(r => r.SteamId != null)));
                 await GameCoversAsync(_rows);
                 report(null, -1, true);
             }
@@ -99,6 +142,7 @@ namespace OdySee.HubApp
             if (w == OdySee.Convert.LibraryWorld.Moon) await EnsureWorldTexturesAsync();
             await Dispatcher.InvokeAsync(async () => await ShowWorldPreviewAsync(w)).Task.Unwrap();
             report(null, 1, true);
+            await Dispatcher.InvokeAsync(SetupFinished);
             Log("setup done: " + string.Join(", ", new[] { c.Movies ? "movies" : null, c.Games ? "games" : null, c.Convert ? "2D → 3D" : null, c.Glasses ? "AR glasses" : null }.Where(x => x != null)));
         }
     }

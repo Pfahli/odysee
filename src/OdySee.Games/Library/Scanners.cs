@@ -16,11 +16,56 @@ namespace OdySee.Games.Library
         public string LaunchExe { get; set; }        // full path when known
         /// <summary>Started through the shell instead of the exe (Xbox app games: shell:AppsFolder\Family!App).</summary>
         public string LaunchUri { get; set; }
+        /// <summary>Steam app whose artwork stands in for the game (a source port of a Steam game: OpenCiM shows Cities in Motion's).</summary>
+        public string ArtSteamId { get; set; }
+        /// <summary>Short description for games without a Steam page (shown under the title in the 3D views).</summary>
+        public string Description { get; set; }
         public string Key => Store + ":" + (StoreId ?? InstallDir);
         public override string ToString() => $"[{Store}] {Title} ({StoreId}) {InstallDir}";
     }
 
     public interface IGameScanner { GameStore Store { get; } IEnumerable<InstalledGame> Scan(); }
+
+    /// <summary>
+    /// Source ports that are installed like ordinary programs, not through a store: OpenCiM (ReGS, the Cities in Motion engine
+    /// rebuilt; it runs the installed original's data and draws with OpenGL). Found by its uninstall entry or its default folder.
+    /// </summary>
+    public sealed class SourcePortScanner : IGameScanner
+    {
+        public GameStore Store => GameStore.Manual;
+
+        public IEnumerable<InstalledGame> Scan()
+        {
+            string dir = UninstallLocation("OpenCiM") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "OpenCiM");
+            string exe = Path.Combine(dir, "regs.exe");
+            if (File.Exists(exe))
+                yield return new InstalledGame { Store = GameStore.Manual, StoreId = "opencim", Title = "OpenCiM", InstallDir = dir, LaunchExe = exe,
+                    // its own name as text, not Cities in Motion's artwork and logo
+                    Description = "The Cities in Motion engine rebuilt as open source: build tram, bus and metro lines in the original's cities, with modern graphics and Leia SR 3D built in." };
+        }
+
+        /// <summary>InstallLocation of a program's uninstall entry (per user first, then machine-wide); null when not installed.</summary>
+        private static string UninstallLocation(string displayName)
+        {
+            foreach (var root in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
+                foreach (var path in new[] { @"Software\Microsoft\Windows\CurrentVersion\Uninstall", @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" })
+                {
+                    try
+                    {
+                        using var k = root.OpenSubKey(path);
+                        if (k == null) continue;
+                        foreach (var sub in k.GetSubKeyNames())
+                        {
+                            using var e = k.OpenSubKey(sub);
+                            if (string.Equals(e?.GetValue("DisplayName") as string, displayName, StringComparison.OrdinalIgnoreCase) && e.GetValue("InstallLocation") is string loc && Directory.Exists(loc))
+                                return loc.TrimEnd('\\');
+                        }
+                    }
+                    catch { }
+                }
+            return null;
+        }
+    }
 
     /// <summary>Minimal Valve KeyValues (VDF/ACF) reader: enough for libraryfolders.vdf and appmanifest_*.acf.</summary>
     public static class Vdf
@@ -258,7 +303,7 @@ namespace OdySee.Games.Library
     /// <summary>Runs every scanner; one failing store never breaks the others.</summary>
     public sealed class GameLibrary
     {
-        public List<IGameScanner> Scanners { get; } = new List<IGameScanner> { new SteamScanner(), new EpicScanner(), new GogScanner(), new XboxScanner() };
+        public List<IGameScanner> Scanners { get; } = new List<IGameScanner> { new SteamScanner(), new EpicScanner(), new GogScanner(), new XboxScanner(), new SourcePortScanner() };
 
         public List<InstalledGame> ScanAll(Action<string> log = null)
         {

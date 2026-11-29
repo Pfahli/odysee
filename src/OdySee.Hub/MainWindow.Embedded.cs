@@ -84,7 +84,8 @@ namespace OdySee.HubApp
             var view = new LibraryView(opt);
             v.View = view;
             view.StyleChanged += OnViewStyleChanged;
-            view.SectionRequested += id => Dispatcher.BeginInvoke(new Action(() => NavigateTo(id)));     // another section, or "Open in the window"
+            view.SectionRequested += id => Dispatcher.BeginInvoke(new Action(() => NavigateTo(id)));
+            view.ReportBugRequested += () => Dispatcher.BeginInvoke(new Action(OpenBugReport));     // another section, or "Open in the window"
             view.ThreeDChanged += on => Dispatcher.BeginInvoke(new Action(() => { if (on) { _fullIn3D = true; Open3D_Click(null, null); } }));   // 3D = full screen on the Odyssey, in 3D
             view.WindowCommand += cmd => Dispatcher.BeginInvoke(new Action(() =>
             {
@@ -99,6 +100,7 @@ namespace OdySee.HubApp
             view.PlayRequested += it => Dispatcher.BeginInvoke(new Action(() => EmbeddedPlay(it)));
             view.Failed += ex => Dispatcher.BeginInvoke(new Action(() => Log("window library: " + ex.Message)));
             _embed = view; _embedV = v; _v3 = v;
+            view.StatusText = _setupStatus; view.StatusProgress = (float)_setupProgress;
             view.Start();
         }
 

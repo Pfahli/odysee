@@ -32,6 +32,8 @@ namespace OdySee.HubApp
             InitializeComponent();
             Lang.Apply(this);
             SelectLanguage();
+            ChkAskAfterGames.IsChecked = _cfg.AskAfterGames;
+            OdySee.Convert.UiSounds.Enabled = _cfg.UiSounds;
             Loaded += OnLoaded;
             Loaded += (_, _) => InitChrome();
             ContentRendered += (_, _) => Dispatcher.BeginInvoke(new Action(DumpPages3D), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
@@ -388,8 +390,13 @@ namespace OdySee.HubApp
             finally { _switching3D = false; Btn3D.IsEnabled = true; }
         }
 
-        private void Toggle3D_Click(object sender, RoutedEventArgs e) => _ = Set3D(!(_last3D ?? false), sender == null ? "hotkey" : "button");
-        private void On3D_Click(object sender, RoutedEventArgs e) => _ = Set3D(true, "button");
+        private void Toggle3D_Click(object sender, RoutedEventArgs e)
+        {
+            bool on = !(_last3D ?? false);
+            if (on && !CheckOdysseyUsb("Switch 3D")) return;
+            _ = Set3D(on, sender == null ? "hotkey" : "button");
+        }
+        private void On3D_Click(object sender, RoutedEventArgs e) { if (CheckOdysseyUsb("Switch 3D")) _ = Set3D(true, "button"); }
         private void Off3D_Click(object sender, RoutedEventArgs e) => _ = Set3D(false, "button");
         private async void Query3D_Click(object sender, RoutedEventArgs e) { var r = await _proxy.Get3DAsync(); Log("3D = " + F(r, "on", "off")); }
 

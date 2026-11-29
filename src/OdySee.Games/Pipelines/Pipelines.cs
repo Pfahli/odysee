@@ -42,6 +42,8 @@ namespace OdySee.Games.Pipelines
         public string GameExe;            // resolved executable
         public string JournalRoot;        // tests can redirect
         public string Geo11TargetExe;     // set by Geo11Pipeline.Source: the exe Geo-11 is installed next to
+        public string LoaderExe;          // set by Geo11Pipeline.Prepare: 3DMigoto Loader in the game folder (games that ignore DLLs next to them)
+        public string InjectDll;          // set by Geo11Pipeline.Prepare: OdySee's weaver, loaded into the game process
     }
 
     public interface IStereoPipeline
@@ -198,11 +200,15 @@ namespace OdySee.Games.Pipelines
                 p.Add($"Fix '{c.Mode.Fix}' not found in the Geo-11 fix library");
             if (c.GameExe == null) p.Add("Game executable not found");
             else if (OdySee.Games.Library.XboxScanner.Protected(c.GameExe)) p.Add("The game is in the protected Xbox app folder: no 3D layer can be placed next to it");
+            else if (OdySee.Games.Compatibility.AntiCheat.Detect(c.GameExe) is string ac && OdySee.Games.Compatibility.AntiCheat.BlocksDlls(ac) && !OdySee.Games.Compatibility.StoryMode.Applies(c.GameExe))
+                p.Add(ac + " blocks DLLs in the game folder: the game would not start with a 3D layer (and it is a risk for online accounts). Use the 2D → 3D converter");
             return p;
         }
 
         public InstallJournal Prepare(PipelineContext c)
         {
+            // GTA V with the downloaded GTA V fix: that recipe instead of the generic package (its own geo-11, shader fixes, SR output)
+            if (GameInjector.Needed(c.GameExe) && GtaFix.Available) return PrepareGtaFix(c);
             var (srcDir, kind, uv, problem) = Source(c);
             string gameDir = Path.GetDirectoryName(c.Geo11TargetExe ?? c.GameExe); // Unreal: next to the shipping exe, not the launcher stub
             if (srcDir == null) throw new InvalidOperationException(problem ?? "Geo-11 not available");
@@ -211,6 +217,7 @@ namespace OdySee.Games.Pipelines
                 .Where(n => n.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(gameDir, n))).ToList();
             if (setAside.Count > 0) c.Log("your own " + string.Join(", ", setAside) + " (another mod) is set aside while 3D runs and restored afterwards; those mods are off during the session");
             var j = InstallJournal.Begin(c.Game.Key, "geo11", c.JournalRoot);
+            GameRunner.StoryModePrepare(j, c);
             // OdySee's own in-game layer replaces the package's SRWeave (same role: a dxgi.dll proxy that weaves Geo-11's SBS)
             string layerDll = LayerFor(c, c.Geo11TargetExe ?? c.GameExe);
             try
@@ -253,6 +260,10 @@ namespace OdySee.Games.Pipelines
                     j.PlaceDirectory(Path.Combine(c.Tools.Geo11FixLibrary, c.Mode.Fix), gameDir);
                     c.Log("Geo-11 fix applied: " + c.Mode.Fix);
                 }
+                // no hunting overlay: the generic DirectX 11 package ships hunting=1, which draws 3DMigoto's green shader-hunting
+                // text over the game (Guild Wars 2). A profile's own IniOverrides below can still turn it back on
+                string huntIni = Path.Combine(gameDir, "d3dx.ini");
+                if (File.Exists(huntIni)) j.WriteText(huntIni, IniEditor.Apply(File.ReadAllText(huntIni), new() { ["Hunting"] = new() { ["hunting"] = "0" } }));
                 if (c.Mode.IniOverrides?.Count > 0)
                 {
                     string ini = Path.Combine(gameDir, "d3dx.ini");
@@ -307,13 +318,99 @@ namespace OdySee.Games.Pipelines
                         if (File.Exists(weaverIni)) j.PlaceFile(weaverIni, Path.Combine(gameDir, sub, "SRWeave.ini"));
                         c.Log("SR weaver also placed in " + sub + " (the game loads dxgi.dll from there)");
                     }
+                // games that load d3d11.dll / dxgi.dll only from System32 (GTA V): the files next to the game are never loaded.
+                // Geo-11 goes in through the 3DMigoto Loader (hook mode), OdySee's weaver is loaded into the game process.
+                if (GameInjector.Needed(c.Geo11TargetExe ?? c.GameExe))
+                {
+                    string target = Path.GetFileName(c.Geo11TargetExe ?? c.GameExe);
+                    string loader = GameInjector.LoaderFor(srcDir, Geo11Setup.ExeBits(c.Geo11TargetExe ?? c.GameExe));
+                    string mainIni = Path.Combine(gameDir, "d3dx.ini");
+                    if (loader != null && File.Exists(mainIni))
+                    {
+                        string placed = Path.Combine(gameDir, "3DMigoto Loader.exe");
+                        j.PlaceFile(loader, placed);
+                        j.WriteText(mainIni, IniEditor.Apply(File.ReadAllText(mainIni), new()
+                        {
+                            ["Loader"] = new() { ["target"] = target, ["module"] = "d3d11.dll", ["delay"] = "20" },
+                            // skip_dxgi_factory: in hook mode Geo-11 would catch every swap chain of the process and end the game
+                            // ("FATAL: Unsupported DirectX Version") when an overlay creates a Direct3D 12 one (GTA V after the
+                            // loading screen). The game's own swap chain comes through D3D11CreateDeviceAndSwapChain, hooked anyway.
+                            ["System"] = new() { ["hook"] = "recommended skip_dxgi_factory" },
+                        }));
+                        c.LoaderExe = placed;
+                        c.Log($"Geo-11: {target} loads Direct3D only from Windows, so Geo-11 is loaded into the game (3DMigoto Loader, hook mode)");
+                    }
+                    else c.Log("Geo-11: the 3DMigoto Loader is missing from the package: Geo-11 cannot reach this game");
+                    // GTA V's own stereo option on and exclusive full screen for this session (put back afterwards)
+                    string od = OdySee.Displays.OdysseyMode.Device();
+                    var (mw, mh, mhz) = OdySee.Displays.OdysseyMode.Mode(od);
+                    var (ma, mo) = OdySee.Displays.OdysseyMode.OutputIndex(od);
+                    foreach (var sx in GtaSettings.Files())
+                    {
+                        string before = File.ReadAllText(sx);
+                        string after = GtaSettings.ForStereoSession(before, mw > 0 ? mw : -1, mh > 0 ? mh : -1, mhz, ma, mo);
+                        if (after != before) { j.WriteText(sx, after); c.Log($"GTA V: stereo option on, exclusive full screen{(mw > 0 ? $", {mw}×{mh} {mhz} Hz" : "")} for this session ({Path.GetFileName(Path.GetDirectoryName(sx))}\\settings.xml, put back afterwards)"); }
+                    }
+                    if (layerDll != null)
+                    {
+                        string injected = Path.Combine(gameDir, "OdySeeLayer.dll");
+                        j.PlaceFile(layerDll, injected);
+                        c.InjectDll = injected;
+                    }
+                }
                 c.Log($"Geo-11 installed into {gameDir} ({j.Entries.Count} changes, journal kept for restore)");
                 return j;
             }
             catch { j.Restore(); throw; }
         }
 
-        public Process Launch(PipelineContext c) => GameRunner.StartWithSrPath(c);
+        /// <summary>GTA V: 3DJ's fix + Acer's SpatialLabs geo-11 (see GtaFix), BattlEye off, the game's settings for the session.</summary>
+        private InstallJournal PrepareGtaFix(PipelineContext c)
+        {
+            string gameDir = Path.GetDirectoryName(c.GameExe);
+            var j = InstallJournal.Begin(c.Game.Key, "geo11", c.JournalRoot);
+            try
+            {
+                GameRunner.StoryModePrepare(j, c);
+                // other API wrappers in the folder (an old geo-11, ReShade) are set aside for the session
+                foreach (var n in new[] { "dxgi.dll", "d3d9.dll", "d3d10.dll", "dinput8.dll" })
+                    if (File.Exists(Path.Combine(gameDir, n))) { j.SetAside(Path.Combine(gameDir, n)); c.Log("your own " + n + " is set aside while 3D runs"); }
+                c.LoaderExe = GtaFix.Install(j, gameDir, c.Log);
+                // Rockstar's new Social Club overlay (-scEnableOverlayV3, added by the launcher since November 2026) draws with
+                // Direct3D 12; beside geo-11 its hook fails and GTA V waits on "Initialisierung" forever (refusing Direct3D 12
+                // altogether stalls it even earlier: Social Club must report ready). OdySee's layer goes into the game only to remove
+                // that switch from the command line before Social Club reads it, so the older Direct3D 11 overlay is used. No weaving:
+                // the SpatialLabs build weaves itself.
+                c.InjectDll = null;
+                if (OdySee.Games.Layer.OdySeeLayer.DllPath is string layer && File.Exists(layer))
+                {
+                    string injected = Path.Combine(gameDir, "OdySeeLayer.dll");
+                    j.PlaceFile(layer, injected);
+                    j.WriteText(Path.Combine(gameDir, OdySee.Games.Layer.OdySeeLayer.IniName), "[Layer]\r\nweave=0\r\nblock_d3d12=0\r\nstrip_overlay_v3=1\r\nlog=1\r\n");
+                    c.InjectDll = injected;
+                    c.Log("GTA V: Rockstar's new Direct3D 12 overlay is switched back to the older Direct3D 11 one for this session (the new one stalls the loading screen beside geo-11)");
+                }
+                string od = OdySee.Displays.OdysseyMode.Device();
+                var (mw, mh, mhz) = OdySee.Displays.OdysseyMode.Mode(od);
+                var (ma, mo) = OdySee.Displays.OdysseyMode.OutputIndex(od);
+                foreach (var sx in GtaSettings.Files())
+                {
+                    string before = File.ReadAllText(sx);
+                    string after = GtaFix.Settings(before, mw > 0 ? mw : -1, mh > 0 ? mh : -1, mhz, ma, mo);
+                    if (after != before) { j.WriteText(sx, after); c.Log($"GTA V: DirectX 11, Stereo 3D on, TXAA off, exclusive full screen, Post-FX High, no depth of field, shadow distance 0{(mw > 0 ? $", {mw}×{mh} {mhz} Hz" : "")} for this session ({Path.GetFileName(Path.GetDirectoryName(sx))}\\settings.xml, put back afterwards)"); }
+                }
+                c.Log($"Geo-11 installed into {gameDir} ({j.Entries.Count} changes, journal kept for restore)");
+                return j;
+            }
+            catch { j.Restore(); throw; }
+        }
+
+        public Process Launch(PipelineContext c)
+        {
+            if (c.LoaderExe != null) GameInjector.StartLoader(c.LoaderExe, c.Log);
+            if (c.InjectDll != null) GameInjector.InjectWhenRunning(Path.GetFileNameWithoutExtension(c.Geo11TargetExe ?? c.GameExe), c.InjectDll, c.Log);
+            return GameRunner.StartWithSrPath(c);
+        }
 
         /// <summary>The OdySee layer dll to place for this game, or null (turned off, not in this build, or a 32-bit game).</summary>
         internal static string LayerFor(PipelineContext c, string exe)
@@ -343,6 +440,8 @@ namespace OdySee.Games.Pipelines
                 p.Add("No ReShade SR weaver add-on configured: the game will show plain SBS (fine for testing, not woven for the lens)");
             if (c.GameExe == null) p.Add("Game executable not found");
             else if (OdySee.Games.Library.XboxScanner.Protected(c.GameExe)) p.Add("The game is in the protected Xbox app folder: no 3D layer can be placed next to it");
+            else if (OdySee.Games.Compatibility.AntiCheat.Detect(c.GameExe) is string ac && OdySee.Games.Compatibility.AntiCheat.BlocksDlls(ac) && !OdySee.Games.Compatibility.StoryMode.Applies(c.GameExe))
+                p.Add(ac + " blocks DLLs in the game folder: the game would not start with a 3D layer (and it is a risk for online accounts). Use the 2D → 3D converter");
             return p;
         }
 
@@ -350,6 +449,7 @@ namespace OdySee.Games.Pipelines
         {
             string gameDir = Path.GetDirectoryName(c.GameExe);
             var j = InstallJournal.Begin(c.Game.Key, "reshade-depth", c.JournalRoot);
+            GameRunner.StoryModePrepare(j, c);
             try
             {
                 string proxy = c.Mode.ProxyDll ?? "dxgi.dll";
@@ -452,7 +552,38 @@ namespace OdySee.Games.Pipelines
             return gameExe;
         }
 
+        /// <summary>
+        /// GTA V under BattlEye: -nobattleye in commandline.txt for this session (put back on restore), so BattlEye does not block the
+        /// 3D layer. Story Mode only while 3D runs; GTA Online works again once the session has ended.
+        /// </summary>
+        public static void StoryModePrepare(InstallJournal j, PipelineContext c)
+        {
+            if (c.GameExe == null || !OdySee.Games.Compatibility.StoryMode.Applies(c.GameExe)) return;
+            string file = Path.Combine(Path.GetDirectoryName(c.GameExe), "commandline.txt");
+            string text = File.Exists(file) ? File.ReadAllText(file) : "";
+            if (!text.Contains(OdySee.Games.Compatibility.StoryMode.Arg, StringComparison.OrdinalIgnoreCase))
+                j.WriteText(file, (text.TrimEnd().Length > 0 ? text.TrimEnd() + "\r\n" : "") + OdySee.Games.Compatibility.StoryMode.Arg + "\r\n");
+            // the Rockstar Games Launcher also reads args.txt in the game folder (it passes "@args.txt"): there too, for the session
+            string argsFile = Path.Combine(Path.GetDirectoryName(c.GameExe), "args.txt");
+            string argsText = File.Exists(argsFile) ? File.ReadAllText(argsFile) : "";
+            if (!argsText.Contains(OdySee.Games.Compatibility.StoryMode.Arg, StringComparison.OrdinalIgnoreCase))
+                j.WriteText(argsFile, (argsText.TrimEnd().Length > 0 ? argsText.TrimEnd() + "\r\n" : "") + OdySee.Games.Compatibility.StoryMode.Arg + "\r\n");
+            c.Log("BattlEye off for this session: Story Mode only (GTA Online needs BattlEye; it is back on after the session)");
+        }
+
         /// <summary>Starts the exe directly, with the SR runtime bin dir prepended to PATH so injected stereo DLLs find the SR SDK.</summary>
+        /// <summary>Steam's exe from the registry (HKCU\Software\Valve\Steam SteamExe); null when not found.</summary>
+        private static string SteamExePath()
+        {
+            try
+            {
+                using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
+                string p = (k?.GetValue("SteamExe") as string)?.Replace('/', '\\');
+                return p != null && File.Exists(p) ? p : null;
+            }
+            catch { return null; }
+        }
+
         public static Process StartWithSrPath(PipelineContext c)
         {
             if (c.Game.LaunchUri != null)
@@ -463,13 +594,54 @@ namespace OdySee.Games.Pipelines
                 Process.Start(new ProcessStartInfo(c.Game.LaunchUri) { UseShellExecute = true })?.Dispose();
                 return null;
             }
-            var psi = new ProcessStartInfo(StartExe(c.GameExe), c.Mode.Args ?? "")
+            GtaSettings.FitToOdyssey(c);   // GTA V: the Odyssey's resolution and output, else SR refuses the picture
+            if (c.Game.Store == GameStore.Steam && !string.IsNullOrEmpty(c.Game.StoreId) && c.Game.StoreId.All(char.IsDigit) && StartExe(c.GameExe) != c.GameExe)
+            {
+                // Rockstar games bought on Steam: only a start by Steam itself counts as the Steam purchase. Started by OdySee
+                // (PlayGTAV.exe, even with Steam's environment and the same -useSteam -steamAppId arguments) the game says it is
+                // not activated. steam://rungameid alone lets the launcher start the BattlEye launcher (it does not read
+                // commandline.txt for that). So: steam://run with the arguments, exactly like Steam's own launch options
+                // (Steam may ask once whether to start the game with them). The SR runtime's bin is on the system PATH.
+                string steamArgs = c.Mode.Args ?? "";
+                if (OdySee.Games.Compatibility.StoryMode.Applies(c.GameExe) && !steamArgs.Contains(OdySee.Games.Compatibility.StoryMode.Arg)) steamArgs = (steamArgs + " " + OdySee.Games.Compatibility.StoryMode.Arg).Trim();
+                // Started as "steam.exe -applaunch <id> <args>" Steam passes the arguments on without asking; a steam://run link
+                // with arguments makes Steam ask the player first ("start the game with custom arguments?").
+                string steamExe = SteamExePath();
+                if (steamExe != null)
+                {
+                    c.Log("starting " + Path.GetFileName(c.GameExe) + " through Steam (steam.exe -applaunch " + c.Game.StoreId + (steamArgs.Length > 0 ? " " + steamArgs : "") + "; only Steam's own start counts as the Steam purchase)");
+                    Process.Start(new ProcessStartInfo(steamExe, "-applaunch " + c.Game.StoreId + (steamArgs.Length > 0 ? " " + steamArgs : "")) { UseShellExecute = false })?.Dispose();
+                    return null;
+                }
+                string uri = "steam://run/" + c.Game.StoreId + (steamArgs.Length > 0 ? "//" + Uri.EscapeDataString(steamArgs) + "/" : "");
+                c.Log("starting " + uri + " through Steam (only Steam's own start counts as the Steam purchase; it starts " + Path.GetFileName(c.GameExe) + ")");
+                Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true })?.Dispose();
+                return null;
+            }
+            string args = c.Mode.Args ?? "";
+            if (OdySee.Games.Compatibility.StoryMode.Applies(c.GameExe) && !args.Contains(OdySee.Games.Compatibility.StoryMode.Arg)) args = (args + " " + OdySee.Games.Compatibility.StoryMode.Arg).Trim();   // as the launcher's "BattlEye off"
+            var psi = new ProcessStartInfo(StartExe(c.GameExe), args)
             {
                 WorkingDirectory = Path.GetDirectoryName(c.GameExe),
                 UseShellExecute = false,
             };
             if (c.SrRuntime != null) psi.Environment["PATH"] = c.SrRuntime.BinDir + ";" + Environment.GetEnvironmentVariable("PATH");
-            if (c.Game.Store == GameStore.Steam && c.Game.StoreId != null) psi.Environment["SteamAppId"] = c.Game.StoreId;
+            if (c.Game.Store == GameStore.Steam && c.Game.StoreId != null)
+            {
+                // the environment Steam gives a game it starts: without it the Rockstar Games Launcher logs "Steam not detected as
+                // parent process", starts GTA5.exe without -useSteam -steamAppId and the game says it is not activated
+                psi.Environment["SteamAppId"] = c.Game.StoreId;
+                psi.Environment["SteamGameId"] = c.Game.StoreId;
+                psi.Environment["SteamOverlayGameId"] = c.Game.StoreId;
+                psi.Environment["SteamClientLaunch"] = "1";
+                psi.Environment["SteamEnv"] = "1";
+                try
+                {
+                    using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
+                    if (k?.GetValue("SteamPath") is string sp) psi.Environment["SteamPath"] = sp.Replace('/', '\\');
+                }
+                catch { }
+            }
             c.Log("starting " + psi.FileName + (psi.FileName != c.GameExe ? " (it starts " + Path.GetFileName(c.GameExe) + ")" : ""));
             return Process.Start(psi);
         }
@@ -549,8 +721,9 @@ namespace OdySee.Games.Pipelines
     {
         public static readonly IReadOnlyList<IStereoPipeline> All = new IStereoPipeline[]
         {
-            new Geo11Pipeline(), new ReShadePipeline(), new SamsungHubPipeline(),
+            new Wiz3dPipeline(), new Geo11Pipeline(), new ReShadePipeline(), new SamsungHubPipeline(),
             new WrapperPipeline(StereoModeType.Ogl3d), new WrapperPipeline(StereoModeType.Vk3d), new WrapperPipeline(StereoModeType.Dx12_3d),
+            new NativeSbsPipeline(), new BuiltInPipeline(),
         };
         public static IStereoPipeline For(StereoModeType t) => All.FirstOrDefault(p => p.Type == t);
     }

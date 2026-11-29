@@ -32,6 +32,8 @@
     <!-- Apache-2.0 models only (Depth Anything V2 Small variants, Video Depth Anything Small stream); non-commercial models are downloaded by the user -->
     <!-- controller and keyboard icons: Kenney "Input Prompts", CC0 (Assets/Prompts/License.txt) -->
     <None Update="Assets/Prompts/*" Link="prompts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- type: Outfit and Manrope, SIL Open Font License 1.1 (Assets/Fonts/OFL-*.txt), loaded privately by Gdi -->
+    <None Update="Assets/Fonts/*" Link="fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(OdySeeDepthDir)models\**\*.onnx" LinkBase="models" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

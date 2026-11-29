@@ -24,6 +24,9 @@ public partial class App : Application
         }
     }
 
+    /// <summary>--play "title": the game to start once the library is scanned.</summary>
+    public static string PlayOnStart;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         PreloadSystemVcRuntime();
@@ -35,12 +38,66 @@ public partial class App : Application
         // A settings app does not need GPU composition. "--gpu-render" or ODYSEE_GPU_RENDER=1 opts back in.
         bool gpu = e.Args.Contains("--gpu-render") || Environment.GetEnvironmentVariable("ODYSEE_GPU_RENDER") == "1";
         if (!gpu) RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+        int pl = Array.IndexOf(e.Args, "--play");
+        if (pl >= 0 && pl + 1 < e.Args.Length) PlayOnStart = e.Args[pl + 1];   // start this game after the library scan (MainWindow.PlayFromCommandLine)
         int r = Array.IndexOf(e.Args, "--render-hands");
         if (r >= 0 && r + 1 < e.Args.Length) { HandArt.RenderSheet(e.Args[r + 1]); Shutdown(); return; } // debug: hand model sheet
         int g = Array.IndexOf(e.Args, "--render-glyphs");
         if (g >= 0 && g + 2 < e.Args.Length) { RenderGlyphs(e.Args[g + 1], e.Args[g + 2]); Shutdown(); return; } // debug: icon check
         // demo mode (screenshots): placeholder libraries, built once before the window loads them
         if (Demo.On) Demo.Prepare(HubConfig.Load().TmdbApiKey, s => System.Diagnostics.Debug.WriteLine(s));
+        if (e.Args.Contains("--start-test"))
+        {
+            base.OnStartup(e); ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var t = new GameStartToast("Grand Theft Auto V Legacy", null, @"C:\\nothing\\NoSuchGame.exe", true, Lang.T("the Rockstar Games Launcher"), Lang.T("Story Mode only: BattlEye is off while 3D runs, GTA Online is not available"));
+            t.Show(); t.LoadCover("271590");
+            var steps = new[] { (1500, "VK3D installed into C:\\Games (3 changes)"), (3000, "display 3D: requested"), (4500, "starting C:\\Games\\PlayGTAV.exe (it starts GTA5.exe)") };
+            foreach (var (ms, line) in steps) { var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) }; timer.Tick += (_, _) => { timer.Stop(); t.OnLog(line); }; timer.Start(); }
+            var end = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) }; end.Tick += (_, _) => Shutdown(); end.Start();
+            return;
+        }
+        if (e.Args.Contains("--panel-test"))   // check: the 3D panel's convergence field; writes %TEMP%odysee-panel-test.txt every second
+        {
+            base.OnStartup(e); ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var gp = new GamePanel(); gp.ShowTest();
+            var tick = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; int n = 0;
+            tick.Tick += (_, _) => { System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "odysee-panel-test.txt"), gp.TestState); if (++n > 40) Shutdown(); };
+            tick.Start();
+            return;
+        }
+        if (e.Args.Contains("--usb-test")) { base.OnStartup(e); ShutdownMode = ShutdownMode.OnExplicitShutdown; var u = new UsbWarningWindow("Switch 3D"); u.ShowDialog(); System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "odysee-usb-test.txt"), u.Result.ToString()); Shutdown(); return; }   // check: the USB warning window
+        if (e.Args.Contains("--sounds-test")) { OdySee.Convert.UiSounds.Export(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "odysee-sounds")); Shutdown(); return; }   // check: the navigation sounds as WAV files
+        if (e.Args.Contains("--log-test")) { BugReport.SelfTest(); Shutdown(); return; }   // check: writes %TEMP%\odysee-log-test.txt
+        if (e.Args.Contains("--setup-test"))                                     // check: the setup's preparing step with simulated progress
+        {
+            base.OnStartup(e);
+            var w = new OnboardingWindow(new[] { @"D:\Films" }, "key", 0);
+            string[] titles = { "Avatar (2009)", "Gravity (2013)", "Life of Pi (2012)", "Hugo (2011)", "TRON: Legacy (2010)", "Up (2009)", "Coraline (2009)", "Dune (2021)" };
+            w.Prepare = async (c, report) =>
+            {
+                report("Scanning your movie folders and fetching posters (TMDB)", 0, null);
+                for (int i = 0; i < 40; i++) { w.ShowDetail("match", i, 40, titles[i % titles.Length]); report(null, i / 40.0 * 0.75 / 3, null); await Task.Delay(400); }
+                for (int i = 0; i < 30; i++) { w.ShowDetail("images", i, 30, titles[i % titles.Length]); report(null, (0.75 + i / 30.0 * 0.25) / 3, null); await Task.Delay(150); }
+                report(null, -1, true);
+                report("Finding your installed games", 1 / 3.0, null); await Task.Delay(1500); report(null, -1, true);
+            };
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;                    // only this window, not the Hub
+            w.Loaded += (_, _) => w.StartAtPrepare();
+            w.ShowDialog(); Shutdown(); return;
+        }
+        int ft = Array.IndexOf(e.Args, "--feedback-test");
+        if (ft >= 0)
+        {
+            base.OnStartup(e);
+            bool crashTest = ft + 1 < e.Args.Length && e.Args[ft + 1] == "crash";
+            var sample = new GameSessionResult { Title = "Red Dead Redemption 2", Key = "Steam:1174180", StoreId = "1174180", Exe = @"C:\Games\RDR2\RDR2.exe", Layer = "VK3D", Mode = "Vk3d", Start = DateTime.Now.AddMinutes(-42), End = DateTime.Now, ExitCode = crashTest ? unchecked((int)0xC0000005) : 0 };
+            sample.Log.AddRange(new[] { "12:00:01 VK3D installed into C:\\Games\\RDR2 (3 changes, journal kept for restore)", "12:00:05 display 3D: on", "12:00:05 starting C:\\Games\\RDR2\\PlayRDR2.exe" });
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var crashInfo = crashTest ? SessionFeedback.Detect(sample) : null;
+            System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "odysee-feedback-test.md"), SessionFeedback.Report(sample, crashInfo, crashTest ? 0 : 4, new[] { "Flicker" }, "test description"));
+            new FeedbackWindow(sample, crashInfo).ShowDialog();
+            Shutdown(); return;
+        }
         base.OnStartup(e);
     }
 

@@ -18,6 +18,8 @@
 #include <share.h>
 #include <cstdarg>
 #include <vector>
+#include <algorithm>
+#include <intrin.h>
 #include <mutex>
 
 namespace layer
@@ -26,6 +28,8 @@ namespace layer
     Settings g_set;
     OslShared* g_shared = nullptr;
     std::wstring g_dir, g_exeName;
+    bool g_injected = false;
+    const char* volatile g_stage = "";
 
     static HMODULE s_sysDxgi = nullptr, s_next = nullptr;
     static bool s_chained = false;
@@ -72,6 +76,8 @@ namespace layer
     {
         s_localIni = g_dir + L"OdySeeLayer.ini";
         g_set.log = IniInt(s_localIni, L"log", 1);
+        g_set.weave = IniInt(s_localIni, L"weave", 1);
+        g_set.blockD3D12 = IniInt(s_localIni, L"block_d3d12", 1);
         g_set.chain = IniStr(s_localIni, L"chain");
         auto fx = IniStr(s_localIni, L"reshade_effect_files");
         char fxa[1024] = {}; WideCharToMultiByte(CP_UTF8, 0, fx.c_str(), -1, fxa, sizeof(fxa), nullptr, nullptr);
@@ -253,16 +259,18 @@ namespace layer
 
     static void FrameWork(IDXGISwapChain* sc)
     {
-        ControlFrame();
-        if (!IsMain(sc)) return;
-        if (!Weave11(sc)) Weave12(sc);
-        ReShadeFrame();
+        if (!g_set.weave) return;   // only here to keep Direct3D 12 out (GTA V beside the SpatialLabs geo-11, which weaves itself)
+        g_stage = "settings from the Hub"; ControlFrame();
+        g_stage = "choosing the main swap chain"; if (!IsMain(sc)) return;
+        g_stage = "weaving"; if (!Weave11(sc)) { g_stage = "weaving (Direct3D 12)"; Weave12(sc); }
+        g_stage = "ReShade"; ReShadeFrame();
+        g_stage = "";
     }
 
     static void SafeFrame(IDXGISwapChain* sc)
     {
         __try { FrameWork(sc); }
-        __except (EXCEPTION_EXECUTE_HANDLER) { static int n = 0; if (n++ < 5) Log("exception 0x%08lx while weaving (frame skipped)", GetExceptionCode()); }
+        __except (EXCEPTION_EXECUTE_HANDLER) { static int n = 0; if (n++ < 5) Log("exception 0x%08lx while %s (frame skipped)", GetExceptionCode(), g_stage && *g_stage ? g_stage : "weaving"); }
     }
 
     static HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* sc, UINT sync, UINT flags)
@@ -309,27 +317,90 @@ namespace layer
         if (SUCCEEDED(obj->QueryInterface(__uuidof(IDXGISwapChain3), (void**)&sc3))) { PatchSlot(sc3, 39, (void*)&HookResizeBuffers1); sc3->Release(); }
     }
 
+    // Loaded into the game beside Geo-11 in hook mode (GTA V): Geo-11 catches every swap chain of the process and ends the game
+    // ("FATAL: Unsupported DirectX Version") when one is created on a Direct3D 12 queue (an overlay, after the loading screen).
+    // We sit in front of it in the factory, so such a request is turned down here; the game itself uses Direct3D 11.
+    // Geo-11 (hook mode) loads after us and writes its own handlers into the factory's method table, keeping our hook as its
+    // "original": it then sees every swap chain first. The watchdog below puts our hook back in front and keeps Geo-11's
+    // handler here, so we call it ourselves (D3D11 swap chains still reach Geo-11). When it calls its "original" (= our hook)
+    // the re-entry guard sends that call to the real DXGI function.
+    static void** s_factoryTable = nullptr;
+    static void* s_front[32] = {};
+    static thread_local int t_inFactory = 0;
+    template <class Fn, class... A> static HRESULT CallFactory(void* self, int slot, A... a)
+    {
+        void* front = s_front[slot];
+        if (front && t_inFactory == 0)
+        {
+            t_inFactory++;
+            HRESULT hr = reinterpret_cast<Fn>(front)(a...);
+            t_inFactory--;
+            return hr;
+        }
+        return reinterpret_cast<Fn>(Original(self, slot))(a...);
+    }
+
+    // Loaded into the game beside Geo-11 (hook mode): Geo-11 also hands out its own factory objects, which never pass our hooks,
+    // and ends the game on any Direct3D 12 swap chain. So no Direct3D 12 device can be created in this process at all (what a PC
+    // without Direct3D 12 would answer): the overlay that wants one goes without. The game itself is Direct3D 11.
+    static HRESULT WINAPI NoD3D12CreateDevice(IUnknown*, D3D_FEATURE_LEVEL, REFIID, void** out)
+    {
+        if (out) *out = nullptr;
+        HMODULE caller = nullptr; wchar_t name[MAX_PATH] = L"?";
+        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)_ReturnAddress(), &caller)) GetModuleFileNameW(caller, name, MAX_PATH);
+        static int n = 0; if (n++ < 5) Log("Direct3D 12 device refused for %ls (Geo-11 in hook mode would end the game on its swap chain)", name);
+        return DXGI_ERROR_UNSUPPORTED;
+    }
+    static void BlockD3D12()
+    {
+        wchar_t sys[MAX_PATH]; GetSystemDirectoryW(sys, MAX_PATH);
+        HMODULE d3d12 = LoadLibraryW((std::wstring(sys) + L"\\d3d12.dll").c_str());   // loaded now, so the patch is in place before anyone calls it
+        BYTE* fn = d3d12 ? (BYTE*)GetProcAddress(d3d12, "D3D12CreateDevice") : nullptr;
+        if (!fn) { Log("d3d12.dll not found: nothing to block"); return; }
+        BYTE jump[12] = { 0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xE0 };   // mov rax, NoD3D12CreateDevice; jmp rax
+        void* target = (void*)&NoD3D12CreateDevice; memcpy(jump + 2, &target, sizeof(target));
+        DWORD old;
+        if (!VirtualProtect(fn, sizeof(jump), PAGE_EXECUTE_READWRITE, &old)) { Log("D3D12CreateDevice could not be blocked (%lu)", GetLastError()); return; }
+        memcpy(fn, jump, sizeof(jump));
+        VirtualProtect(fn, sizeof(jump), old, &old);
+        FlushInstructionCache(GetCurrentProcess(), fn, sizeof(jump));
+        Log("Direct3D 12 blocked in this process (the game is Direct3D 11; Geo-11 in hook mode would end it on a Direct3D 12 swap chain)");
+    }
+
+    static bool RefuseD3D12(IUnknown* dev)
+    {
+        if (!g_injected || !g_set.blockD3D12 || !dev) return false;   // GTA V: Social Club must hook its Direct3D 12 test swap chain
+        ID3D12CommandQueue* q = nullptr;
+        if (FAILED(dev->QueryInterface(__uuidof(ID3D12CommandQueue), (void**)&q)) || !q) return false;
+        q->Release();
+        static int n = 0; if (n++ < 3) Log("Direct3D 12 swap chain turned down (an overlay): Geo-11 in hook mode would end the game");
+        return true;
+    }
+
     static HRESULT STDMETHODCALLTYPE HookCreateSwapChain(IDXGIFactory* f, IUnknown* dev, DXGI_SWAP_CHAIN_DESC* d, IDXGISwapChain** out)
     {
-        HRESULT hr = reinterpret_cast<CreateSwapChainFn>(Original(f, 10))(f, dev, d, out);
+        if (RefuseD3D12(dev)) { if (out) *out = nullptr; return DXGI_ERROR_UNSUPPORTED; }
+        HRESULT hr = CallFactory<CreateSwapChainFn>(f, 10, f, dev, d, out);
         if (SUCCEEDED(hr) && out && *out) { Log("swap chain created (CreateSwapChain)"); HookSwapChain(*out, dev); }
         return hr;
     }
     static HRESULT STDMETHODCALLTYPE HookForHwnd(IDXGIFactory2* f, IUnknown* dev, HWND w, const DXGI_SWAP_CHAIN_DESC1* d, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fs, IDXGIOutput* o, IDXGISwapChain1** out)
     {
-        HRESULT hr = reinterpret_cast<ForHwndFn>(Original(f, 15))(f, dev, w, d, fs, o, out);
+        if (RefuseD3D12(dev)) { if (out) *out = nullptr; return DXGI_ERROR_UNSUPPORTED; }
+        HRESULT hr = CallFactory<ForHwndFn>(f, 15, f, dev, w, d, fs, o, out);
         if (SUCCEEDED(hr) && out && *out) { Log("swap chain created (CreateSwapChainForHwnd)"); HookSwapChain(*out, dev); }
         return hr;
     }
     static HRESULT STDMETHODCALLTYPE HookForCoreWindow(IDXGIFactory2* f, IUnknown* dev, IUnknown* w, const DXGI_SWAP_CHAIN_DESC1* d, IDXGIOutput* o, IDXGISwapChain1** out)
     {
-        HRESULT hr = reinterpret_cast<ForCoreWindowFn>(Original(f, 16))(f, dev, w, d, o, out);
+        HRESULT hr = CallFactory<ForCoreWindowFn>(f, 16, f, dev, w, d, o, out);
         if (SUCCEEDED(hr) && out && *out) HookSwapChain(*out, dev);
         return hr;
     }
     static HRESULT STDMETHODCALLTYPE HookForComposition(IDXGIFactory2* f, IUnknown* dev, const DXGI_SWAP_CHAIN_DESC1* d, IDXGIOutput* o, IDXGISwapChain1** out)
     {
-        HRESULT hr = reinterpret_cast<ForCompositionFn>(Original(f, 24))(f, dev, d, o, out);
+        if (RefuseD3D12(dev)) { if (out) *out = nullptr; return DXGI_ERROR_UNSUPPORTED; }
+        HRESULT hr = CallFactory<ForCompositionFn>(f, 24, f, dev, d, o, out);
         if (SUCCEEDED(hr) && out && *out) HookSwapChain(*out, dev);
         return hr;
     }
@@ -337,7 +408,7 @@ namespace layer
     static void HookFactory(IUnknown* obj)
     {
         IDXGIFactory* f = nullptr;
-        if (obj && SUCCEEDED(obj->QueryInterface(__uuidof(IDXGIFactory), (void**)&f))) { PatchSlot(f, 10, (void*)&HookCreateSwapChain); f->Release(); }
+        if (obj && SUCCEEDED(obj->QueryInterface(__uuidof(IDXGIFactory), (void**)&f))) { PatchSlot(f, 10, (void*)&HookCreateSwapChain); if (!s_factoryTable) s_factoryTable = *reinterpret_cast<void***>(f); f->Release(); }
         IDXGIFactory2* f2 = nullptr;
         if (obj && SUCCEEDED(obj->QueryInterface(__uuidof(IDXGIFactory2), (void**)&f2)))
         {
@@ -346,6 +417,30 @@ namespace layer
             PatchSlot(f2, 24, (void*)&HookForComposition);
             f2->Release();
         }
+    }
+
+    // Loaded into the game: for three minutes, put our factory hooks back in front whenever something replaced them.
+    static DWORD WINAPI FactoryWatch(LPVOID)
+    {
+        struct { int slot; void* hook; } slots[] = { { 10, (void*)&HookCreateSwapChain }, { 15, (void*)&HookForHwnd }, { 16, (void*)&HookForCoreWindow }, { 24, (void*)&HookForComposition } };
+        int retaken[32] = {};
+        for (int i = 0; i < 720 && s_factoryTable; i++)
+        {
+            for (auto& e : slots)
+            {
+                void* cur = s_factoryTable[e.slot];
+                if (cur == e.hook || retaken[e.slot] >= 3) continue;
+                DWORD old;
+                if (!VirtualProtect(&s_factoryTable[e.slot], sizeof(void*), PAGE_EXECUTE_READWRITE, &old)) continue;
+                s_front[e.slot] = cur;
+                s_factoryTable[e.slot] = e.hook;
+                VirtualProtect(&s_factoryTable[e.slot], sizeof(void*), old, &old);
+                retaken[e.slot]++;
+                Log("DXGI factory slot %d had been taken over (Geo-11 in hook mode): OdySee in front again, it calls %p", e.slot, cur);
+            }
+            Sleep(250);
+        }
+        return 0;
     }
 
     // ------------------------------------------------------------------ start-up
@@ -389,6 +484,19 @@ namespace layer
         IUnknown* probe = nullptr;
         if (s_sysCreate1 && SUCCEEDED(s_sysCreate1(__uuidof(IDXGIFactory1), (void**)&probe))) { HookFactory(probe); /* kept: the patched table stays valid */ }
         else Log("could not create a DXGI factory to hook");
+        // the other creation functions can hand out factories of another class (own method table): those too. GTA V's overlay
+        // created its Direct3D 12 swap chain on a CreateDXGIFactory factory that the table above did not cover.
+        IUnknown* probe0 = nullptr; IUnknown* probe2 = nullptr;
+        if (s_sysCreate && SUCCEEDED(s_sysCreate(__uuidof(IDXGIFactory), (void**)&probe0))) HookFactory(probe0);
+        if (s_sysCreate2 && SUCCEEDED(s_sysCreate2(0, __uuidof(IDXGIFactory2), (void**)&probe2))) HookFactory(probe2);
+        if (g_injected && g_set.blockD3D12) BlockD3D12();
+        if (g_injected) { HANDLE t = CreateThread(nullptr, 0, FactoryWatch, nullptr, 0, nullptr); if (t) CloseHandle(t); }
+        {
+            AcquireSRWLockShared(&s_patchLock);
+            std::vector<void**> tables; for (auto& p : s_patches) if (std::find(tables.begin(), tables.end(), p.table) == tables.end()) tables.push_back(p.table);
+            Log("DXGI factory hooked: %zu slots on %zu method tables (factories %p / %p / %p)", s_patches.size(), tables.size(), (void*)probe0, (void*)probe, (void*)probe2);
+            ReleaseSRWLockShared(&s_patchLock);
+        }
 
         if (!g_set.chain.empty())
         {
@@ -452,8 +560,52 @@ extern "C"
     __declspec(dllexport) const char* DESCRIPTION = "OdySee in-game layer: SR weaving and the OdySee 3D settings.";
 }
 
+// Loaded into a running game by OdySee (OdySeeLayer.dll, not as the game's dxgi.dll): for games that load dxgi.dll only from
+// System32 (GTA V). No export is called then, so the start-up runs on its own thread (never inside DllMain: loader lock). It
+// patches the real DXGI factory class, so the swap chain the game creates afterwards is hooked as usual.
+// GTA V: the Rockstar Games Launcher adds -scEnableOverlayV3 (the new overlay of November 2026, drawn with Direct3D 12). Beside
+// geo-11 its Direct3D 12 hook fails ("Failed to hook DirectX12 DLL") and the game waits on "Initialisierung" for it. Without
+// the switch Social Club uses its older overlay, which hooks the game's Direct3D 11. Blanked in the process's command line
+// (same length) before Social Club starts and reads it; only when OdySeeLayer.ini next to this dll says strip_overlay_v3=1.
+static int StripArg(const wchar_t* arg)
+{
+    int n = 0;
+    if (wchar_t* w = GetCommandLineW()) for (wchar_t* p = wcsstr(w, arg); p; p = wcsstr(p, arg)) { for (size_t i = 0; arg[i]; i++) p[i] = L' '; n++; }
+    char a[64] = {}; WideCharToMultiByte(CP_ACP, 0, arg, -1, a, sizeof(a), nullptr, nullptr);
+    if (char* c = GetCommandLineA()) for (char* p = strstr(c, a); p; p = strstr(p, a)) { for (size_t i = 0; a[i]; i++) p[i] = ' '; n++; }
+    return n;
+}
+
+static DWORD WINAPI InjectedStart(LPVOID)
+{
+    wchar_t ini[MAX_PATH]; GetModuleFileNameW(layer::g_module, ini, MAX_PATH);
+    if (wchar_t* slash = wcsrchr(ini, L'\\')) wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - ini), L"OdySeeLayer.ini");
+    int stripped = GetPrivateProfileIntW(L"Layer", L"strip_overlay_v3", 0, ini) ? StripArg(L"-scEnableOverlayV3") : -1;
+    // weave=0 and block_d3d12=0: only here for the switch above (GTA V beside wiz3D or the SpatialLabs geo-11, which weave
+    // themselves). No DXGI hooks then: wiz3D wraps DXGI too, and our factory hooks under its wrapper crashed GTA V while it
+    // created its swap chain.
+    if (!GetPrivateProfileIntW(L"Layer", L"weave", 1, ini) && !GetPrivateProfileIntW(L"Layer", L"block_d3d12", 1, ini))
+    {
+        wchar_t logf[MAX_PATH]; wcscpy_s(logf, ini);
+        if (wchar_t* slash = wcsrchr(logf, L'\\')) wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - logf), L"OdySeeLayer-switch.log");
+        if (FILE* f = _wfopen(logf, L"a")) { fprintf(f, "loaded into the game only for the overlay switch: -scEnableOverlayV3 removed (%d place(s)), no DXGI hooks\n", stripped); fclose(f); }
+        return 0;
+    }
+    layer::g_injected = true;
+    layer::Init();
+    layer::Log("loaded into the game as %ls (not as its dxgi.dll): DXGI hooked from inside", L"OdySeeLayer.dll");
+    if (stripped >= 0) layer::Log("-scEnableOverlayV3 removed from the command line (%d place(s)): Social Club uses its older Direct3D 11 overlay", stripped);
+    return 0;
+}
+
 BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID)
 {
-    if (reason == DLL_PROCESS_ATTACH) { layer::g_module = h; DisableThreadLibraryCalls(h); }
+    if (reason == DLL_PROCESS_ATTACH)
+    {
+        layer::g_module = h; DisableThreadLibraryCalls(h);
+        wchar_t path[MAX_PATH]; GetModuleFileNameW(h, path, MAX_PATH);
+        const wchar_t* name = wcsrchr(path, L'\\'); name = name ? name + 1 : path;
+        if (_wcsicmp(name, L"dxgi.dll") != 0) { HANDLE t = CreateThread(nullptr, 0, InjectedStart, nullptr, 0, nullptr); if (t) CloseHandle(t); }
+    }
     return TRUE;
 }

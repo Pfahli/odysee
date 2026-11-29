@@ -30,16 +30,52 @@ namespace OdySee.HubApp
         {
             var poster = GamePoster(r);
             var meta = new List<string> { r.LayerLabel };
+            if (r.Support?.StoryModeOnly == true) meta.Add(Lang.T("Story Mode only"));   // GTA V: started without BattlEye for 3D
             if (!string.IsNullOrEmpty(r.RatingText)) meta.Add(r.RatingText.Replace("★ ", "SteamDB "));   // the label font has no star
             meta.Add(r.Store);
             return new OdySee.Convert.LibraryItem
             {
-                Title = r.Title, Meta = string.Join("   ·   ", meta), Overview = Lang.T(r.Support?.Reason), Tag = r,
+                Title = r.Title, Meta = string.Join("   ·   ", meta), Overview = GameOverview(r), Tag = r,
                 Poster = poster?.bgra, PosterW = poster?.w ?? 0, PosterH = poster?.h ?? 0,
                 // Steam key art behind the focused game (turned into 3D by the depth AI when that option is on)
                 LoadBackdrop = () => DecodeFull(SteamInfo.HeroFile(r.ArtKey)),   // the chosen picture first, in its full size
                 LoadLogo = () => { var logo = SteamInfo.LogoFile(r.ArtKey); return logo == null ? null : DecodeBgra(logo, 800); },
             };
+        }
+
+        /// <summary>
+        /// The text under a game's title in the 3D views: what the game is (Steam's short description) and, in one plain
+        /// sentence, how OdySee brings it into 3D. Blocking (the description may be fetched).
+        /// </summary>
+        private static string GameOverview(GameRow r)
+        {
+            string desc = null;
+            try { desc = SteamInfo.DescriptionAsync(r.ArtKey, Lang.Code).GetAwaiter().GetResult(); } catch { }
+            desc ??= r.Game.Description == null ? null : Lang.T(r.Game.Description);   // games without a Steam page (OpenCiM)
+            if (desc is { Length: > 320 }) { int cut = desc.LastIndexOf(' ', 320); desc = desc[..(cut > 200 ? cut : 320)].TrimEnd(',', ';', ' ') + " …"; }
+            string td = ThreeDLine(r);
+            return string.IsNullOrWhiteSpace(desc) ? td : desc + "\n" + td;   // the rows show about two lines: a short description still leaves room for the 3D line
+        }
+
+        /// <summary>How the game comes into 3D, said for players (the technical reason stays in the list's tooltip).</summary>
+        private static string ThreeDLine(GameRow r)
+        {
+            var s = r.Support;
+            if (s == null) return "";
+            string line = s.Layer switch
+            {
+                OdySee.Games.Compatibility.SupportLayer.Native => Lang.T("3D: Samsung supports this game natively in the Odyssey 3D Hub."),
+                OdySee.Games.Compatibility.SupportLayer.BuiltIn => Lang.T("3D: built into the game. It draws a picture for each eye and weaves them for the Odyssey itself."),
+                OdySee.Games.Compatibility.SupportLayer.Wiz3D => Lang.T("3D: true stereo with wiz3D. The game draws its own picture for each eye."),
+                OdySee.Games.Compatibility.SupportLayer.Geo11 => Lang.T("3D: true stereo with geo-11 (3Dmigoto). The game draws its own picture for each eye."),
+                OdySee.Games.Compatibility.SupportLayer.SbsMod => Lang.T("3D: true stereo with the StereoCraft mod. Minecraft draws a picture for each eye, OdySee weaves them."),
+                OdySee.Games.Compatibility.SupportLayer.Vk3d or OdySee.Games.Compatibility.SupportLayer.Ogl3d or OdySee.Games.Compatibility.SupportLayer.Dx12_3d
+                    => Lang.T("3D: true stereo through the {0} wrapper. Generic, without a fix made for this game.").Replace("{0}", r.LayerLabel),
+                _ when s.AntiCheat => Lang.T("3D: depth from the 2D picture by AI. Safe with anti-cheat: nothing is placed in the game folder."),
+                _ => Lang.T("3D: depth from the 2D picture by AI. Works with any game."),
+            };
+            if (s.StoryModeOnly) line += " " + Lang.T("Story Mode only: OdySee starts it without BattlEye.");
+            return line;
         }
 
         private async void GamesOpen3D_Click(object sender, RoutedEventArgs e)
@@ -66,7 +102,7 @@ namespace OdySee.HubApp
             opt.SrWeave = OdySee.Convert.Native.SrWeaver.IsInstalled && OdysseyConnected();
             opt.World = CurrentWorld;
             if (opt.World == OdySee.Convert.LibraryWorld.Moon) EnsureWorldTexturesAsync().Wait(15000);   // real earth / moon maps (cached after the first time)
-            opt.Style = CurrentLibraryStyle; opt.HeadTracking = _cfg.LibraryHeadTracking;
+            opt.Style = CurrentLibraryStyle; opt.HeadTracking = _cfg.LibraryHeadTracking; ApplyLibDepth(opt);
             PrepareLibrary(opt, what);
             var view = new OdySee.Convert.LibraryView(opt);
             v.View = view;
@@ -104,9 +140,11 @@ namespace OdySee.HubApp
             view.ThreeDChanged += on => Dispatcher.BeginInvoke(new Action(() =>
             {
                 Log("library: " + (on ? "3D" : "flat"));
+                if (on && !CheckOdysseyUsb("3D library")) { opt.Flat = true; return; }   // cancelled: the view stays flat
                 if (opt.SrWeave) ApplyLibraryLens(on);
             }));
             view.SectionRequested += id => Dispatcher.BeginInvoke(new Action(() => SwitchFromLibraryView(id)));
+            view.ReportBugRequested += () => Dispatcher.BeginInvoke(new Action(OpenBugReport));
         }
 
         /// <summary>The window's sidebar as the 3D view's menu: same order, names and icons; Home, Movies and Games are 3D views.</summary>

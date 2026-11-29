@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\OdySee.Core\OdySee.Core.csproj" />
@@ -25,7 +25,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>Assets\odysee.ico</ApplicationIcon>
     <AssemblyName>OdySeeHub</AssemblyName>
-    <Version>0.5.0</Version>
+    <Version>0.5.1</Version>
     <NoWarn>CA1416;WPF0001</NoWarn>
   </PropertyGroup>
 

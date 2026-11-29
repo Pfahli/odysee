@@ -45,6 +45,17 @@ namespace OdySee.HubApp
             Closed += (_, __) => { _timer.Stop(); _link?.Dispose(); _link = null; };
         }
 
+        /// <summary>Test (OdySeeHub.exe --panel-test): the Geo-11 depth section without a game, convergence 3.49, the number field focused.</summary>
+        internal void ShowTest()
+        {
+            PnlOffer.Visibility = PnlGeoKeys.Visibility = PnlReShade.Visibility = PnlConv.Visibility = Visibility.Collapsed;
+            PnlGeo11.Visibility = Visibility.Visible; TxtGame.Text = "Guild Wars 2 (test)";
+            _updating = true; SldSep.Value = SepToPos(8); SldConv.Value = ConvToPos(3.49f); _updating = false;
+            TxtSep.Text = SepText(8); ShowConv(3.49f);
+            Show(); Activate(); TxtConv.Focus();
+        }
+        internal string TestState => $"field {TxtConv.Text}, slider {PosToConv(SldConv.Value):0.00}, focused {TxtConv.IsKeyboardFocusWithin}";
+
         public bool IsConnectedTo(int pid) => _link != null && _link.Pid == pid;
 
         /// <summary>Shows the panel for <paramref name="link"/> (takes ownership) next to the game window.</summary>
@@ -57,7 +68,7 @@ namespace OdySee.HubApp
         {
             _link?.Dispose(); _link = null; _conv = null;
             PnlOffer.Visibility = Visibility.Visible;
-            PnlSwitches.Visibility = PnlGeo11.Visibility = PnlGeoKeys.Visibility = PnlReShade.Visibility = PnlWeave.Visibility = PnlConv.Visibility = Visibility.Collapsed;
+            PnlSwitches.Visibility = PnlGeo11.Visibility = PnlGeoKeys.Visibility = PnlReShade.Visibility = PnlWeave.Visibility = PnlConv.Visibility = PnlWiz3d.Visibility = Visibility.Collapsed; _wiz = null;
             BtnSave.Visibility = Visibility.Collapsed;
             TxtGame.Text = Lang.T("Not in 3D");
             TxtStatus.Text = "";
@@ -67,6 +78,113 @@ namespace OdySee.HubApp
             Activate();
         }
 
+        // ---------------------------------------------------------------- wiz3D (no OdySee layer in the game: wiz3D renders and weaves)
+        private sealed class WizTarget { public string Dir, Exe, Profile; public IntPtr Window; public OdySee.Games.Pipelines.Wiz3dProfile Values; }
+        private WizTarget _wiz;
+        private readonly DispatcherTimer _wizApply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+
+        /// <summary>
+        /// Shows wiz3D's settings for the game in <paramref name="gameDir"/> (a running wiz3D session): depth, convergence, a fine trim,
+        /// its three presets, 3D on/off and swap eyes. Changes go into wiz3D's UserProfile.xml and are applied with wiz3D's own profile
+        /// reload (Ctrl+F5, read only while the game has the focus), the same way wiz3D picks up edits of that file.
+        /// </summary>
+        public void ShowForWiz3d(string gameDir, string exeName, string profileName, IntPtr gameWindow, string hotkeyText)
+        {
+            _link?.Dispose(); _link = null; _conv = null;
+            _wiz = new WizTarget { Dir = gameDir, Exe = exeName, Profile = profileName, Window = gameWindow, Values = OdySee.Games.Pipelines.Wiz3dProfile.Read(gameDir) };
+            PnlOffer.Visibility = PnlGeo11.Visibility = PnlGeoKeys.Visibility = PnlReShade.Visibility = PnlWeave.Visibility = PnlConv.Visibility = Visibility.Collapsed;
+            PnlSwitches.Visibility = PnlWiz3d.Visibility = Visibility.Visible;
+            BtnSave.Visibility = Visibility.Collapsed;   // wiz3D's file is the save: kept for the next sessions
+            TxtGame.Text = System.IO.Path.GetFileNameWithoutExtension(exeName) + " · wiz3D";
+            TxtStatus.Text = Lang.T("wiz3D renders both eyes and weaves for the Odyssey. Settings are kept for this game.");
+            TxtHint.Text = hotkeyText + " " + Lang.T("or Esc closes.");
+            ShowWizValues();
+            if (!IsVisible) Show();
+            Place(gameWindow);
+            Activate();
+        }
+
+        private void ShowWizValues()
+        {
+            var v = _wiz.Values; int p = v.ActivePreset;
+            _updating = true;
+            Tgl3D.IsChecked = v.StereoActive; Txt3D.Text = v.StereoActive ? "3D on" : "3D off";
+            TglSwap.IsChecked = v.SwapEyes;
+            TglWizP1.IsChecked = p == 0; TglWizP2.IsChecked = p == 1; TglWizP3.IsChecked = p == 2;
+            SldWizDepth.Value = Math.Clamp(v.StereoBase[p], 0, 1); SldWizConv.Value = Math.Clamp(v.OneDivZps[p], 0, 1); SldWizShift.Value = Math.Clamp(v.ConvergenceShift, -0.5, 0.5);
+            _updating = false;
+            ShowWizTexts();
+        }
+
+        private void ShowWizTexts()
+        {
+            TxtWizDepth.Text = Math.Round(SldWizDepth.Value * 100) + " %";
+            TxtWizConv.Text = SldWizConv.Value.ToString("0.000");
+            TxtWizShift.Text = (SldWizShift.Value >= 0 ? "+" : "") + SldWizShift.Value.ToString("0.000");
+        }
+
+        private void Wiz_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (TxtWizDepth == null || TxtWizConv == null || TxtWizShift == null) return;
+            ShowWizTexts();
+            if (_updating || _wiz == null) return;
+            int p = _wiz.Values.ActivePreset;
+            _wiz.Values.StereoBase[p] = (float)Math.Round(SldWizDepth.Value, 3);
+            _wiz.Values.OneDivZps[p] = (float)Math.Round(SldWizConv.Value, 3);
+            _wiz.Values.ConvergenceShift = (float)Math.Round(SldWizShift.Value, 3);
+            QueueWizApply();
+        }
+
+        private void WizPreset_Click(object sender, RoutedEventArgs e)
+        {
+            if (_wiz == null || sender is not FrameworkElement fe || !int.TryParse(fe.Tag?.ToString(), out int p)) return;
+            _wiz.Values.ActivePreset = p;
+            ShowWizValues();
+            QueueWizApply();
+        }
+
+        /// <summary>Applied once the player stops moving a slider (not on every step: each apply briefly focuses the game).</summary>
+        private void QueueWizApply()
+        {
+            _wizApply.Stop();
+            _wizApply.Tick -= WizApplyTick; _wizApply.Tick += WizApplyTick;
+            _wizApply.Start();
+        }
+
+        private async void WizApplyTick(object sender, EventArgs e)
+        {
+            _wizApply.Stop();
+            if (_wiz == null || Mouse.LeftButton == MouseButtonState.Pressed) { if (_wiz != null) _wizApply.Start(); return; }   // still dragging
+            var t = _wiz;
+            try { t.Values.Save(t.Dir, t.Profile, t.Exe); }
+            catch (Exception ex) { TxtWizNote.Text = Lang.T("wiz3D's profile could not be written:") + " " + ex.Message; return; }
+            bool ok = await Wiz3dReload(t.Window);
+            Log($"wiz3D panel: depth {t.Values.StereoBase[t.Values.ActivePreset]:0.000}, convergence {t.Values.OneDivZps[t.Values.ActivePreset]:0.000}, trim {t.Values.ConvergenceShift:0.000}, preset {t.Values.ActivePreset + 1}, 3D {(t.Values.StereoActive ? "on" : "off")}{(ok ? "" : " (reload key not delivered)")}");
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr h);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+
+        /// <summary>
+        /// wiz3D reads its keys once per frame with GetAsyncKeyState, only while the game has the focus (KeyboardHook::KeyboardProcedure,
+        /// IsFocusInCurrentProcess): the game comes to the front, Ctrl+F5 is held for a few frames, then the panel is back on top.
+        /// </summary>
+        private async Task<bool> Wiz3dReload(IntPtr game)
+        {
+            if (game == IntPtr.Zero) return false;
+            const byte VK_CONTROL = 0x11, VK_F5 = 0x74; const uint KEYUP = 0x0002;
+            bool focused = SetForegroundWindow(game);
+            await Task.Delay(90);
+            keybd_event(VK_CONTROL, 0x1D, 0, UIntPtr.Zero);
+            keybd_event(VK_F5, 0x3F, 0, UIntPtr.Zero);
+            await Task.Delay(120);   // a few frames: wiz3D polls once per frame
+            keybd_event(VK_F5, 0x3F, KEYUP, UIntPtr.Zero);
+            keybd_event(VK_CONTROL, 0x1D, KEYUP, UIntPtr.Zero);
+            await Task.Delay(80);
+            Activate();
+            return focused;
+        }
+
         private void Offer2D_Click(object sender, RoutedEventArgs e) { Close(); StartConversion(false); }
         private void OfferSbs_Click(object sender, RoutedEventArgs e) { Close(); StartConversion(true); }
         private void OfferSettings_Click(object sender, RoutedEventArgs e) { Close(); OpenConversionSettings(); }
@@ -74,7 +192,7 @@ namespace OdySee.HubApp
         /// <summary>Shows the panel for OdySee's own conversion / SBS weaving (no game layer).</summary>
         public void ShowForConverter(ConverterPanelSource source, IntPtr window, string hotkeyText)
         {
-            _link?.Dispose(); _link = null;
+            _link?.Dispose(); _link = null; _wiz = null; PnlWiz3d.Visibility = Visibility.Collapsed;
             _conv = source;
             PnlOffer.Visibility = Visibility.Collapsed; PnlSwitches.Visibility = Visibility.Visible;
             PnlGeo11.Visibility = PnlGeoKeys.Visibility = PnlReShade.Visibility = PnlWeave.Visibility = Visibility.Collapsed;
@@ -149,7 +267,7 @@ namespace OdySee.HubApp
             ChkReShadeFx.IsChecked = c.ReShadeEffects;
             SldLatency.Value = c.LatencyFrames; TxtLatency.Text = c.LatencyFrames.ToString();
             if (c.Separation >= 0) { SldSep.Value = SepToPos(c.Separation); TxtSep.Text = SepText(c.Separation); }
-            if (c.Convergence >= 0) { SldConv.Value = c.Convergence; TxtConv.Text = c.Convergence.ToString("0.00"); }
+            if (c.Convergence >= 0) { SldConv.Value = ConvToPos(c.Convergence); ShowConv(c.Convergence); }
             _updating = false;
         }
 
@@ -179,14 +297,14 @@ namespace OdySee.HubApp
             if (viaKeys)
             {
                 if (!SldSep.IsMouseCaptureWithin && !SldSep.IsKeyboardFocusWithin) SldSep.Value = SepToPos(Geo11.Separation);
-                if (!SldConv.IsMouseCaptureWithin && !SldConv.IsKeyboardFocusWithin) SldConv.Value = Math.Min(SldConv.Maximum, Geo11.Convergence);
-                TxtSep.Text = SepText(Geo11.Separation); TxtConv.Text = Geo11.Convergence.ToString("0.00");
+                if (!SldConv.IsMouseCaptureWithin && !SldConv.IsKeyboardFocusWithin) SldConv.Value = ConvToPos(Geo11.Convergence);
+                TxtSep.Text = SepText(Geo11.Separation); ShowConv(Geo11.Convergence);
             }
             else if (s.Geo11)
             {
                 if (!SldSep.IsMouseCaptureWithin && !SldSep.IsKeyboardFocusWithin) { SldSep.Value = SepToPos(s.Separation); }
-                if (!SldConv.IsMouseCaptureWithin && !SldConv.IsKeyboardFocusWithin) { SldConv.Value = Math.Min(SldConv.Maximum, s.Convergence); }
-                TxtSep.Text = SepText(s.Separation); TxtConv.Text = s.Convergence.ToString("0.00");
+                if (!SldConv.IsMouseCaptureWithin && !SldConv.IsKeyboardFocusWithin) { SldConv.Value = ConvToPos(s.Convergence); }
+                TxtSep.Text = SepText(s.Separation); ShowConv(s.Convergence);
             }
             PnlReShade.Visibility = s.ReShade == 2 && s.Uniforms.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (s.ReShade == 2) BuildUniforms(s.Uniforms);
@@ -258,6 +376,14 @@ namespace OdySee.HubApp
         private void Control_Changed(object sender, RoutedEventArgs e)
         {
             Txt3D.Text = Tgl3D.IsChecked == true ? "3D on" : "3D off";
+            if (_wiz != null)
+            {
+                if (_updating) return;
+                _wiz.Values.StereoActive = Tgl3D.IsChecked == true;
+                _wiz.Values.SwapEyes = TglSwap.IsChecked == true;
+                QueueWizApply();
+                return;
+            }
             if (_conv != null)
             {
                 if (_updating) return;
@@ -279,17 +405,54 @@ namespace OdySee.HubApp
         private void Geo_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (TxtSep == null || TxtConv == null) return;
-            float sep = PosToSep(SldSep.Value);
-            TxtSep.Text = SepText(sep); TxtConv.Text = SldConv.Value.ToString("0.00");
+            float sep = PosToSep(SldSep.Value), conv = PosToConv(SldConv.Value);
+            TxtSep.Text = SepText(sep); ShowConv(conv);
             if (_updating) return;
+            ApplyGeo(sep, conv, sender == SldSep);
+        }
+
+        private void ApplyGeo(float sep, float conv, bool sepChanged)
+        {
             if (Geo11 != null && _link != null && !_link.ReadStatus().Geo11)
             {
                 // key bridge: sent at once; while a send runs only the newest value is kept, so dragging stays smooth
-                Geo11.Set(sep, (float)SldConv.Value);
+                Geo11.Set(sep, conv);
                 return;
             }
-            if (sender == SldSep) Write(c => c.Separation = (float)Math.Round(sep, 1));
-            else Write(c => c.Convergence = (float)Math.Round(SldConv.Value, 3));
+            if (sepChanged) Write(c => c.Separation = (float)Math.Round(sep, 1));
+            else Write(c => c.Convergence = (float)Math.Round(conv, 3));
+        }
+
+        // convergence slider: position 0..1, convergence = 80 * position² — the first quarter covers 0 … 5, the end 80
+        private const double ConvSliderMax = 80;
+        private static double ConvToPos(float conv) => Math.Sqrt(Math.Clamp(conv, 0, ConvSliderMax) / ConvSliderMax);
+        private static float PosToConv(double pos) => (float)Math.Round(ConvSliderMax * pos * pos, 2);
+
+        /// <summary>Shows the convergence in the number field, unless the player is typing there.</summary>
+        private void ShowConv(float conv) { if (!TxtConv.IsKeyboardFocusWithin) TxtConv.Text = conv.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture); }
+
+        private string _convBeforeEdit;
+        private void ConvBox_GotFocus(object sender, KeyboardFocusChangedEventArgs e) { _convBeforeEdit = TxtConv.Text; TxtConv.SelectAll(); }
+
+        private void ConvBox_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter) { ApplyTypedConv(); Keyboard.ClearFocus(); e.Handled = true; }
+            else if (e.Key == Key.Escape) { TxtConv.Text = _convBeforeEdit; Keyboard.ClearFocus(); e.Handled = true; }   // Esc here: back, the panel stays open
+        }
+
+        private void ConvBox_LostFocus(object sender, KeyboardFocusChangedEventArgs e) => ApplyTypedConv();
+
+        /// <summary>The typed convergence ("3.5" or "3,5"), 0.01 … 81.91; anything else puts the old value back.</summary>
+        private void ApplyTypedConv()
+        {
+            string t = (TxtConv.Text ?? "").Trim().Replace(',', '.');
+            if (!float.TryParse(t, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) || float.IsNaN(v)) { TxtConv.Text = _convBeforeEdit; return; }
+            v = (float)Math.Round(Math.Clamp(v, Geo11Keys.ConvStep, Geo11Keys.ConvMax), 2);
+            TxtConv.Text = v.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture);
+            if (TxtConv.Text == _convBeforeEdit) return;
+            _convBeforeEdit = TxtConv.Text;
+            _updating = true; SldConv.Value = ConvToPos(v); _updating = false;   // the slider follows (stops at its end for values above 80)
+            ApplyGeo(PosToSep(SldSep.Value), v, false);
         }
 
         // depth slider: position 0..1, depth = 100 * position² — the first third of the slider covers 0 … 11 %

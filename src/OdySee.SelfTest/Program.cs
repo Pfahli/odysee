@@ -121,7 +121,7 @@ Console.WriteLine("Games: journal + Geo-11/ReShade pipelines (fake game folder)"
     File.WriteAllText(Path.Combine(gameDir, "Game.exe"), "exe");
     File.WriteAllText(Path.Combine(gameDir, "d3d11.dll"), "ORIGINAL");               // must be restored
     string geo = Path.Combine(tmp, "geo11"); Directory.CreateDirectory(Path.Combine(geo, "ShaderFixes"));
-    File.WriteAllText(Path.Combine(geo, "d3d11.dll"), "GEO11"); File.WriteAllText(Path.Combine(geo, "d3dx.ini"), "[Stereo]\r\nseparation = 10");
+    File.WriteAllText(Path.Combine(geo, "d3d11.dll"), "GEO11"); File.WriteAllText(Path.Combine(geo, "d3dx.ini"), "[Stereo]\r\nseparation = 10\r\n[Hunting]\r\n; hunting overlay\r\nhunting=1\r\n");
     File.WriteAllText(Path.Combine(geo, "3DMigoto Loader.exe"), "loader"); File.WriteAllText(Path.Combine(geo, "ShaderFixes", "a.txt"), "fix");
     string fixes = Path.Combine(tmp, "fixes", "mygame"); Directory.CreateDirectory(Path.Combine(fixes, "ShaderFixes"));
     File.WriteAllText(Path.Combine(fixes, "ShaderFixes", "123-ps.txt"), "pixelfix");
@@ -137,6 +137,8 @@ Console.WriteLine("Games: journal + Geo-11/ReShade pipelines (fake game folder)"
     Check("geo11 installed dll", File.ReadAllText(Path.Combine(gameDir, "d3d11.dll")) == "GEO11");
     Check("geo11 skipped loader", !File.Exists(Path.Combine(gameDir, "3DMigoto Loader.exe")));
     Check("geo11 fix + ini override", File.Exists(Path.Combine(gameDir, "ShaderFixes", "123-ps.txt")) && File.ReadAllText(Path.Combine(gameDir, "d3dx.ini")).Contains("separation = 45"));
+    var dx = File.ReadAllText(Path.Combine(gameDir, "d3dx.ini"));
+    Check("geo11 hunting overlay off", System.Text.RegularExpressions.Regex.IsMatch(dx, @"(?m)^\s*hunting\s*=\s*0\s*$") && !System.Text.RegularExpressions.Regex.IsMatch(dx, @"(?m)^\s*hunting\s*=\s*1"), dx);
     Check("second install blocked while active", Throws(() => OdySee.Games.Pipelines.InstallJournal.Begin(game.Key, "x", jroot)));
     Check("open journal visible for crash recovery", OdySee.Games.Pipelines.InstallJournal.FindOpen(jroot).Count == 1);
     var rec = OdySee.Games.GameSession.RecoverCrashedSessions(null, jroot);
@@ -144,6 +146,197 @@ Console.WriteLine("Games: journal + Geo-11/ReShade pipelines (fake game folder)"
         && !File.Exists(Path.Combine(gameDir, "d3dx.ini")) && !Directory.Exists(Path.Combine(gameDir, "ShaderFixes")));
     Check("journal removed", OdySee.Games.Pipelines.InstallJournal.FindOpen(jroot).Count == 0);
     Check("game folder pristine", Directory.GetFileSystemEntries(gameDir).Length == 2);
+    {
+        // a session that was not put back (loader exe in use at the end): the next start of that game puts it back first
+        var stale = OdySee.Games.Pipelines.InstallJournal.Begin(game.Key, "geo11", jroot);
+        stale.WriteText(Path.Combine(gameDir, "left-over.ini"), "x");
+        OdySee.Games.GameSession.RecoverStale(game.Key, jroot, null);
+        Check("stale session of the same game put back before the next start", !File.Exists(Path.Combine(gameDir, "left-over.ini")) && OdySee.Games.Pipelines.InstallJournal.FindOpen(jroot).Count == 0);
+    }
+
+    // GTA V under BattlEye: Story Mode only, -nobattleye in commandline.txt for the session, put back afterwards
+    OdySee.Games.Pipelines.GtaSettings.DocumentsOverride = Path.Combine(tmp, "documents");   // never the user's own GTA V settings
+    string gta = Path.Combine(tmp, "gta"); Directory.CreateDirectory(Path.Combine(gta, "BattlEye"));
+    foreach (var n in new[] { "GTA5.exe", "PlayGTAV.exe", "GTA5_BE.exe" }) File.WriteAllText(Path.Combine(gta, n), "exe");
+    File.WriteAllText(Path.Combine(gta, "commandline.txt"), "  -ignoreDifferentVideoCard\r\n");
+    Check("story mode: GTA V under BattlEye", OdySee.Games.Compatibility.StoryMode.Applies(Path.Combine(gta, "GTA5.exe")));
+    Check("story mode: not other games", !OdySee.Games.Compatibility.StoryMode.Applies(Path.Combine(gameDir, "Game.exe")));
+    Check("BattlEye blocks DLLs", OdySee.Games.Compatibility.AntiCheat.BlocksDlls(OdySee.Games.Compatibility.AntiCheat.Detect(Path.Combine(gta, "GTA5.exe"))));
+    const string gtaXml = "<Settings>\r\n  <video>\r\n    <AdapterIndex value=\"0\" />\r\n    <OutputIndex value=\"1\" />\r\n    <ScreenWidth value=\"3440\" />\r\n    <ScreenHeight value=\"1440\" />\r\n    <RefreshRate value=\"72\" />\r\n    <Windowed value=\"0\" />\r\n  </video>\r\n</Settings>\r\n";
+    var (gx, gch) = OdySee.Games.Pipelines.GtaSettings.Apply(gtaXml, 3840, 2160, 165, 0, 0);
+    Check("GTA V settings: Odyssey mode written", gx.Contains("<ScreenWidth value=\"3840\" />") && gx.Contains("<ScreenHeight value=\"2160\" />") && gx.Contains("<RefreshRate value=\"165\" />") && gx.Contains("<OutputIndex value=\"0\" />") && gch.Count == 4, string.Join(", ", gch));
+    Check("GTA V settings: other values kept", gx.Contains("<Windowed value=\"0\" />") && gx.Contains("<AdapterIndex value=\"0\" />"));
+    var gs = OdySee.Games.Pipelines.GtaSettings.ForStereoSession(gtaXml.Replace("<Windowed value=\"0\" />", "<Windowed value=\"2\" />").Replace("</video>", "  <Stereo value=\"0\" />\r\n  </video>"), 3840, 2160, 165, 0, 0);
+    Check("GTA V 3D session: stereo option on, exclusive full screen, Odyssey mode", gs.Contains("<Stereo value=\"1\" />") && gs.Contains("<Windowed value=\"0\" />") && gs.Contains("<ScreenWidth value=\"3840\" />"), gs);
+    Check("GTA V settings: nothing to do when right", OdySee.Games.Pipelines.GtaSettings.Apply(gx, 3840, 2160, 165, 0, 0).changes.Count == 0);
+    { var od = OdySee.Displays.OdysseyMode.Device(); string odName = od ?? "(none)"; Console.WriteLine($"  info: Odyssey on {odName}, mode {OdySee.Displays.OdysseyMode.Mode(od)}, DirectX (adapter, output) {OdySee.Displays.OdysseyMode.OutputIndex(od)}"); }
+    // loading OdySee's weaver into a running program (GTA V ignores dxgi.dll next to it): a ping we start ourselves, ended by pid
+    {
+        string built = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, @"..\..\..\..\OdySee.Layer\bin\x64\dxgi.dll"));
+        if (File.Exists(built))
+        {
+            string injDir = Path.Combine(tmp, "inject"); Directory.CreateDirectory(injDir);
+            string injDll = Path.Combine(injDir, "OdySeeLayer.dll"); File.Copy(built, injDll, true);
+            var ping = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ping", "-n 30 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true });
+            try
+            {
+                Thread.Sleep(700);
+                string why = OdySee.Games.Pipelines.GameInjector.Inject(ping.Id, injDll);
+                Thread.Sleep(1500);   // its own start-up thread
+                ping.Refresh();
+                bool loaded = ping.Modules.Cast<System.Diagnostics.ProcessModule>().Any(m => string.Equals(m.FileName, injDll, StringComparison.OrdinalIgnoreCase));
+                Check("injector: weaver loaded into a running program", why == null && loaded, why ?? "not in the module list");
+                string lg = Path.Combine(injDir, "OdySeeLayer-PING.log");
+                if (!File.Exists(lg)) lg = Directory.GetFiles(injDir, "OdySeeLayer-*.log").FirstOrDefault() ?? lg;
+                string lt = ""; if (File.Exists(lg)) { using var fsr = new FileStream(lg, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); lt = new StreamReader(fsr).ReadToEnd(); }
+                Check("injector: weaver started on its own and hooked DXGI", lt.Contains("loaded into the game as") && !lt.Contains("could not create a DXGI factory"), lt);
+            }
+            finally { try { ping.Kill(); ping.WaitForExit(3000); } catch { } ping.Dispose(); }
+        }
+        else Console.WriteLine("  info: layer not built, injector test skipped");
+    }
+    var gtaGame = new OdySee.Games.Library.InstalledGame { Store = OdySee.Games.Library.GameStore.Manual, StoreId = "gta", Title = "GTA", InstallDir = gta };
+    var gctx = new OdySee.Games.Pipelines.PipelineContext { Game = gtaGame, Mode = mode, GameExe = Path.Combine(gta, "GTA5.exe"), JournalRoot = jroot };
+    var gj = OdySee.Games.Pipelines.InstallJournal.Begin(gtaGame.Key, "geo11", jroot);
+    OdySee.Games.Pipelines.GameRunner.StoryModePrepare(gj, gctx);
+    var cl = File.ReadAllText(Path.Combine(gta, "commandline.txt"));
+    Check("story mode: -nobattleye added, own line kept", cl.Contains("-nobattleye") && cl.Contains("-ignoreDifferentVideoCard"), cl);
+    Check("story mode: -nobattleye in args.txt (the launcher's own argument file)", File.Exists(Path.Combine(gta, "args.txt")) && File.ReadAllText(Path.Combine(gta, "args.txt")).Contains("-nobattleye"));
+    gj.Restore();
+    Check("story mode: args.txt removed again", !File.Exists(Path.Combine(gta, "args.txt")));
+    // Geo-11 for GTA V goes in through the 3DMigoto Loader: loader in the folder, [Loader] and hook mode in d3dx.ini, all gone afterwards
+    // (the generic route: with the downloaded GTA V fix the session takes that recipe instead, tested below)
+    if (!OdySee.Games.Pipelines.GtaFix.Available)
+    {
+        string ldDir = Path.Combine(tmp, "loader", "x64"); Directory.CreateDirectory(ldDir); File.WriteAllText(Path.Combine(ldDir, "3DMigoto Loader.exe"), "loader");
+        var lctx = new OdySee.Games.Pipelines.PipelineContext { Game = new OdySee.Games.Library.InstalledGame { Store = OdySee.Games.Library.GameStore.Manual, StoreId = "gta-loader", Title = "GTA", InstallDir = gta }, Mode = new OdySee.Games.Profiles.StereoMode { Type = OdySee.Games.Profiles.StereoModeType.Geo11 }, GameExe = Path.Combine(gta, "GTA5.exe"), JournalRoot = jroot,
+            Tools = new() { Geo11Dir = geo }, SrRuntime = new OdySee.Displays.SrRuntimeInfo { BinDir = tmp, Vendor = "test" } };
+        var lj = new OdySee.Games.Pipelines.Geo11Pipeline().Prepare(lctx);
+        string ini = File.ReadAllText(Path.Combine(gta, "d3dx.ini"));
+        Check("GTA V: 3DMigoto Loader placed, [Loader] target and hook mode in d3dx.ini", File.Exists(Path.Combine(gta, "3DMigoto Loader.exe")) && lctx.LoaderExe != null
+            && System.Text.RegularExpressions.Regex.IsMatch(ini, @"(?m)^\s*target\s*=\s*GTA5\.exe") && System.Text.RegularExpressions.Regex.IsMatch(ini, @"(?m)^\s*hook\s*=\s*recommended skip_dxgi_factory"), ini);
+        lj.Restore();
+        Check("GTA V: loader and Geo-11 removed again", !File.Exists(Path.Combine(gta, "3DMigoto Loader.exe")) && !File.Exists(Path.Combine(gta, "d3dx.ini")) && !File.Exists(Path.Combine(gta, "d3d11.dll")));
+    }
+    // GTA V with the downloaded fix (3DJ + Acer SpatialLabs geo-11): into a fake game folder and out again
+    if (OdySee.Games.Pipelines.GtaFix.Available)
+    {
+        string fx = Path.Combine(tmp, "gta-fix"); Directory.CreateDirectory(fx);
+        var fj = OdySee.Games.Pipelines.InstallJournal.Begin("gta-fix-test", "geo11", jroot);
+        string loader = OdySee.Games.Pipelines.GtaFix.Install(fj, fx, _ => { });
+        string fini = File.ReadAllText(Path.Combine(fx, "d3dx.ini"));
+        Check("GTA V fix: SpatialLabs d3d11.dll, SpatialLabs3D.dll, shader fixes, loader; the loader does not start the game",
+            File.Exists(loader) && File.Exists(Path.Combine(fx, "SpatialLabs3D.dll")) && File.Exists(Path.Combine(fx, "ShaderFixes", "3dvision2sbs.ini"))
+            && new FileInfo(Path.Combine(fx, "d3d11.dll")).Length == new FileInfo(Path.Combine(OdySee.Games.Pipelines.GtaFix.Root, "sl", "x64", "d3d11.dll")).Length
+            && System.Text.RegularExpressions.Regex.IsMatch(fini, @"(?m)^[ \t]*;launch[ \t]*=") && !System.Text.RegularExpressions.Regex.IsMatch(fini, @"(?m)^[ \t]*launch[ \t]*=")
+            && System.Text.RegularExpressions.Regex.IsMatch(fini, @"(?m)^[ \t]*target[ \t]*=[ \t]*GTA5\.exe"));
+        fj.Restore();
+        Check("GTA V fix: removed again", Directory.GetFileSystemEntries(fx).Length == 0);
+        string fs2 = OdySee.Games.Pipelines.GtaFix.Settings("<a><DX_Version value=\"0\" /><TXAA_Enabled value=\"true\" /><PostFX value=\"3\" /><DoF value=\"true\" /><Stereo value=\"0\" /><Windowed value=\"2\" /><Shadow_Distance value=\"2.000000\" /></a>", -1, -1, 0, -1, -1);
+        Check("GTA V fix: settings DX11, TXAA off, Post-FX High, no DoF, Stereo on, full screen, shadow distance 0",
+            fs2.Contains("<DX_Version value=\"2\" />") && fs2.Contains("<TXAA_Enabled value=\"false\" />") && fs2.Contains("<PostFX value=\"1\" />") && fs2.Contains("<DoF value=\"false\" />")
+            && fs2.Contains("<Stereo value=\"1\" />") && fs2.Contains("<Windowed value=\"0\" />") && fs2.Contains("<Shadow_Distance value=\"1.000000\" />"), fs2);
+    }
+    // wiz3D (Stereopticon): the list knows GTA V; the session puts the DX10-11 64-bit build next to the exe and takes it out again
+    if (OdySee.Games.Pipelines.Wiz3d.IsDownloaded)
+    {
+        var wg = new OdySee.Games.Library.InstalledGame { Store = OdySee.Games.Library.GameStore.Manual, StoreId = "wiz-gta", Title = "Grand Theft Auto V Legacy", InstallDir = gta };
+        var we = OdySee.Games.Pipelines.Wiz3d.Find(wg, Path.Combine(gta, "GTA5.exe"));
+        Check("wiz3D: GTA V found in the compatibility list (working, DX10-11 64-bit)", we != null && we.Status == "working" && we.Install.Contains("Stereo-Injector/DX10-11/64-bit"), we?.Status);
+        Check("wiz3D: unknown games are not matched", OdySee.Games.Pipelines.Wiz3d.Find(new OdySee.Games.Library.InstalledGame { Title = "No Such Game 12345" }, Path.Combine(gameDir, "NoSuchGame12345.exe")) == null);
+        var wctx = new OdySee.Games.Pipelines.PipelineContext { Game = wg, Mode = new OdySee.Games.Profiles.StereoMode { Type = OdySee.Games.Profiles.StereoModeType.Wiz3D }, GameExe = Path.Combine(gta, "GTA5.exe"), JournalRoot = jroot,
+            Tools = new(), SrRuntime = new OdySee.Displays.SrRuntimeInfo { BinDir = tmp, Vendor = "test" } };
+        var wj = new OdySee.Games.Pipelines.Wiz3dPipeline().Prepare(wctx);
+        string wcfg = File.Exists(Path.Combine(gta, "wiz3D_Config.xml")) ? File.ReadAllText(Path.Combine(gta, "wiz3D_Config.xml")) : "";
+        Check("wiz3D: build, output DLLs and config next to the exe; SR weave, no statistics",
+            File.Exists(Path.Combine(gta, "S3DWrapperD3D10.dll")) && File.Exists(Path.Combine(gta, "d3d11.dll")) && File.Exists(Path.Combine(gta, "OutputMethods", "SimulatedRealityWeaveOutput.dll"))
+            && wcfg.Contains("<OutputMode Value=\"SRWeave\"") && wcfg.Contains("<SendStatistics Value=\"0\"") && !File.Exists(Path.Combine(gta, "Uninstall_wiz3D.bat")));
+        string ws = OdySee.Games.Pipelines.GtaSettings.ForWiz3d("<a><Windowed value=\"0\" /><Stereo value=\"0\" /><DX_Version value=\"0\" /><TXAA_Enabled value=\"true\" /></a>", -1, -1, 0, -1, -1);
+        Check("wiz3D GTA V settings: full screen requested (not GTA's borderless window), Stereo on, DX11, TXAA off", ws.Contains("<Windowed value=\"0\" />") && ws.Contains("<Stereo value=\"1\" />") && ws.Contains("<DX_Version value=\"2\" />") && ws.Contains("<TXAA_Enabled value=\"false\" />"), ws);
+        wj.Restore();
+        Check("wiz3D: removed again", !File.Exists(Path.Combine(gta, "d3d11.dll")) && !File.Exists(Path.Combine(gta, "wiz3D_Config.xml")) && !Directory.Exists(Path.Combine(gta, "OutputMethods")));
+    }
+    // wiz3D UserProfile.xml (its own format): read, change the active preset in place, keep everything else
+    {
+        string wd = Path.Combine(tmp, "wizprofile"); Directory.CreateDirectory(wd);
+        File.WriteAllText(Path.Combine(wd, "UserProfile.xml"), """
+            <?xml version="1.0" encoding="UTF-8" ?>
+            <Profiles Version="1">
+                <Profile Name="GTA V">
+                    <File Name="GTA5.exe" />
+                    <SwapEyes Value="0" />
+                    <StereoActive Value="1" />
+                    <ConvergenceShift Value="0.000000" />
+                    <Presets Active="1">
+                        <Preset Index="0">
+                            <One_div_ZPS Value="0.100000" />
+                            <StereoBase Value="0.160000" />
+                            <AutoFocusEnable Value="0" />
+                        </Preset>
+                        <Preset Index="1">
+                            <One_div_ZPS Value="0.100000" />
+                            <StereoBase Value="0.160000" />
+                            <AutoFocusEnable Value="0" />
+                        </Preset>
+                        <Preset Index="2">
+                            <One_div_ZPS Value="0.100000" />
+                            <StereoBase Value="0.160000" />
+                            <AutoFocusEnable Value="0" />
+                        </Preset>
+                    </Presets>
+                    <Mono><PixelShader CRC="1234ABCD" /></Mono>
+                </Profile>
+            </Profiles>
+            
+            """);
+        var wp = OdySee.Games.Pipelines.Wiz3dProfile.Read(wd);
+        Check("wiz3D profile: read (preset 2 active, depth 0.16, convergence 0.1)", wp.ActivePreset == 1 && Math.Abs(wp.StereoBase[1] - 0.16f) < 1e-4 && Math.Abs(wp.OneDivZps[1] - 0.1f) < 1e-4 && wp.StereoActive);
+        wp.StereoBase[1] = 0.08f; wp.OneDivZps[1] = 0.25f; wp.ConvergenceShift = -0.02f; wp.SwapEyes = true;
+        wp.Save(wd, "GTA V", "GTA5.exe");
+        var wp2 = OdySee.Games.Pipelines.Wiz3dProfile.Read(wd); string wtx = File.ReadAllText(Path.Combine(wd, "UserProfile.xml"));
+        Check("wiz3D profile: written in place, other presets and ShaderHunter entries kept",
+            Math.Abs(wp2.StereoBase[1] - 0.08f) < 1e-4 && Math.Abs(wp2.OneDivZps[1] - 0.25f) < 1e-4 && Math.Abs(wp2.ConvergenceShift + 0.02f) < 1e-4 && wp2.SwapEyes
+            && Math.Abs(wp2.StereoBase[0] - 0.16f) < 1e-4 && wtx.Contains("<PixelShader CRC=\"1234ABCD\" />"), wtx);
+        File.Delete(Path.Combine(wd, "UserProfile.xml"));
+        new OdySee.Games.Pipelines.Wiz3dProfile { ActivePreset = 2 }.Save(wd, "GTA V", "GTA5.exe");
+        var wp3 = OdySee.Games.Pipelines.Wiz3dProfile.Read(wd);
+        Check("wiz3D profile: a new one for the game when there is none", wp3.ActivePreset == 2 && File.ReadAllText(Path.Combine(wd, "UserProfile.xml")).Contains("<File Name=\"GTA5.exe\" />"));
+    }
+    {
+        // Minecraft + StereoCraft: the mode becomes SBS_HALF, other settings stay; command lines can be read (the OdySee 3D profile check)
+        string mc = Path.Combine(Path.GetTempPath(), "odysee-mc-test", "stereoscopic-options.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(mc));
+        File.WriteAllText(mc, "{\n  \"mode\": \"OFF\",\n  \"ipd\": 0.07,\n  \"swapEyes\": true\n}\n");
+        OdySee.Games.Pipelines.MinecraftStereo.EnsureSbsHalf(null, mc);
+        string mcText = File.ReadAllText(mc);
+        Check("Minecraft: StereoCraft mode set to SBS_HALF, IPD and eye swap kept", mcText.Contains("\"mode\": \"SBS_HALF\"") && mcText.Contains("\"ipd\": 0.07") && mcText.Contains("\"swapEyes\": true"), mcText);
+        File.Delete(mc);
+        OdySee.Games.Pipelines.MinecraftStereo.EnsureSbsHalf(null, mc);
+        Check("Minecraft: a missing StereoCraft config is created with SBS_HALF", File.ReadAllText(mc).Contains("\"mode\": \"SBS_HALF\""));
+        string mcCl = OdySee.Games.Pipelines.MinecraftStereo.CommandLine(Environment.ProcessId);
+        Check("Minecraft: a process's command line can be read (to tell the OdySee 3D profile from the normal one)", mcCl != null && mcCl.Contains("OdySee.SelfTest", StringComparison.OrdinalIgnoreCase), mcCl ?? "null");
+    }
+    {
+        // source ports: OpenCiM (ReGS) shows up when it is installed, with regs.exe, its own name as text (no Cities in Motion art)
+        var ports = new OdySee.Games.Library.SourcePortScanner().Scan().ToList();
+        bool cimInstalled = File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "OpenCiM", "regs.exe"));
+        var cim = ports.FirstOrDefault(g => g.StoreId == "opencim");
+        Check("source ports: OpenCiM found when installed (regs.exe, no borrowed art, own description)", cimInstalled ? cim != null && cim.LaunchExe.EndsWith("regs.exe", StringComparison.OrdinalIgnoreCase) && cim.ArtSteamId == null && cim.Description != null : cim == null,
+            cim == null ? "not found" : cim.LaunchExe);
+        // OpenCiM weaves with Leia SR itself: the advisor picks "built in", never a wrapper
+        if (cim != null)
+        {
+            var sup = OdySee.Games.Compatibility.LayerAdvisor.Advise(cim, null, cim.LaunchExe);
+            Check("OpenCiM: built-in 3D, no wrapper", sup.Layer == OdySee.Games.Compatibility.SupportLayer.BuiltIn && !sup.Alternatives.Contains(OdySee.Games.Compatibility.SupportLayer.Vk3d), sup.Layer.ToString());
+        }
+        string cimSet = Path.Combine(Path.GetTempPath(), "odysee-cim-settings.script");
+        File.WriteAllText(cimSet, "$regsTaa = 1;\n$regsStereo = 12;\n$regsStereoDepth = 70;\n");
+        int? cimMode = OdySee.Games.Pipelines.BuiltInStereo.OpenCimStereoMode(cimSet);
+        File.WriteAllText(cimSet, "$regsTaa = 1;\n");
+        Check("OpenCiM: stereo setting read ($regsStereo, missing = unknown)", cimMode == 12 && OdySee.Games.Pipelines.BuiltInStereo.OpenCimStereoMode(cimSet) == null, cimMode?.ToString());
+        File.Delete(cimSet);
+    }
+    Check("story mode: commandline.txt restored", File.ReadAllText(Path.Combine(gta, "commandline.txt")) == "  -ignoreDifferentVideoCard\r\n");
 
     string rs = Path.Combine(tmp, "reshade"); Directory.CreateDirectory(rs); File.WriteAllText(Path.Combine(rs, "ReShade64.dll"), "RESHADE");
     string sh = Path.Combine(tmp, "shaders"); Directory.CreateDirectory(sh); File.WriteAllText(Path.Combine(sh, "Rendepth.fx"), "fx");
@@ -516,6 +709,9 @@ Console.WriteLine("In-game layer link (shared memory)");
     Check("Geo-11 key ini: absolute values from held bit keys, applied in presets", keys.Contains("key = VK_F13") && !keys.Contains("no_modifiers") && keys.Contains("type = hold") && keys.Contains("$os9 * 51.2") && keys.Contains("$oc9 * 5.12") && keys.Contains("preset = PresetOdySeeConvergence"));
     var enc = OdySee.Games.Layer.Geo11Keys.Encode(4.5f, 0.1f, new ushort[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, 99);
     Check("Geo-11 value encoding: 4.5 % = 45 = bits 0,2,3,5 + apply", string.Join(",", enc) == "1,3,4,6,99", string.Join(",", enc));
+    Check("Geo-11 key ini: convergence up to 81.91 (13 bits, top bit 40.96 on 0x9C)", keys.Contains("$oc12 * 40.96") && keys.Contains("key = 0x9C") && OdySee.Games.Layer.Geo11Keys.ConvMax > 81.9f && OdySee.Games.Layer.Geo11Keys.ConvMax < 81.92f);
+    var enc13 = OdySee.Games.Layer.Geo11Keys.Encode(50f, 0.01f, Enumerable.Range(1, 13).Select(i => (ushort)i).ToArray(), 99);
+    Check("Geo-11 value encoding: convergence 50 = 5000 = bits 3,7,8,9,12 + apply", string.Join(",", enc13) == "4,8,9,10,13,99", string.Join(",", enc13));
     string ui = OdySee.Games.Layer.Geo11Keys.UserIniWith("[Constants]\r\npre persist separation = 8\r\npre persist dm_popout_bias = 0.02\r\n", 42, 1.5f);
     Check("Geo-11 save: values replaced, other persisted entries kept", ui.Contains("pre persist separation = 42") && ui.Contains("pre persist convergence = 1.5") && ui.Contains("dm_popout_bias = 0.02") && !ui.Contains("= 8"), ui);
     string tmpGeo = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "odysee-geo11-" + Environment.ProcessId);

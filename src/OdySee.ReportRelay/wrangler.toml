@@ -1,0 +1,16 @@
+name = "odysee-report-relay"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+GITHUB_REPO = "Pfahli/odysee"
+FILES_BRANCH = "report-files"
+
+# at most 3 reports per minute per sender (Workers rate limiting); the relay also works without it
+[[unsafe.bindings]]
+name = "LIMITER"
+type = "ratelimit"
+namespace_id = "1001"
+simple = { limit = 3, period = 60 }
+
+# the GitHub token is a secret, never in this file:  npx wrangler secret put GITHUB_TOKEN

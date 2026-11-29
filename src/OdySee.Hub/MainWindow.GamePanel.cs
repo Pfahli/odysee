@@ -25,6 +25,7 @@ namespace OdySee.HubApp
         [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
 
+        private int _hotkeyRetries;
         private string GamePanelHotkeyText => string.IsNullOrWhiteSpace(_cfg.GamePanelHotkey) ? "(no hotkey set)" : _cfg.GamePanelHotkey.Replace("+", " + ");
 
         private void InitGamePanel()
@@ -37,6 +38,14 @@ namespace OdySee.HubApp
         private bool RegisterGamePanelHotkey()
         {
             bool ok = _hooks.SetHotkey(HotkeyGamePanel, _cfg.GamePanelHotkey, allowRepeat: false);
+            if (!ok && _hotkeyRetries < 24)
+            {
+                // taken right now (often by the previous OdySee instance that is still closing): again in 5 s, for two minutes
+                _hotkeyRetries++;
+                var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+                t.Tick += (_, _) => { t.Stop(); if (RegisterGamePanelHotkey()) { Log("in-game panel: hotkey " + GamePanelHotkeyText + " registered (retry " + _hotkeyRetries + ")"); _hotkeyRetries = 0; } };
+                t.Start();
+            }
             TxtGamePanelHint.Text = ok
                 ? $"In the game: {GamePanelHotkeyText} opens OdySee's 3D settings (3D on/off, depth, convergence, eyes, ReShade shader settings)."
                 : $"{GamePanelHotkeyText} could not be registered (taken by another app or not a valid combination): choose another one.";
@@ -68,7 +77,15 @@ namespace OdySee.HubApp
                 _gamePanel.OpenConversionSettings = () => { ShowFromTray(); NavigateTo("PageConvert"); };
                 _gamePanel.Closed += (_, __) => _gamePanel = null;
             }
-            if (link == null && convSource == null) { _gamePanel.ShowOffer(fg, GamePanelHotkeyText); return; }   // nothing in 3D: offer 2D -> 3D
+            if (link == null && convSource == null && Wiz3dGameNow(pid, fg) is (string dir, string exe, IntPtr win))
+            {
+                // a wiz3D session (no OdySee layer in the game): wiz3D's own settings
+                var entry = OdySee.Games.Pipelines.Wiz3d.Find(new OdySee.Games.Library.InstalledGame { Title = System.IO.Path.GetFileNameWithoutExtension(exe) }, System.IO.Path.Combine(dir, exe));
+                Log("in-game panel: wiz3D settings for " + exe);
+                _gamePanel.ShowForWiz3d(dir, exe, entry?.Profile, win, GamePanelHotkeyText);
+                return;
+            }
+            if (link == null && convSource == null) { Log("in-game panel: no 3D game in front (pid " + pid + "): offering 2D → 3D"); _gamePanel.ShowOffer(fg, GamePanelHotkeyText); return; }   // nothing in 3D: offer 2D -> 3D
             if (convSource != null) { _gamePanel.ShowForConverter(convSource, fg, GamePanelHotkeyText); return; }
             if (link.Pid != pid)
             {
@@ -77,6 +94,40 @@ namespace OdySee.HubApp
             }
             _gamePanel.Geo11 = Geo11KeysNow();
             _gamePanel.ShowFor(link, fg, GamePanelHotkeyText);
+        }
+
+        /// <summary>
+        /// The game running with wiz3D: the program in front if wiz3D sits in its folder, else the game of the running wiz3D session.
+        /// (folder, exe name, its window) or null.
+        /// </summary>
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool QueryFullProcessImageNameW(IntPtr h, uint flags, System.Text.StringBuilder name, ref int size);
+        [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
+
+        /// <summary>A process's exe path with only PROCESS_QUERY_LIMITED_INFORMATION (games like GTA V refuse the memory read MainModule needs).</summary>
+        private static string ImagePath(int pid)
+        {
+            IntPtr h = OpenProcess(0x1000, false, pid);
+            if (h == IntPtr.Zero) return null;
+            try { var sb = new System.Text.StringBuilder(1024); int n = sb.Capacity; return QueryFullProcessImageNameW(h, 0, sb, ref n) ? sb.ToString(0, n) : null; }
+            finally { CloseHandle(h); }
+        }
+
+        private static (string, string, IntPtr)? Wiz3dGameNow(uint pid, IntPtr fg)
+        {
+            static (string, string, IntPtr)? Of(System.Diagnostics.Process p)
+            {
+                try
+                {
+                    string path = ImagePath(p.Id); string dir = path != null ? System.IO.Path.GetDirectoryName(path) : null;
+                    return OdySee.Games.Pipelines.Wiz3dProfile.IsWiz3dFolder(dir) ? (dir, System.IO.Path.GetFileName(path), p.MainWindowHandle) : null;
+                }
+                catch { return null; }
+            }
+            try { using var front = System.Diagnostics.Process.GetProcessById((int)pid); if (Of(front) is var f && f != null) return (f.Value.Item1, f.Value.Item2, fg); } catch { }
+            foreach (var p in System.Diagnostics.Process.GetProcesses())
+                using (p) if (p.MainWindowHandle != IntPtr.Zero && Of(p) is var r && r != null) return r;
+            return null;
         }
 
         /// <summary>The panel's view of whatever OdySee itself is weaving right now (no game layer), or null.</summary>

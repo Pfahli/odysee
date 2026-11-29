@@ -163,6 +163,7 @@
     <!-- top bar: menu button, name, the 3D views as tabs (like the full-screen library) -->
     <DockPanel DockPanel.Dock="Top" Margin="-8,0,190,14" Height="52">
       <Button x:Name="BtnMenu" DockPanel.Dock="Right" Style="{StaticResource CaptionButton}" FontSize="16" Content="&#xE713;" ToolTip="Settings" Click="MenuToggle_Click" VerticalAlignment="Center"/>
+      <Button x:Name="BtnBug" DockPanel.Dock="Right" Style="{StaticResource CaptionButton}" FontSize="16" Content="&#xEBE8;" ToolTip="Report a bug" Click="ReportBug_Click" VerticalAlignment="Center"/>
       <TextBlock FontFamily="{StaticResource Display}" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,3,0">OdySee</TextBlock>
       <Border Margin="0,14,30,0" Padding="4,0,4,0" CornerRadius="6" BorderThickness="1" BorderBrush="{StaticResource Accent}" VerticalAlignment="Top"><TextBlock Text="BETA" FontSize="8" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/></Border>
       <StackPanel x:Name="TopTabs" Orientation="Horizontal" VerticalAlignment="Center">
@@ -172,19 +173,6 @@
         <RadioButton x:Name="TabOther" Style="{StaticResource TopTab}" GroupName="toptabs" Visibility="Collapsed" IsHitTestVisible="False"/>
       </StackPanel>
     </DockPanel>
-    <!-- shown on every page while the monitor's USB upstream cable (eye tracking + 3D switch) is not connected -->
-    <Border x:Name="BannerUsb" DockPanel.Dock="Top" Visibility="Collapsed" CornerRadius="14" Padding="16,10" Margin="0,0,0,16"
-            Background="#26FDBA74" BorderBrush="{StaticResource Warn}" BorderThickness="1">
-      <DockPanel>
-        <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Check again" MinHeight="32" Margin="12,0,0,0" Click="UsbCheckAgain_Click"/>
-        <TextBlock DockPanel.Dock="Left" FontFamily="{StaticResource Icons}" Text="&#xE7BA;" FontSize="22" Foreground="{StaticResource Warn}" Margin="0,0,14,0" VerticalAlignment="Center"/>
-        <StackPanel VerticalAlignment="Center">
-          <TextBlock Text="Odyssey 3D USB cable not connected" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource Warn}"/>
-          <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Sub}" FontSize="12"
-                     Text="Without the monitor's USB upstream cable there is no eye tracking and no 3D switch: games, videos and 2D → 3D stay flat. Plug the cable from the monitor's USB-B port into the PC."/>
-        </StackPanel>
-      </DockPanel>
-    </Border>
     <!-- a newer OdySee release on GitHub -->
     <Border x:Name="BannerUpdate" DockPanel.Dock="Top" Visibility="Collapsed" CornerRadius="14" Padding="16,10" Margin="0,0,0,16"
             Background="{StaticResource AccentSoft}" BorderBrush="{StaticResource Accent}" BorderThickness="1">
@@ -824,8 +812,19 @@
                 <ComboBox x:Name="CmbLibraryStyle" Width="210" Margin="0,4,0,4" SelectionChanged="LibraryStyle_Changed"
                           ToolTip="Rows like a TV app, a tile grid, or a cross bar like the PS3. In the view: S or the controller's X switches it."/>
                 <TextBlock x:Name="TxtWorldsHint" Style="{StaticResource Hint}" FontSize="11" Text="In the 3D view: W / Y background, S / X layout"/>
+                <TextBlock Style="{StaticResource Overline}" Text="3D DEPTH" Margin="0,6,0,0" ToolTip="How strongly covers, titles and the menu stand out in 3D (100 % = as designed, 0 % = flat)"/>
+                <DockPanel Width="210" HorizontalAlignment="Left" Margin="0,2,0,0">
+                  <TextBlock x:Name="TxtLibDepth" DockPanel.Dock="Right" Width="46" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource Text}" Text="100 %"/>
+                  <Slider x:Name="SldLibDepth" Minimum="0" Maximum="2" SmallChange="0.05" LargeChange="0.25" Value="1" VerticalAlignment="Center" ValueChanged="LibDepth_Changed"/>
+                </DockPanel>
+                <TextBlock Style="{StaticResource Overline}" Text="CONVERGENCE" Margin="0,6,0,0" ToolTip="Where the screen plane sits: higher = the whole interface comes further out of the screen, lower = it sits further behind"/>
+                <DockPanel Width="210" HorizontalAlignment="Left" Margin="0,2,0,0">
+                  <TextBlock x:Name="TxtLibConv" DockPanel.Dock="Right" Width="46" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource Text}" Text="0"/>
+                  <Slider x:Name="SldLibConv" Minimum="-10" Maximum="10" SmallChange="0.5" LargeChange="2" Value="0" VerticalAlignment="Center" ValueChanged="LibConv_Changed"/>
+                </DockPanel>
                 <CheckBox x:Name="ChkLibHead" Content="Head tracking" Margin="0,4,0,2" Click="LibHead_Click" ToolTip="The 3D background follows your head (eye tracking of the Odyssey): look around in the world as through a window."/>
                 <CheckBox x:Name="ChkLibAutoplay" Content="Autoplay background (movies)" Margin="0,4,0,2" Click="LibAutoplay_Click" ToolTip="The selected video plays silently behind its title in the library (from 5 to 10 minutes in)."/>
+                <CheckBox x:Name="ChkUiSounds" Content="Navigation sounds (controller and keyboard)" Margin="0,4,0,2" Click="UiSounds_Click" ToolTip="A light tick when moving, other sounds for select, back, sections, the menu and 3D on/off"/>
                 <CheckBox x:Name="ChkLibBack3D" Content="Backgrounds in 3D (depth AI)" Margin="0,4,0,2" Click="LibBack3D_Click" ToolTip="The Steam key art behind a game (the picture SteamDB shows) and film backdrops are turned into 3D by the depth AI. Computed once per picture and cached."/>
                 <TextBlock x:Name="TxtWorldCredit" Style="{StaticResource Hint}" FontSize="10" MaxWidth="210" TextWrapping="Wrap" Visibility="Collapsed"
                            Text="Earth: NASA Blue Marble (public domain) · Moon map: Solar System Scope (CC BY 4.0)"/>
@@ -1267,6 +1266,8 @@
               <TextBlock x:Name="TxtGamePanelHint" Style="{StaticResource Hint}" VerticalAlignment="Center" TextWrapping="Wrap"
                          Text="In the game: the hotkey opens OdySee's 3D settings (3D on/off, depth, convergence, eyes, ReShade shader settings)."/>
             </DockPanel>
+            <CheckBox x:Name="ChkAskAfterGames" Margin="0,12,0,0" Content="Ask how 3D worked after a game" Click="AskAfterGames_Changed"
+                      ToolTip="After a 3D game: a rating (shared on GitHub only if you want), and after a crash a report you can send on GitHub"/>
           </StackPanel>
         </Border>
         <Grid>
@@ -1296,7 +1297,10 @@
                             <TextBlock Text="{Binding LayerLabel}" Foreground="{Binding LayerBrush}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
                           </StackPanel>
                         </Border>
-                        <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE730;" Foreground="#FF9F43" FontSize="14" Margin="10" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="{Binding AntiCheatVisibility}" ToolTip="{Binding AntiCheatName}"/>
+                        <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE730;" Foreground="#FF9F43" FontSize="14" Margin="10" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="{Binding AntiCheatIconVisibility}" ToolTip="{Binding AntiCheatName}"/>
+                        <Border CornerRadius="9" Padding="8,2" Margin="8,36,8,8" HorizontalAlignment="Left" VerticalAlignment="Top" Background="#D90E1117" BorderBrush="#FF9F43" BorderThickness="1" Visibility="{Binding StoryModeVisibility}" ToolTip="Story Mode only: OdySee starts the game without BattlEye while 3D runs. GTA Online needs BattlEye (start the game normally for it).">
+                          <TextBlock Text="STORY MODE ONLY" Foreground="#FF9F43" FontSize="10.5" FontWeight="SemiBold"/>
+                        </Border>
                         <!-- SteamDB rating -->
                         <Border CornerRadius="9" Padding="8,2" Margin="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="#D90E1117" Visibility="{Binding RatingVisibility}" ToolTip="SteamDB rating (from Steam user reviews)">
                           <TextBlock Text="{Binding RatingText}" Foreground="#E8EBF0" FontSize="11.5" FontWeight="SemiBold"/>
@@ -1328,7 +1332,8 @@
                           <TextBlock Text="{Binding LayerLabel}" Foreground="{Binding LayerBrush}" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         </StackPanel>
                       </Border>
-                      <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE730;" Foreground="#FF9F43" FontSize="14" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="{Binding AntiCheatVisibility}" ToolTip="{Binding AntiCheatName}"/>
+                      <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE730;" Foreground="#FF9F43" FontSize="14" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="{Binding AntiCheatIconVisibility}" ToolTip="{Binding AntiCheatName}"/>
+                      <TextBlock Text="Story Mode only" Foreground="#FF9F43" FontSize="12" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="{Binding StoryModeVisibility}" ToolTip="Story Mode only: OdySee starts the game without BattlEye while 3D runs. GTA Online needs BattlEye (start the game normally for it)."/>
                     </StackPanel>
                   </DataTemplate>
                 </GridViewColumn.CellTemplate>
@@ -1351,6 +1356,21 @@
           <TextBlock Style="{StaticResource Overline}" Text="THIRD-PARTY TOOLS (YOUR OWN DOWNLOADS)"/>
           <TextBlock Style="{StaticResource H1}" Text="Tools" Margin="0,0,0,8"/>
           <TextBlock Style="{StaticResource Explain}" Margin="0,0,0,16" Text="OdySee ships no third-party binaries. Files go into a game folder only while it runs; every change is undone afterwards (crash-safe journal)."/>
+          <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="wiz3D (first choice)"/>
+              <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Sub}" Margin="0,0,0,10" Text="A universal stereo wrapper that renders both eyes in the game and weaves for the Odyssey itself (DirectX 7-11, Vulkan, OpenGL, the games' own HD3D / 3D Vision). Per-game profiles for over 400 games; OdySee uses it first for every game wiz3D lists as working, before Geo-11. Per game you can pick another wiz3D render path on the Games page."/>
+              <DockPanel Margin="0,0,0,6">
+                <Button x:Name="BtnWiz3dDownload" DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Download wiz3D" Click="Wiz3dDownload_Click" Margin="10,0,0,0"/>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock x:Name="TxtWiz3dStatus" TextWrapping="Wrap" Text="…"/>
+                  <ProgressBar x:Name="PrgWiz3d" Height="4" Margin="0,6,0,0" Maximum="1" Visibility="Collapsed"/>
+                </StackPanel>
+              </DockPanel>
+              <CheckBox x:Name="ChkWiz3dAuto" Content="Keep wiz3D up to date automatically" Margin="0,2,0,8" Click="Wiz3dAuto_Click" ToolTip="At start, at most every 12 hours: the newest wiz3D build and its compatibility list, without a new OdySee version. Running games are not affected."/>
+              <TextBlock Style="{StaticResource Explain}" Text="wiz3D and Stereo Loom are made by the Stereopticon project (stereopticon.org, LGPL-2.1 / MIT, based on iZ3D). OdySee downloads the newest build on request into your profile and never redistributes it."/>
+            </StackPanel>
+          </Border>
           <Border Style="{StaticResource CardStyle}">
             <StackPanel>
               <TextBlock Style="{StaticResource H2}" Text="3D layers (Geo-11, OGL3D, VK3D, DX12_3D)"/>

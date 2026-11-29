@@ -8,7 +8,10 @@ namespace OdySee.Convert
     public sealed unsafe partial class LibraryView
     {
         private readonly List<(string id, float x0, float y0, float x1, float y1)> _topHits = new();
-        private (float x0, float y0, float x1, float y1) _gearRect, _playerRect;
+        private (float x0, float y0, float x1, float y1) _gearRect, _playerRect, _bugRect;
+
+        /// <summary>The "Report a bug" button beside the gear was pressed (the button shows only while someone listens).</summary>
+        public event Action ReportBugRequested;
 
         private List<LibrarySection> SectionTabs => _opt.Sections.Where(s => !s.InWindow).ToList();
 
@@ -48,6 +51,7 @@ namespace OdySee.Convert
             foreach (var h in _topHits) if (u >= h.x0 && u <= h.x1 && v >= h.y0 && v <= h.y1) { RequestSection(h.id); return true; }
             var p = _playerRect; if (u >= p.x0 && u <= p.x1 && v >= p.y0 && v <= p.y1) { OpenPlayer(); return true; }
             var g = _gearRect; if (u >= g.x0 && u <= g.x1 && v >= g.y0 && v <= g.y1) { ToggleMenu(); return true; }
+            var bg = _bugRect; if (u >= bg.x0 && u <= bg.x1 && v >= bg.y0 && v <= bg.y1) { try { ReportBugRequested?.Invoke(); } catch { } return true; }
             return false;
         }
 
@@ -56,7 +60,7 @@ namespace OdySee.Convert
 
         private void DrawTopBar()
         {
-            _topHits.Clear(); _playerRect = default; _gearRect = default;
+            _topHits.Clear(); _playerRect = default; _gearRect = default; _bugRect = default;
             var tabs = SectionTabs;
             if (tabs.Count == 0) return;
             var (by, bh) = TopBarBox;
@@ -94,10 +98,24 @@ namespace OdySee.Convert
                 var r = (gx, gy, gx + gw, gy + gh);
                 bool hover = Over(r) || _menuOpen;
                 if (Embedded) { if (hover) Quad(IntPtr.Zero, 1, gx, gy, gx + gw, gy + gh, 0, 1, 0, 1, 1, 1, 0.14f); }
-                else Quad(IntPtr.Zero, 1, gx, gy, gx + gw, gy + gh, 0.001f, hover ? 1 : 0.5f, gh / 2, hover ? 0.2f : 0.1f, hover ? 0.62f : 0.11f, hover ? 1 : 0.14f, 1);
+                else Glass(gx, gy, gx + gw, gy + gh, gh / 2);
+                if (!Embedded) Quad(IntPtr.Zero, 1, gx, gy, gx + gw, gy + gh, 0.001f, hover ? 1 : 0.5f, gh / 2, hover ? 0.2f : 0.1f, hover ? 0.62f : 0.11f, hover ? 1 : 0.14f, 1);
                 var t = TextTex("", Ts.Icon); float ih = gh * (Embedded ? 0.5f : 0.55f), iw = ih * t.w / t.h / _A;
                 Txt("", Ts.Icon, gx + (gw - iw) / 2, gy + (gh - ih) / 2, ih, 1);
                 _gearRect = r;
+                // "Report a bug" beside the gear (only when the host handles it)
+                if (ReportBugRequested != null)
+                {
+                    float bx = Embedded ? gx - gw : gx - gw - 0.01f;
+                    var br = (bx, gy, bx + gw, gy + gh);
+                    bool bugHover = Over(br);
+                    if (Embedded) { if (bugHover) Quad(IntPtr.Zero, 1, bx, gy, bx + gw, gy + gh, 0, 1, 0, 1, 1, 1, 0.14f); }
+                    else Glass(bx, gy, bx + gw, gy + gh, gh / 2);
+                    if (!Embedded) Quad(IntPtr.Zero, 1, bx, gy, bx + gw, gy + gh, 0.001f, bugHover ? 1 : 0.5f, gh / 2, bugHover ? 0.2f : 0.1f, bugHover ? 0.62f : 0.11f, bugHover ? 1 : 0.14f, 1);
+                    var bt = TextTex("\uEBE8", Ts.Icon); float bih = gh * (Embedded ? 0.5f : 0.55f), biw = bih * bt.w / bt.h / _A;
+                    Txt("\uEBE8", Ts.Icon, bx + (gw - biw) / 2, gy + (gh - bih) / 2, bih, 1);
+                    _bugRect = br;
+                }
             }
         }
     }

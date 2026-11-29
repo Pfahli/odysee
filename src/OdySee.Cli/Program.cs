@@ -543,6 +543,16 @@ namespace OdySee.Cli
                 Console.WriteLine(OdySee.Games.Profiles.SamsungGameInfoImporter.ImportTo(src, UserProfilesDir()) + " profiles imported to " + UserProfilesDir() + @"\samsung");
                 return 0;
             }
+            if (sub == "recover" && a.Length > 2)
+            {
+                // games recover <gameKey>: only that game's open journal (others may belong to a running session)
+                foreach (var j in OdySee.Games.Pipelines.InstallJournal.FindOpen().Where(j => string.Equals(j.GameKey, a[2], StringComparison.OrdinalIgnoreCase)))
+                {
+                    var problems = j.Restore();
+                    Console.WriteLine(problems.Count == 0 ? "restored " + j.GameKey : "partial: " + string.Join("; ", problems));
+                }
+                return 0;
+            }
             if (sub == "recover") { var r = OdySee.Games.GameSession.RecoverCrashedSessions(Console.WriteLine); Console.WriteLine(r.Count + " journals restored"); return 0; }
             Console.WriteLine("games scan | games play <key|title> [geo11|reshade-depth|samsung-hub] [--dry-run] [--force] | games recover");
             return 0;

@@ -4,9 +4,9 @@ using System.Windows.Threading;
 namespace OdySee.HubApp
 {
     /// <summary>
-    /// Watches the Odyssey 3D's USB upstream cable (its eye tracker on USB, VID 04E8 PID 20D7/20D8) while the Hub runs:
-    /// a warning banner on every page and a tray notification when the cable goes missing. Only when an Odyssey 3D
-    /// monitor is attached (over DisplayPort/HDMI) at all.
+    /// Watches the Odyssey 3D's USB upstream cable (its eye tracker on USB, VID 04E8 PID 20D7/20D8) while the Hub runs and
+    /// notes changes in the log. No banner and no tray message: the cable also drops while the monitor sleeps; the warning
+    /// window comes only when 3D is switched on without it (CheckOdysseyUsb).
     /// </summary>
     public partial class MainWindow
     {
@@ -35,15 +35,10 @@ namespace OdySee.HubApp
                 if (refreshMonitors) { _odysseyAttached = attached; _odysseyCheckedAt = DateTime.UtcNow; }
 
                 bool missing = _odysseyAttached && usb == false;
-                BannerUsb.Visibility = missing ? Visibility.Visible : Visibility.Collapsed;
                 bool ok = !missing;
                 if (_usbWasOk != ok)
                 {
-                    if (missing)
-                    {
-                        Log("USB: the Odyssey 3D's USB cable is not connected (no eye tracking, no 3D)");
-                        try { _tray?.ShowBalloonTip(5000, "Odyssey 3D: USB cable not connected", "Without the USB upstream cable there is no eye tracking and no 3D. Connect the monitor's USB-B port to the PC.", System.Windows.Forms.ToolTipIcon.Warning); } catch { }
-                    }
+                    if (missing) Log("USB: the Odyssey 3D's USB cable is not connected (no eye tracking, no 3D)");
                     else if (_usbWasOk == false) Log("USB: the Odyssey 3D's USB cable is connected again");
                     _usbWasOk = ok;
                 }
@@ -52,6 +47,5 @@ namespace OdySee.HubApp
             finally { _usbChecking = false; }
         }
 
-        private async void UsbCheckAgain_Click(object sender, RoutedEventArgs e) => await CheckUsbAsync(force: true);
     }
 }

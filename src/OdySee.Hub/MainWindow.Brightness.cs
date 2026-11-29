@@ -25,7 +25,12 @@ namespace OdySee.HubApp
         // ------------------------------------------------------------- public surface for the tray flyout
         public MonitorState CurrentState => _proxy?.State ?? new MonitorState();
         public int? BrightnessPercent => _bright?.Percent;
-        public Task Toggle3DAsync(string why) => Set3D(!(_last3D ?? false), why);
+        public Task Toggle3DAsync(string why)
+        {
+            bool on = !(_last3D ?? false);
+            if (on && !CheckOdysseyUsb("Switch 3D")) return Task.CompletedTask;   // tray, flyout, gesture: the warning first
+            return Set3D(on, why);
+        }
 
         public void SetBrightness(int percent, bool showOsd)
         {
@@ -37,8 +42,29 @@ namespace OdySee.HubApp
         /// <summary>The DDC monitor used for picture settings: the brightness target if it is DDC, else the Picture page selection.</summary>
         private DdcMonitor PictureMonitor => (_bright?.Current as DdcBrightnessTarget)?.Monitor ?? _mon;
 
+        /// <summary>
+        /// Whether the monitor takes a picture mode (VCP 0xDC) at all: from its DDC/CI capability list, read once. The Odyssey 3D's current
+        /// firmware ("LEMON25") no longer lists 0xDC (the 2025 firmware did: DC(00 02 03 05)); writes are then ignored without an error.
+        /// </summary>
+        private bool? _pictureModeSupported;
+        public bool PictureModeSupported
+        {
+            get
+            {
+                if (_pictureModeSupported == null)
+                {
+                    var m = PictureMonitor;
+                    if (m == null) return false;
+                    try { var caps = m.GetCapabilities(); _pictureModeSupported = caps.VcpCodes.ContainsKey(Vcp.DisplayApplication); Log("picture mode: " + (_pictureModeSupported == true ? "supported (VCP 0xDC in the capability list)" : "not offered by this monitor's firmware (no VCP 0xDC): set it in the monitor's own menu")); }
+                    catch { _pictureModeSupported = false; }
+                }
+                return _pictureModeSupported == true;
+            }
+        }
+
         public byte? ReadPictureMode()
         {
+            if (!PictureModeSupported) return null;
             var m = PictureMonitor;
             return m != null && m.TryGet(Vcp.DisplayApplication, out var v) ? (byte)(v.Current & 0xFF) : (byte?)null;
         }
@@ -47,6 +73,7 @@ namespace OdySee.HubApp
         {
             var m = PictureMonitor;
             if (m == null) { Log("picture mode: no DDC/CI monitor"); return; }
+            if (!PictureModeSupported) { Log("picture mode: this monitor's firmware does not take it over DDC/CI"); return; }
             try { m.Set(Vcp.DisplayApplication, value); Log($"picture mode → 0x{value:X2}"); SyncPictureModeTiles(value); }
             catch (Exception ex) { Log("picture mode: " + ex.Message); }
         }
@@ -140,10 +167,13 @@ namespace OdySee.HubApp
             _pmUpdating = true;
             try
             {
-                PicModeGrid.IsEnabled = v.HasValue;
+                bool supported = PictureMonitor != null && PictureModeSupported;
+                PicModeGrid.IsEnabled = supported && v.HasValue;
+                PicModeGrid.Visibility = supported || PictureMonitor == null ? Visibility.Visible : Visibility.Collapsed;
                 RbPmStandard.IsChecked = v == 0x00; RbPmMixed.IsChecked = v == 0x02; RbPmMovie.IsChecked = v == 0x03; RbPmGames.IsChecked = v == 0x05;
-                TxtPmHint.Text = v.HasValue ? $"MCCS display application (VCP 0xDC) = 0x{v.Value:X2}. The Odyssey firmware advertises 00 / 02 / 03 / 05."
-                                            : "Picture mode needs DDC/CI (enable it in the monitor's OSD).";
+                TxtPmHint.Text = supported && v.HasValue ? $"MCCS display application (VCP 0xDC) = 0x{v.Value:X2}."
+                    : PictureMonitor != null && !supported ? Lang.T("This monitor's firmware does not take a picture mode from the PC (the Odyssey 3D's current firmware no longer offers it over DDC/CI). Set the picture mode in the monitor's own menu.")
+                    : Lang.T("Picture mode needs DDC/CI (enable it in the monitor's OSD).");
             }
             finally { _pmUpdating = false; }
         }
@@ -190,14 +220,44 @@ namespace OdySee.HubApp
             menu.Items.Add(bright);
             menu.Items.Add(new WinForms.ToolStripSeparator());
             menu.Items.Add("Quit", null, (_, __) => QuitApp());
-            _tray.ContextMenuStrip = menu;
+            // right click: OdySee's own menu in the in-game panel's look (the WinForms menu stays as the keyboard fallback: Shift+F10 / menu key)
+            _tray.MouseUp += (_, e) => { if (e.Button == WinForms.MouseButtons.Right) Dispatcher.BeginInvoke(new Action(ShowTrayMenu)); };
             _tray.MouseClick += (_, e) =>
             {
                 if (e.Button != WinForms.MouseButtons.Left) return;
-                Dispatcher.BeginInvoke(new Action(() => { if (_flyout.IsVisible) _flyout.Hide(); else _flyout.ShowNearTray(); }));
+                Dispatcher.BeginInvoke(new Action(ShowFromTray));   // left click: the Hub (the right-click menu has 3D, brightness, picture mode …)
             };
             _tray.MouseDoubleClick += (_, e) => { if (e.Button == WinForms.MouseButtons.Left) Dispatcher.BeginInvoke(new Action(ShowFromTray)); };
             UpdateTray(new MonitorState());
+        }
+
+        private TrayMenu _trayMenu;
+
+        /// <summary>The tray's right-click menu (TrayMenu): 3D, 2D → 3D / SBS for the active window, brightness, the Hub, quit.</summary>
+        private void ShowTrayMenu()
+        {
+            try { _trayMenu?.Close(); } catch { }
+            _flyout?.Hide();
+            var a = new TrayMenu.Actions
+            {
+                // the Hub's own view: an Odyssey 3D attached (not only Samsung's proxy answering) and OdySee's 3D state
+                Is3D = () => OdysseyConnected() || CurrentState.DeviceResponding == true ? (_last3D ?? CurrentState.ThreeD) == true : (bool?)null,
+                PictureModes = () => PictureModeSupported, PictureMode = ReadPictureMode, SetPictureMode = SetPictureMode,
+                Toggle3D = () => Toggle3DAsync("tray menu"),
+#if HAS_ONNX
+                ConversionRunning = () => _conv != null,
+                StopConversion = () => { ConvStop(); Log("tray menu: 3D for the window stopped"); },
+#endif
+                StartConversion = () => StartConversionFromPanel(false),
+                StartSbs = () => StartConversionFromPanel(true),
+                Brightness = () => BrightnessPercent, SetBrightness = v => SetBrightness(v, showOsd: true),
+                OpenHub = ShowFromTray, Quit = QuitApp,
+                OpenPanelHelp = () => { ShowFromTray(); NavigateTo("PageGames"); },
+                PanelHotkey = _cfg.GamePanelHotkey,
+            };
+            _trayMenu = new TrayMenu(a);
+            _trayMenu.Closed += (_, _) => _trayMenu = null;
+            _trayMenu.ShowAtCursor();
         }
 
         /// <summary>Redraws the tray icon: logo + status badge (cyan = 3D on, white = connected 2D, orange = monitor not answering).</summary>

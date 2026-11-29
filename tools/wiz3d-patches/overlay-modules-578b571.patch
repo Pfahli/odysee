@@ -1,0 +1,271 @@
+diff --git a/S3DAPI/ReadData.cpp b/S3DAPI/ReadData.cpp
+index d91b8ee..a2f9655 100644
+--- a/S3DAPI/ReadData.cpp
++++ b/S3DAPI/ReadData.cpp
+@@ -1237,6 +1237,17 @@ void ReadProfilePart2Data(TiXmlNode* node)
+ 			if (matName)
+ 				g_ProfileData.AdditionalMatrixName.push_back(std::string(matName));
+ 		}
++		else if ( strcmp( itemElement->Value(), "OverlayModule" ) == 0 )
++		{
++			// <OverlayModule Value="socialclub.dll"/>: an overlay DLL whose own device and swap chain stay unwrapped.
++			const char* modName = itemElement->Attribute("Value");
++			if (modName && *modName)
++			{
++				wchar_t w[MAX_PATH] = {};
++				MultiByteToWideChar(CP_UTF8, 0, modName, -1, w, MAX_PATH);
++				g_ProfileData.OverlayModules.push_back(std::wstring(w));
++			}
++		}
+ 		else if ( strcmp( itemElement->Value(), "ShaderPatch" ) == 0 )
+ 		{
+ 			// 0.4.1 ShaderPatch shorthand. Format:
+diff --git a/S3DAPI/ShaderProfileData.cpp b/S3DAPI/ShaderProfileData.cpp
+index cfa1a26..362bc49 100644
+--- a/S3DAPI/ShaderProfileData.cpp
++++ b/S3DAPI/ShaderProfileData.cpp
+@@ -18,6 +18,7 @@ void ProfileData::clear()
+ 	VSCRCData.clear();
+ 	PSCRCData.clear();
+ 	AdditionalMatrixName.clear();
++	OverlayModules.clear();
+ 	MonoRHWValues.clear();
+ 	FeatureEntries.clear();
+ }
+diff --git a/S3DAPI/ShaderProfileData.h b/S3DAPI/ShaderProfileData.h
+index 5189f48..d320780 100644
+--- a/S3DAPI/ShaderProfileData.h
++++ b/S3DAPI/ShaderProfileData.h
+@@ -209,6 +209,10 @@ public:
+ 	// <Profile> elements no other reader handles, by name, for the DX11 features; a repeat merges over (the profile over its <Engine>).
+ 	// Kept last: the DX9 wrapper reads this object across the DLL boundary, so the offsets above must not move.
+ 	std::map<std::string, std::map<std::string, std::string> >	FeatureEntries;
++	// <OverlayModule Value="socialclub.dll"/>: DLLs of overlays that draw over the game with a device and swap chain of
++	// their own (Rockstar's Social Club). Whatever they create stays real DirectX, never wrapped (wiz3D_IsOverlayCall).
++	// After FeatureEntries for the same reason: appended, the offsets other DLLs read stay where they were.
++	std::list<std::wstring>			OverlayModules;
+ 
+ 	void clear();
+ };
+diff --git a/S3DDriverSetup/Content/BaseProfile.xml b/S3DDriverSetup/Content/BaseProfile.xml
+index 5f2bf7c..c6cc68a 100644
+--- a/S3DDriverSetup/Content/BaseProfile.xml
++++ b/S3DDriverSetup/Content/BaseProfile.xml
+@@ -2456,6 +2456,9 @@
+ 	</Profile>
+ 	<Profile Name="GTA V">
+ 		<File Name="GTA5.exe" />
++		<!-- Rockstar's Social Club overlay draws with a device and swap chain of its own: keep them unwrapped (wrapped, GTA V
++			crashed seconds after start in socialclub.dll -> d3d11) -->
++		<OverlayModule Value="socialclub.dll" />
+ 		<!-- Constant buffers are filled long before their draw, and cables project in the domain shader: patch each for the
+ 			shader about to read it -->
+ 		<PatchConstantsAtDraw Value="1"/>
+diff --git a/S3DWrapper10/DXGIFactoryWrapper.cpp b/S3DWrapper10/DXGIFactoryWrapper.cpp
+index bea7c4e..f315b98 100644
+--- a/S3DWrapper10/DXGIFactoryWrapper.cpp
++++ b/S3DWrapper10/DXGIFactoryWrapper.cpp
+@@ -89,6 +89,15 @@ bool InitAQBS( IDXGIDevice* pDXGIDevice )
+ 	return bResult;
+ }
+ 
++// ---------------------------------------------------------------------------
++// Overlays that create their own swap chain on the game's device (Rockstar's
++// Social Club: a 0x0 windowed swap chain for its overlay window) must not be
++// mapped onto the game's D3DDeviceWrapper: MapDXGISwapChain attached it to
++// g_pLastD3DDevice and GTA V crashed seconds later in socialclub.dll -> d3d11.
++// A caller is an overlay when one of these modules is on the call stack.
++// ---------------------------------------------------------------------------
++static bool CalledFromOverlay() { return wiz3D_IsOverlayCall(); }   // the profile's <OverlayModule> list (proxy_factory.cpp)
++
+ STDMETHODIMP CreateSwapChain( IDXGIFactory* This, IUnknown *pDevice, DXGI_SWAP_CHAIN_DESC *pDesc, IDXGISwapChain **ppSwapChain )
+ {
+ 	DEBUG_TRACE1(_T("CreateSwapChain(): ENTER\n"));
+@@ -105,7 +114,10 @@ STDMETHODIMP CreateSwapChain( IDXGIFactory* This, IUnknown *pDevice, DXGI_SWAP_C
+ 	HRESULT hResult;
+ 	DXGI_SWAP_CHAIN_DESC *pOriginalSCDesc = pDesc;	// Keep pointer to the original (we'll provide that for GetDesc())
+ 
+-	if (IsInternalCall())
++	const bool overlay = !IsInternalCall() && CalledFromOverlay();
++	if (overlay)
++		WrapperLog("  Caller is an overlay (profile <OverlayModule>) -- real swap chain, not mapped to the game's device\n");
++	if (IsInternalCall() || overlay)
+ 	{
+ 		DEBUG_MESSAGE(_T("Creating swap chain(internal)"));
+ 		g_SwapChainMode = scCreating;
+@@ -581,7 +593,7 @@ STDMETHODIMP CreateSwapChainForHwnd(IDXGIFactory2* This, IUnknown* pDevice, HWND
+     IDXGIOutput* pRestrictToOutput,
+     IDXGISwapChain1** ppSwapChain)
+ {
+-    if (!WrapFactory2SwapChains())
++    if (!WrapFactory2SwapChains() || CalledFromOverlay())   // overlays (profile <OverlayModule>): see CalledFromOverlay
+         return Original_CreateSwapChainForHwnd(This, pDevice, hWnd, pDesc, pFullscreenDesc, pRestrictToOutput, ppSwapChain);
+     // Forced-windowed parity with the slot-10 CreateSwapChain path: when
+     // DisableFullscreenModeEmulation=0 (iZ3D legacy / shutter outputs need
+diff --git a/S3DWrapper10/Device11Proxy.cpp b/S3DWrapper10/Device11Proxy.cpp
+index 2888994..4e228ce 100644
+--- a/S3DWrapper10/Device11Proxy.cpp
++++ b/S3DWrapper10/Device11Proxy.cpp
+@@ -100,9 +100,19 @@ static PFN_GetImmediateContext1 s_origGetImmediateContext1 = nullptr;
+ static PFN_GetImmediateContext2 s_origGetImmediateContext2 = nullptr;
+ static PFN_GetImmediateContext3 s_origGetImmediateContext3 = nullptr;
+ 
++// Overlays drawing over the game (Rockstar's Social Club) keep the real context as well: handed the stereo context
++// proxy, Social Club's drawing tangled with the game's and GTA V waited forever on a GPU query (GetData) at its
++// loading screen. An overlay is on the call stack when one of these modules is.
++static bool OverlayOnStack() { return wiz3D_IsOverlayCall(); }   // the profile's <OverlayModule> list (proxy_factory.cpp)
++
+ // A call from this DLL keeps the real context: the wrapper's own passes (the output composite) asked the real device
+-// for it and must not run through the proxy.
++// for it and must not run through the proxy. So does a call from an overlay (OverlayOnStack).
++static bool CalledFromThisModuleImpl(const void* returnAddress);
+ static bool CalledFromThisModule(const void* returnAddress)
++{
++    return CalledFromThisModuleImpl(returnAddress) || OverlayOnStack();
++}
++static bool CalledFromThisModuleImpl(const void* returnAddress)
+ {
+     static const BYTE* s_base = nullptr;
+     static SIZE_T      s_size = 0;
+diff --git a/S3DWrapper10/S3DWrapperD3D10.def b/S3DWrapper10/S3DWrapperD3D10.def
+index 0bd56b6..f2c7f07 100644
+--- a/S3DWrapper10/S3DWrapperD3D10.def
++++ b/S3DWrapper10/S3DWrapperD3D10.def
+@@ -11,6 +11,7 @@ EXPORTS
+     wiz3D_WrapSwapChain								@9 PRIVATE
+     wiz3D_WrapD3D10Device							@10 PRIVATE
+     wiz3D_WrapD3D10SwapChain						@11 PRIVATE
++    wiz3D_IsOverlayCall								@22 PRIVATE
+     ; NVAPI bridge: NvApiProxy.dll resolves these by name via GetProcAddress
+     ; (matches S3DWrapperD3D9.dll's export surface so one proxy serves both).
+     Wiz3D_GetStereoActive							@13
+diff --git a/S3DWrapper10/proxy_factory.cpp b/S3DWrapper10/proxy_factory.cpp
+index 26a7c1d..8def71e 100644
+--- a/S3DWrapper10/proxy_factory.cpp
++++ b/S3DWrapper10/proxy_factory.cpp
+@@ -9,6 +9,7 @@
+ 
+ #include "StdAfx.h"
+ #include "proxy_factory.h"
++#include "../S3DAPI/ShaderProfileData.h"   // g_ProfileData.OverlayModules (wiz3D_IsOverlayCall)
+ #include "Device11Proxy.h"
+ #include "Context11Proxy.h"
+ #include "Texture2D11Proxy.h"
+@@ -450,3 +451,27 @@ void wiz3D_EmulateFullscreen10(IDXGISwapChain* pSwapChain)
+     static_cast<wiz3d::SwapChain10Proxy*>(static_cast<IDXGISwapChain*>(ours))->EmulateFullscreen();
+     ours->Release();
+ }
++
++extern "C" __declspec(dllexport) bool wiz3D_IsOverlayCall()
++{
++    static LONG s_lastCount = -1;
++    const LONG count = (LONG)g_ProfileData.OverlayModules.size();
++    if (InterlockedExchange(&s_lastCount, count) != count)
++        DDILog("wiz3D_IsOverlayCall: %ld overlay module(s) in the profile\n", count);
++    if (g_ProfileData.OverlayModules.empty()) return false;
++    void* frames[48];
++    const USHORT n = RtlCaptureStackBackTrace(1, 48, frames, nullptr);
++    for (const std::wstring& name : g_ProfileData.OverlayModules)
++    {
++        HMODULE hOverlay = GetModuleHandleW(name.c_str());
++        if (!hOverlay) continue;
++        for (USHORT i = 0; i < n; i++)
++        {
++            HMODULE hFrame = nullptr;
++            if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
++                                   reinterpret_cast<LPCWSTR>(frames[i]), &hFrame) && hFrame == hOverlay)
++                return true;
++        }
++    }
++    return false;
++}
+diff --git a/S3DWrapper10/proxy_factory.h b/S3DWrapper10/proxy_factory.h
+index f6c7535..6fc3d95 100644
+--- a/S3DWrapper10/proxy_factory.h
++++ b/S3DWrapper10/proxy_factory.h
+@@ -167,3 +167,9 @@ wiz3D_WrapD3D10Device(void** ppDeviceInOut);
+ // DXGIFactoryWrapper.cpp invokes this for the two-call path too.
+ extern "C" __declspec(dllexport) void
+ wiz3D_WrapD3D10SwapChain(void** ppSwapChainInOut, void* pWrappedDevice);
++
++// True when the current call comes from an overlay listed in the game's profile (<OverlayModule Value="socialclub.dll"/>,
++// ProfileData::OverlayModules): one of those DLLs is on the call stack. Such overlays draw over the game with a device and
++// swap chain of their own; wrapped as stereo objects (and mapped onto the game's device) Rockstar's Social Club crashed
++// GTA V. Used by the factory/device hooks here and, through the export, by the d3d11 / dxgi proxies.
++extern "C" __declspec(dllexport) bool wiz3D_IsOverlayCall();
+diff --git a/wiz3D-proxy/d3d11/dllmain.cpp b/wiz3D-proxy/d3d11/dllmain.cpp
+index 6b881fb..869d9fc 100644
+--- a/wiz3D-proxy/d3d11/dllmain.cpp
++++ b/wiz3D-proxy/d3d11/dllmain.cpp
+@@ -208,6 +208,22 @@ static void LogCaller(const char* what, void* ret, int depth)
+         (unsigned long long)((char*)ret - (char*)m));
+ }
+ 
++// Overlays that draw over the game with a device of their own (Rockstar's
++// Social Club: D3D11CreateDeviceAndSwapChain for its overlay window) get the
++// real device, not a stereo Device11Proxy: drawing its overlay through the
++// wrapped device crashed GTA V seconds after start. An overlay is on the call
++// stack when one of these modules is.
++static bool OverlayOnStack(void)
++{
++    // the wrapper decides from the game profile's <OverlayModule> list (wiz3D_IsOverlayCall); no wrapper, no overlays
++    typedef bool (*PFN_IsOverlayCall)();
++    static PFN_IsOverlayCall pfn = nullptr;
++    if (!pfn)
++        if (HMODULE hWrap = GetModuleHandleW(L"S3DWrapperD3D10.dll"))
++            pfn = (PFN_IsOverlayCall)GetProcAddress(hWrap, "wiz3D_IsOverlayCall");
++    return pfn && pfn();
++}
++
+ extern "C" __declspec(dllexport) HRESULT WINAPI D3D11CreateDevice(
+     void* pAdapter, int DriverType, HMODULE Software, UINT Flags,
+     const void* pFeatureLevels, UINT FeatureLevels, UINT SDKVersion,
+@@ -234,7 +250,11 @@ extern "C" __declspec(dllexport) HRESULT WINAPI D3D11CreateDevice(
+     --t_createDeviceDepth;
+     Log("  D3D11CreateDevice returned 0x%08lX, *ppDevice=%p\n",
+         hr, ppDevice ? *ppDevice : nullptr);
+-    if (SUCCEEDED(hr)) MaybeWrapDeviceAndContext(ppDevice, ppImmediateContext);
++    if (SUCCEEDED(hr))
++    {
++        if (OverlayOnStack()) Log("  caller is an overlay (profile <OverlayModule>): real device, not wrapped\n");
++        else MaybeWrapDeviceAndContext(ppDevice, ppImmediateContext);
++    }
+     return hr;
+ }
+ 
+@@ -254,6 +274,11 @@ extern "C" __declspec(dllexport) HRESULT WINAPI D3D11CreateDeviceAndSwapChain(
+                    ppDevice, pFeatureLevel, ppImmediateContext);
+     Log("  D3D11CreateDeviceAndSwapChain returned 0x%08lX, *ppSwapChain=%p, *ppDevice=%p\n",
+         hr, ppSwapChain ? *ppSwapChain : nullptr, ppDevice ? *ppDevice : nullptr);
++    if (SUCCEEDED(hr) && OverlayOnStack())
++    {
++        Log("  caller is an overlay (profile <OverlayModule>): real device and swap chain, not wrapped\n");
++        return hr;
++    }
+     if (SUCCEEDED(hr))
+     {
+         MaybeWrapDeviceAndContext(ppDevice, ppImmediateContext);
+diff --git a/wiz3D-proxy/dxgi/dllmain.cpp b/wiz3D-proxy/dxgi/dllmain.cpp
+index 2def44e..c836470 100644
+--- a/wiz3D-proxy/dxgi/dllmain.cpp
++++ b/wiz3D-proxy/dxgi/dllmain.cpp
+@@ -408,6 +408,19 @@ static bool CallerIsDiagnosticShim(void* returnAddr)
+         for (WCHAR* p = lower; *p; ++p) if (*p >= L'A' && *p <= L'Z') *p += 32;
+         if (wcsstr(lower, L"\\windows\\")) return true;
+     }
++    // Overlays with a device of their own (the game profile's <OverlayModule>
++    // list, e.g. Rockstar's Social Club, which draws its overlay window through
++    // D3D11CreateDeviceAndSwapChain and its own factories): real DXGI, never
++    // the stereo wrapper -- wrapped, Social Club crashed GTA V seconds after
++    // start. The wrapper checks the whole call stack (wiz3D_IsOverlayCall),
++    // since the factory is often created inside d3d11.dll on the overlay's behalf.
++    {
++        typedef bool (*PFN_IsOverlayCall)();
++        static PFN_IsOverlayCall pfn = NULL;
++        if (!pfn && g_hWrapper)
++            pfn = (PFN_IsOverlayCall)GetProcAddress(g_hWrapper, "wiz3D_IsOverlayCall");
++        if (pfn && pfn()) return true;
++    }
+     return false;
+ }
+ 

@@ -44,6 +44,10 @@ namespace OdySee.Convert
         public LibraryStyle Style = LibraryStyle.Rows;
         /// <summary>Head tracking: the background world follows the head as through a window (needs the SR eye tracking).</summary>
         public bool HeadTracking = true;
+        /// <summary>How strongly the interface stands out in 3D: every element's depth times this (1 = as designed, 0 = flat).</summary>
+        public volatile float Depth = 1f;
+        /// <summary>The screen plane: added to every element's depth in 1/1000 of the width (positive = the whole interface comes out of the screen).</summary>
+        public volatile float Convergence = 0f;
         /// <summary>Turns a backdrop into 3D: returns a depth map (bytes, 255 = near) for a BGRA picture, or null. Runs on a worker thread.</summary>
         public Func<byte[], int, int, (byte[] d, int w, int h)?> BackdropDepth;
         /// <summary>Without weaving: show one eye (-1 / 1) instead of the centre view (for checks and snapshots).</summary>
@@ -123,6 +127,9 @@ namespace OdySee.Convert
         private int _fr, _fi;
         private readonly Gamepad _pad = new Gamepad();   // controller: D-pad / stick, A play, B close, LB/RB page
 
+        /// <summary>The view's options (depth and convergence can be changed while it runs).</summary>
+        public LibraryOptions Options => _opt;
+
         public LibraryView(LibraryOptions opt) { _opt = opt; _fr = Math.Clamp(opt.FocusRow, 0, Math.Max(0, opt.Rows.Count - 1)); _fi = opt.FocusIndex; ClampFocus(); }
 
         public void Start() { _stop = false; _thread = new Thread(Run) { IsBackground = true, Name = "OdySee library" }; _thread.SetApartmentState(ApartmentState.STA); _thread.Start(); }
@@ -171,6 +178,11 @@ namespace OdySee.Convert
         private float _scrollRow, _focusAnim;
         private readonly Dictionary<int, float> _scrollX = new();
         private LibraryItem _heroItem, _heroPrev; private float _heroFade = 1;
+        /// <summary>
+        /// The previous title's backdrop under the cross-fade: kept while the focused one has (or still loads) its own, faded out
+        /// when it has none (Minecraft without Steam art: the plain background, not the game before it).
+        /// </summary>
+        private float PrevBackAlpha => _heroItem == null || _heroItem.BackSrv != IntPtr.Zero || _heroItem.BackState is -1 or 1 ? 1 : 1 - _heroFade;
         private int _heroFor = -1;
         private int _mouseX = -1, _mouseY = -1; private bool _inside; private double _lastMouseMove, _edgeNext;
         private readonly List<(LibraryItem item, int row, int idx, float x0, float y0, float x1, float y1)> _hits = new();
@@ -322,12 +334,21 @@ float4 PS(V i) : SV_Target
         u = i.uv.x + Col.x * (Col.y + (1 - dd) * Col.z);
         float3 c = Tex.SampleLevel(Lin, float2(u, i.uv.y), 0).rgb; return float4(c, 1) * cov * a;
     }
-    if (kind == 8) { float3 c = 0; [unroll] for (int y = -3; y <= 3; y++) [unroll] for (int x = -3; x <= 3; x++) c += Tex.SampleLevel(Lin, i.uv + float2(x * P1.x, y * P1.y) / 3, 0).rgb; return float4(c / 49, 1) * cov * a; }   // frosted glass
+    if (kind == 8) { float3 c = 0; float ws = 0; [unroll] for (int y = -6; y <= 6; y++) [unroll] for (int x = -6; x <= 6; x++) { float w = exp(-(x * x + y * y) / 18.0); c += Tex.SampleLevel(Lin, i.uv + float2(x * P1.x, y * P1.y) / 6, 0).rgb * w; ws += w; } return float4(c / ws, 1) * cov * a; }   // frosted glass: Gaussian, close taps (a sparse box showed edges behind it as stripes)
     if (kind == 7) { float4 c = Tex.SampleLevel(Lin, i.uv, 0); return float4(c.rgb * c.a, c.a) * a; }   // logo: straight alpha
     if (kind == 1) return float4(Col.rgb, 1) * Col.a * cov * a;
     if (kind == 2) { float t = Tex.SampleLevel(Lin, i.uv, 0).g; return float4(Col.rgb, 1) * t * Col.a * a; }
     if (kind == 3) { float t = P1.x > 0.5 ? i.lp.y : 1 - i.lp.x; float g = smoothstep(P1.y, P1.z, t); return float4(Col.rgb, 1) * g * Col.a * a; }
     if (kind == 4) { float r = saturate(0.5 - (abs(d + P1.y * 0.5) - P1.y * 0.5) / aa); return float4(Col.rgb, 1) * r * Col.a * a; }
+    if (kind == 9)
+    {
+        // pointing hand (over something clickable): index finger up, palm, thumb; white with a dark rim like the arrow
+        float s9 = size.y, l = i.lp.y;
+        float dh = min(min(SdRound(i.lp - float2(0.36, 0.30), float2(0.085, 0.27), 0.085), SdRound(i.lp - float2(0.55, 0.70), float2(0.27, 0.25), 0.12)),
+                       SdRound(i.lp - float2(0.21, 0.63), float2(0.08, 0.15), 0.08)) * s9;
+        float4 o9 = float4(0, 0, 0, 1) * saturate(0.5 - (dh - s9 * 0.07) / aa) * 0.95;
+        return lerp(o9, float4(1, 1, 1, 1), saturate(0.5 - dh / aa)) * a;
+    }
     // 5: cursor (arrow inside the rectangle, tip at the top left)
     float2 q = i.lp * float2(1, size.y / max(size.x, 1e-5));
     float s = size.y;
@@ -418,6 +439,8 @@ float4 PS(V i) : SV_Target
                 }
                 if (!IsWindow(_hwnd)) break;
                 foreach (var a in Embedded && GetForegroundWindow() != GetAncestor(_hwnd, 2) ? new List<Gamepad.Action>() : _pad.Poll())   // embedded: only while OdySee is the active window
+                {
+                    var sig = FocusSig();
                     if (!PadFirst(a)) switch (a)
                     {
                         case Gamepad.Action.Up: Nav(-1, 0); break;
@@ -434,6 +457,8 @@ float4 PS(V i) : SV_Target
                         case Gamepad.Action.PrevSection: SwitchSection(-1); break;
                         case Gamepad.Action.NextSection: SwitchSection(1); break;
                     }
+                    PadSound(a, sig != FocusSig());
+                }
                 Update();
                 Render();
                 D3D.Present(_swap, 1, 0);
@@ -445,24 +470,12 @@ float4 PS(V i) : SV_Target
             switch (msg)
             {
                 case 0x100: // key down
-                    _padMode = false; _inputSeen = true;
-                    if (MenuKey((int)wp)) break;
-                    if (PageKey((int)wp)) break;
-                    switch ((int)wp)
-                    {
-                        case 0x25: Nav(0, -1); break; case 0x27: Nav(0, 1); break;
-                        case 0x26: Nav(-1, 0); break; case 0x28: Nav(1, 0); break;
-                        case 0x21: Page(-1); break; case 0x22: Page(1); break; case 0x09: SwitchSection(GetKeyState(0x10) < 0 ? -1 : 1); break;   // Tab / Shift+Tab: next / previous section
-                        case 0x53: NextStyle(); break;   // S: next layout
-                        case 0x0D: case 0x20: Play(); break;
-                        case 0x1B: case 0x08: if (!Embedded) _stop = true; break;
-                        case 0x7B: _snapshot = StereoConverter.PlayerSnapshotPath().Replace("player-", "library-"); break;
-                        case 0x57: NextWorld(); break;   // W: next background world
-                        case 0x49: case 0x5D: OpenItemPage(); break;   // I / the context menu key: the title's page
-                        case 0x44: Toggle3D(); break;    // D: 3D on / off
-                        case 0x24: _fi = 0; break; case 0x23: _fi = int.MaxValue; ClampFocus(); break;
-                    }
+                {
+                    var sig = FocusSig();
+                    KeyDown((int)wp);
+                    KeySound((int)wp, sig != FocusSig());
                     break;
+                }
                 case 0x200: // mouse move: focus follows the pointer
                 {
                     long l = lp.ToInt64(); int mx = (short)(l & 0xFFFF), my = (short)((l >> 16) & 0xFFFF);
@@ -474,7 +487,7 @@ float4 PS(V i) : SV_Target
                     break;
                 }
                 case 0x203: { long l = lp.ToInt64(); if (WindowBarClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF), true)) break; break; }
-                case 0x201: { long l = lp.ToInt64(); _padMode = false; if (Embedded) SetFocus(_hwnd); if (EdgeClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) break; if (!_menuOpen && TopBarClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) break; if (WindowBarClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF), false)) break; if (MenuClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) break; if (!HitToggle((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF)) && PageClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) break; if (HitToggle((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) { Toggle3D(); break; } var h = Hit((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF)); if (h != null) { _fr = h.Value.row; _fi = h.Value.idx; Play(); } break; }
+                case 0x201: { long l = lp.ToInt64(); _padMode = false; if (Embedded) SetFocus(_hwnd); if (EdgeClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) break; if (!_menuOpen && TopBarClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) break; if (WindowBarClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF), false)) break; if (!_menuOpen && HitInfo((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) { ToggleHints(); break; } if (MenuClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) break; if (!HitToggle((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF)) && PageClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) break; if (HitToggle((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) { Toggle3D(); break; } var h = Hit((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF)); if (h != null) { _fr = h.Value.row; _fi = h.Value.idx; Play(); } break; }
                 case 0x204: { long l = lp.ToInt64(); _padMode = false; if (_menuOpen) break; if (PageOpen) { PageBack(); break; } var h = Hit((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF)); if (h != null) { _fr = h.Value.row; _fi = h.Value.idx; OpenItemPage(); } break; }   // right click: the title's page
                 case 0x20A: { int delta = (short)((wp.ToInt64() >> 16) & 0xFFFF); if (PageOpen) { PageWheel(delta); break; } bool shift = (wp.ToInt64() & 0x4) != 0; if (shift) Nav(0, delta > 0 ? -1 : 1); else Nav(delta > 0 ? -1 : 1, 0); break; }
                 case 0x20E: { int delta = (short)((wp.ToInt64() >> 16) & 0xFFFF); Move(0, delta > 0 ? 1 : -1); break; } // horizontal wheel / tilt
@@ -579,7 +592,7 @@ float4 PS(V i) : SV_Target
             // pointer (3D cursor when woven)
             GetCursorPos(out var sp); var cp = sp; ScreenToClient(_hwnd, ref cp);
             _inside = cp.X >= 0 && cp.Y >= 0 && cp.X < _outW && cp.Y < _outH && WindowFromPoint(sp) == _hwnd;
-            if (_inside) { _mouseX = cp.X; _mouseY = cp.Y; if (!Embedded) SetCursor(IntPtr.Zero); else EmbeddedCursor(cp.X, cp.Y); }   // embedded: the Windows pointer (resize arrows at the edges)
+            if (_inside) { _mouseX = cp.X; _mouseY = cp.Y; if (!Embedded) { SetCursor(IntPtr.Zero); _cursorHand = Clickable(cp.X, cp.Y); } else EmbeddedCursor(cp.X, cp.Y); }   // embedded: the Windows pointer (resize arrows at the edges)
             // edges: resting the pointer at the left / right edge of the rows, or above them, moves on (hand pointer, no wheel)
             UpdateStyles(dt);
             UpdateHead(dt);
@@ -640,17 +653,29 @@ float4 PS(V i) : SV_Target
             {
                 var title = Gdi.Font(118, 700, Gdi.Display); var body = Gdi.Font(40, 400, Gdi.Body);
                 Gdi.Select(dc, title); Gdi.Tracking(dc, -2); Gdi.Text(dc, it.Title ?? "", 0, 0, HeroW, 150, 0x24 | 0x8000);
-                // the meta line gets smaller until it fits (a long genre was cut off: the ellipsis does not count the letter spacing)
-                string m = (it.Meta ?? "").ToUpperInvariant();
-                int mpx = 38; IntPtr meta;
+                // the meta line as tags: each part in its own soft pill, as written; smaller until the row fits
+                var parts = (it.Meta ?? "").Split('·', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(p => p.Length > 0).ToList();
+                int mpx = 32; IntPtr meta; int padX = 0, gap = 0, tagH = 0; var widths = new List<int>();
                 while (true)
                 {
-                    meta = Gdi.Font(mpx, 600, Gdi.Label); Gdi.Select(dc, meta); Gdi.Tracking(dc, 2);
-                    if (mpx <= 26 || Gdi.Measure(dc, m) + 2 * m.Length <= HeroW - 8) break;
+                    meta = Gdi.Font(mpx, 500, Gdi.Label); Gdi.Select(dc, meta); Gdi.Tracking(dc, 0);
+                    padX = mpx * 3 / 4; gap = mpx / 3; tagH = mpx * 3 / 2 + 8;
+                    widths = parts.Select(p => Gdi.Measure(dc, p) + 2 * padX).ToList();
+                    if (mpx <= 22 || widths.Sum() + gap * Math.Max(0, parts.Count - 1) <= HeroW - 8) break;
                     Gdi.Select(dc, title); Gdi.Delete(meta); mpx -= 2;
                 }
-                Gdi.Text(dc, m, 0, 162, HeroW, 60, 0x24 | 0x8000); Gdi.Tracking(dc, 0);
-                Gdi.Select(dc, body); Gdi.Text(dc, it.Details ? "" : it.Overview ?? "", 0, 240, (int)(HeroW * 0.92), HeroH - 250, 0x10 | 0x4000 | 0x2000);
+                int tx = 0, ty = 162 + Math.Max(0, (60 - tagH) / 2);
+                for (int k = 0; k < parts.Count && tx < HeroW; k++)
+                {
+                    int tw = Math.Min(widths[k], HeroW - tx);
+                    Gdi.Pill(dc, tx, ty, tw, tagH, 0x2A2A2A, 0x2A2A2A);   // a soft fill, no outline
+                    Gdi.Text(dc, parts[k], tx, ty, tw, tagH, 0x1 | 0x4 | 0x20 | 0x8000);   // centred in the pill
+                    tx += tw + gap;
+                }
+                Gdi.Tracking(dc, 0);
+                // the rows leave room for about two lines above the first row: whole lines only, the last one ends in "…" when cut
+                int bodyH = _opt.Style == LibraryStyle.Rows ? 116 : HeroH - 250;
+                Gdi.Select(dc, body); Gdi.Text(dc, it.Details ? "" : it.Overview ?? "", 0, 240, (int)(HeroW * 0.92), bodyH, 0x10 | 0x2000 | 0x8000);
                 Gdi.Delete(title); Gdi.Delete(meta); Gdi.Delete(body);
             });
             fixed (byte* p = px) D3D.UpdateSubresource(_ctx, _heroText, p, HeroW * 4);
@@ -672,7 +697,7 @@ float4 PS(V i) : SV_Target
                 float mu = _mouseX / (float)_outW, mv = _mouseY / (float)_outH;
                 if (mu >= x0 && mu <= x1 && mv >= y0 && mv <= y1) _cursorDisp = disp;
             }
-            float sh = _side * disp;
+            float sh = _side * (disp * _opt.Depth + _opt.Convergence * 0.001f);   // the player's depth and screen plane
             if (D3D.Map(_ctx, _cb, D3D.MAP_WRITE_DISCARD, 0, out var m) < 0) return;
             float* p = (float*)m.pData;
             p[0] = x0 + sh; p[1] = y0; p[2] = x1 + sh; p[3] = y1;
@@ -695,7 +720,7 @@ float4 PS(V i) : SV_Target
             {
                 float k = (u1 - u0) / Math.Max(1e-4f, x1 - x0);       // screen width -> texture u
                 _srv2 = it.DepthSrv;
-                Quad(it.BackSrv, 6, x0, y0, x1, y1, 0, alpha, 0, _side, 0.0015f * k, 0.0065f * k, 1, u0, v0, u1, v1);
+                Quad(it.BackSrv, 6, x0, y0, x1, y1, 0, alpha, 0, _side, 0.0015f * k * _opt.Depth, 0.0065f * k * _opt.Depth, 1, u0, v0, u1, v1);
                 _srv2 = IntPtr.Zero;
             }
             DrawClip(it, x0, y0, x1, y1, alpha);                       // the playing clip over the still picture
@@ -773,7 +798,7 @@ float4 PS(V i) : SV_Target
                 if (_opt.World >= LibraryWorld.Moon)
                 {
                     // the world, rendered for this eye with its own camera, then the tiles on top (UI pipeline again)
-                    _worldR.Draw(_ctx, _opt.World, _side, (float)_clock.Elapsed.TotalSeconds, vw / _outH, _headX, _headY);
+                    _worldR.Draw(_ctx, _opt.World, _side * _opt.Depth, (float)_clock.Elapsed.TotalSeconds, vw / _outH, _headX, _headY);
                     D3D.OMSetBlendState(_ctx, _blend);
                     D3D.IASetInputLayout(_ctx, IntPtr.Zero); D3D.IASetTopology(_ctx, 4);
                     D3D.VSSetShader(_ctx, _vs); D3D.PSSetShader(_ctx, _ps); D3D.PSSetSampler(_ctx, _sampler);
@@ -819,7 +844,7 @@ float4 PS(V i) : SV_Target
             }
             bool world = _opt.World >= LibraryWorld.Moon;
             float backA = world ? 0.45f : 1, shadeA = world ? 0.55f : 1;   // over a 3D world the film backdrop is translucent
-            Back(_heroPrev, backA);
+            Back(_heroPrev, PrevBackAlpha * backA);
             Back(_heroItem, _heroFade * backA);
             // shading: left for the text, bottom into the rows
             Quad(IntPtr.Zero, 3, -0.01f, 0, 0.75f, heroB, -0.0025f, shadeA, 0, 0.02f, 0.025f, 0.035f, 0.92f, g0: 0, g1: 0.0f, g2: 1f);
@@ -865,6 +890,62 @@ float4 PS(V i) : SV_Target
             }
         }
 
+        /// <summary>A key pressed in the view (arrows, Enter, Esc, Tab, the letter keys).</summary>
+        private void KeyDown(int key)
+        {
+            _padMode = false; _inputSeen = true;
+            if (MenuKey(key)) return;
+            if (PageKey(key)) return;
+            switch (key)
+            {
+                case 0x25: Nav(0, -1); break; case 0x27: Nav(0, 1); break;
+                case 0x26: Nav(-1, 0); break; case 0x28: Nav(1, 0); break;
+                case 0x21: Page(-1); break; case 0x22: Page(1); break; case 0x09: SwitchSection(GetKeyState(0x10) < 0 ? -1 : 1); break;   // Tab / Shift+Tab: next / previous section
+                case 0x53: NextStyle(); break;   // S: next layout
+                case 0x70: ToggleHints(); break;   // F1: the shortcuts on / off
+                case 0x0D: case 0x20: Play(); break;
+                case 0x1B: case 0x08: if (!Embedded) _stop = true; break;
+                case 0x7B: _snapshot = StereoConverter.PlayerSnapshotPath().Replace("player-", "library-"); break;
+                case 0x57: NextWorld(); break;   // W: next background world
+                case 0x49: case 0x5D: OpenItemPage(); break;   // I / the context menu key: the title's page
+                case 0x44: Toggle3D(); break;    // D: 3D on / off
+                case 0x24: _fi = 0; break; case 0x23: _fi = int.MaxValue; ClampFocus(); break;
+            }
+        }
+
+        // ---------------------------------------------------------------- navigation sounds (controller and keyboard)
+        /// <summary>Where the focus is (rows, menu, page, section): a move that leaves it unchanged hit the end.</summary>
+        private string FocusSig() => $"{_fr}|{_fi}|{_menuOpen}|{_menuSel}|{_menuSettings}|{PageOpen}|{_pageRow}|{_pageSub}|{_opt.Section}";
+
+        private static void KeySound(int key, bool moved)
+        {
+            switch (key)
+            {
+                case 0x25: case 0x26: case 0x27: case 0x28: case 0x21: case 0x22: case 0x24: case 0x23:
+                    UiSounds.Play(moved ? UiSounds.Kind.Move : UiSounds.Kind.Bump); break;
+                case 0x0D: case 0x20: case 0x49: case 0x5D: case 0x53: case 0x57: UiSounds.Play(UiSounds.Kind.Select); break;
+                case 0x1B: case 0x08: UiSounds.Play(UiSounds.Kind.Back); break;
+                case 0x09: UiSounds.Play(UiSounds.Kind.Section); break;
+                case 0x4D: UiSounds.Play(UiSounds.Kind.Menu); break;
+                case 0x44: UiSounds.Play(UiSounds.Kind.Toggle3D); break;
+            }
+        }
+
+        private static void PadSound(Gamepad.Action a, bool moved)
+        {
+            switch (a)
+            {
+                case Gamepad.Action.Up: case Gamepad.Action.Down: case Gamepad.Action.Left: case Gamepad.Action.Right:
+                case Gamepad.Action.PageLeft: case Gamepad.Action.PageRight:
+                    UiSounds.Play(moved ? UiSounds.Kind.Move : UiSounds.Kind.Bump); break;
+                case Gamepad.Action.Accept: case Gamepad.Action.Menu: case Gamepad.Action.Style: UiSounds.Play(UiSounds.Kind.Select); break;
+                case Gamepad.Action.Back: UiSounds.Play(UiSounds.Kind.Back); break;
+                case Gamepad.Action.PrevSection: case Gamepad.Action.NextSection: UiSounds.Play(UiSounds.Kind.Section); break;
+                case Gamepad.Action.OpenMenu: UiSounds.Play(UiSounds.Kind.Menu); break;
+                case Gamepad.Action.Toggle3D: UiSounds.Play(UiSounds.Kind.Toggle3D); break;
+            }
+        }
+
         /// <summary>Hint (top right) and the 3D cursor: the same in every layout.</summary>
         private void DrawOverlay()
         {
@@ -874,15 +955,18 @@ float4 PS(V i) : SV_Target
                 float lh = 0.028f, lw = lh * (1024f / LabelH) / A; int n = _opt.Rows.Count;
                 if (_hintSrv != IntPtr.Zero) DrawHint();
                 else Quad(_labelsSrv, 2, 1 - Margin - lw, 0.04f, 1 - Margin, 0.04f + lh, 0, 0.6f, 0, 1, 1, 1, 1, 0, n * LabelH / (float)(LabelH * (n + 1)), 1, 1);
+                DrawButtonGlass();
                 DrawTopBar();
                 DrawMenu();
                 DrawWindowBar();
+                DrawStatus();
             }
             // 3D cursor (woven), just in front of the screen while the mouse moves
             if (!Embedded && _inside && _clock.Elapsed.TotalSeconds - _lastMouseMove < 3)   // the Windows pointer is hidden over the view: ours, in 2D and 3D
             {
                 float u = _mouseX / (float)_outW, v = _mouseY / (float)_outH, s = 0.03f;
-                Quad(IntPtr.Zero, 5, u, v, u + s / A, v + s, Math.Max(0.002f, _cursorDisp + 0.0015f), 1);
+                if (_cursorHand) { u -= 0.36f * s / A; v -= 0.03f * s; }   // the hand: fingertip on the pointer
+                Quad(IntPtr.Zero, _cursorHand ? 9 : 5, u, v, u + s / A, v + s, Math.Max(0.002f, _cursorDisp + 0.0015f), 1);
             }
         }
 
@@ -918,17 +1002,61 @@ float4 PS(V i) : SV_Target
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int DrawTextW(IntPtr dc, string s, int n, ref D3D.RECT r, uint f);
         [StructLayout(LayoutKind.Sequential)] private struct BITMAPINFOHEADER { public int biSize, biWidth, biHeight; public short biPlanes, biBitCount; public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant; }
 
-        public static IntPtr Font(int px, int weight, string face) => CreateFontW(-px, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5 /* CLEARTYPE_NATURAL */, 0, face);
+        [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] private static extern int AddFontResourceExW(string path, uint fl, IntPtr res);
+
+        /// <summary>OdySee's own type (OFL, Assets/Fonts): Outfit for titles and labels, Manrope for text; only for this process (FR_PRIVATE).</summary>
+        public static readonly bool OwnFonts = LoadOwnFonts();
+        private static bool LoadOwnFonts()
+        {
+            try
+            {
+                string dir = System.IO.Path.Combine(AppContext.BaseDirectory, "fonts");
+                int n = 0;
+                foreach (var f in new[] { "Outfit.ttf", "Manrope.ttf" }) { string p = System.IO.Path.Combine(dir, f); if (System.IO.File.Exists(p) && AddFontResourceExW(p, 0x10 /* FR_PRIVATE */, IntPtr.Zero) > 0) n++; }
+                return n == 2;
+            }
+            catch { return false; }
+        }
+
+        private static readonly string[] Weights = { "Thin", "ExtraLight", "Light", "Regular", "Medium", "SemiBold", "Bold", "ExtraBold", "Black" };
+
+        /// <summary>
+        /// GDI picks only Regular and Bold of a variable font by weight; the other weights are reached by the named instance
+        /// ("Outfit SemiBold"), at weight 400 so GDI does not embolden them on top.
+        /// </summary>
+        private static string Instance(string face, ref int weight)
+        {
+            if (!OwnFonts || face is not ("Outfit" or "Manrope")) return face;
+            int k = Math.Clamp((weight + 50) / 100 - 1, 0, 8);
+            if (face == "Manrope") k = Math.Clamp(k, 1, 7);            // Manrope: ExtraLight .. ExtraBold
+            weight = 400;
+            return face + " " + Weights[k];
+        }
+
+        public static IntPtr Font(int px, int weight, string face, uint quality = 5 /* CLEARTYPE_NATURAL */) { face = Instance(face, ref weight); return CreateFontW(-px, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, quality, 0, face); }
         [DllImport("gdi32.dll")] private static extern int SetTextCharacterExtra(IntPtr dc, int extra);
         /// <summary>Letter spacing in pixels (0 = normal).</summary>
         public static void Tracking(IntPtr dc, int px) => SetTextCharacterExtra(dc, px);
         // the library's type: large display titles, DIN-style labels in capitals, readable body text
-        public const string Display = "Segoe UI Variable Display", Label = "Bahnschrift", Body = "Segoe UI Variable Text";
+        public static string Display => OwnFonts ? "Outfit" : "Segoe UI Variable Display";
+        public static string Label => OwnFonts ? "Outfit" : "Bahnschrift";
+        public static string Body => OwnFonts ? "Manrope" : "Segoe UI Variable Text";
         public static void Select(IntPtr dc, IntPtr f) => SelectObject(dc, f);
         /// <summary>Width of a single line in the selected font (pixels).</summary>
         public static int Measure(IntPtr dc, string s) { var r = new D3D.RECT { Right = 10000, Bottom = 1000 }; DrawTextW(dc, s ?? "", -1, ref r, 0x400 | 0x20 | 0x800); return r.Right - r.Left; }
         public static void Delete(IntPtr f) => DeleteObject(f);
         public static void Text(IntPtr dc, string s, int x, int y, int w, int h, uint flags) { var r = new D3D.RECT { Left = x, Top = y, Right = x + w, Bottom = y + h }; DrawTextW(dc, s ?? "", -1, ref r, flags | 0x800); }
+        [DllImport("gdi32.dll")] private static extern IntPtr CreateSolidBrush(uint c);
+        [DllImport("gdi32.dll")] private static extern IntPtr CreatePen(int style, int width, uint c);
+        [DllImport("gdi32.dll")] private static extern bool RoundRect(IntPtr dc, int l, int t, int r, int b, int w, int h);
+        /// <summary>A pill (fully rounded rectangle) in coverage gray: <paramref name="fill"/> / <paramref name="border"/> are 0xRRGGBB (brighter = more opaque).</summary>
+        public static void Pill(IntPtr dc, int x, int y, int w, int h, uint fill, uint border)
+        {
+            IntPtr br = CreateSolidBrush(fill), pen = CreatePen(0, 2, border);
+            IntPtr ob = SelectObject(dc, br), op = SelectObject(dc, pen);
+            RoundRect(dc, x, y, x + w, y + h, h, h);
+            SelectObject(dc, ob); SelectObject(dc, op); DeleteObject(br); DeleteObject(pen);
+        }
 
         /// <summary>Renders into a w×h BGRA buffer; <paramref name="bg"/> = 0xRRGGBB background (0 = black, for coverage text).</summary>
         public static byte[] Render(int w, int h, Action<IntPtr> draw, uint bg = 0)

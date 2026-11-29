@@ -105,10 +105,11 @@ namespace OdySee.Games.Pipelines
             }
             var imports = GraphicsApis(exe);
             if (imports.Contains("d3d11.dll") || imports.Contains("dxgi.dll")) return (Kind.Dx11, ExeBits(exe), null, exe);
-            if (imports.Contains("d3d9.dll")) return (Kind.Dx9, ExeBits(exe), null, exe);
-            // games that load the API at run time (Guild Wars 2: LoadLibrary("d3d11.dll")) only mention it as a string
+            // games that load the API at run time (Guild Wars 2: LoadLibrary("d3d11.dll")) only mention it as a string. Checked
+            // before a d3d9 import: DirectX 11 games often import d3d9.dll only for the D3DPERF debug markers (GTA V)
             var text = MentionedDlls(exe);
             if (text.Contains("d3d11.dll") || text.Contains("dxgi.dll")) return (Kind.Dx11, ExeBits(exe), null, exe);
+            if (imports.Contains("d3d9.dll")) return (Kind.Dx9, ExeBits(exe), null, exe);
             if (text.Contains("d3d9.dll")) return (Kind.Dx9, ExeBits(exe), null, exe);
             return (imports.Count > 0 ? Kind.Other : Kind.Unknown, ExeBits(exe), null, exe);
         }

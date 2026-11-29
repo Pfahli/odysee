@@ -31,7 +31,7 @@ namespace OdySee.HubApp
             /// <summary>A hand-added game's Steam app id for artwork and rating (may be empty).</summary>
             public string ManualSteamId { get; init; }
             /// <summary>The Steam app id whose pictures and rating this game shows (null: none).</summary>
-            public string ArtSteamId => SteamId ?? (string.IsNullOrWhiteSpace(ManualSteamId) ? null : ManualSteamId.Trim());
+            public string ArtSteamId => SteamId ?? (string.IsNullOrWhiteSpace(ManualSteamId) ? Game.ArtSteamId : ManualSteamId.Trim());
             /// <summary>Where the chosen pictures are kept (SteamArt): the app id, or a key of its own for a game without one.</summary>
             public string ArtKey => ArtSteamId ?? (IsManual ? SteamArt.ManualKey(Game.LaunchExe) : SteamArt.ManualKey(Game.Key));
             /// <summary>Counts picture changes (the start page rebuilds its cards then).</summary>
@@ -49,7 +49,8 @@ namespace OdySee.HubApp
             public string LayerLabel => Lang.T(OdySee.Games.Compatibility.SupportInfo.Label(Support?.Layer ?? OdySee.Games.Compatibility.SupportLayer.Unknown));
             public string LayerGlyph => (Support?.Layer) switch
             {
-                OdySee.Games.Compatibility.SupportLayer.Native => "\uE735",
+                OdySee.Games.Compatibility.SupportLayer.Native or OdySee.Games.Compatibility.SupportLayer.BuiltIn => "\uE735",
+                OdySee.Games.Compatibility.SupportLayer.Wiz3D => "\uE7B3",
                 OdySee.Games.Compatibility.SupportLayer.Geo11 => "\uF158",
                 OdySee.Games.Compatibility.SupportLayer.Ogl3d or OdySee.Games.Compatibility.SupportLayer.Vk3d or OdySee.Games.Compatibility.SupportLayer.Dx12_3d => "\uE81E",
                 OdySee.Games.Compatibility.SupportLayer.Ai => "\uE82F",
@@ -57,7 +58,8 @@ namespace OdySee.HubApp
             };
             public System.Windows.Media.Brush LayerBrush => Brush((Support?.Layer) switch
             {
-                OdySee.Games.Compatibility.SupportLayer.Native => "#F5C542",
+                OdySee.Games.Compatibility.SupportLayer.Native or OdySee.Games.Compatibility.SupportLayer.BuiltIn => "#F5C542",
+                OdySee.Games.Compatibility.SupportLayer.Wiz3D => "#7CF29C",
                 OdySee.Games.Compatibility.SupportLayer.Geo11 => "#00E5F0",
                 OdySee.Games.Compatibility.SupportLayer.Ogl3d or OdySee.Games.Compatibility.SupportLayer.Vk3d or OdySee.Games.Compatibility.SupportLayer.Dx12_3d => "#A98BFF",
                 OdySee.Games.Compatibility.SupportLayer.Ai => "#8A94A6",
@@ -65,7 +67,8 @@ namespace OdySee.HubApp
             });
             public System.Windows.Media.Brush LayerBack => Brush((Support?.Layer) switch
             {
-                OdySee.Games.Compatibility.SupportLayer.Native => "#2AF5C542",
+                OdySee.Games.Compatibility.SupportLayer.Native or OdySee.Games.Compatibility.SupportLayer.BuiltIn => "#2AF5C542",
+                OdySee.Games.Compatibility.SupportLayer.Wiz3D => "#227CF29C",
                 OdySee.Games.Compatibility.SupportLayer.Geo11 => "#2200E5F0",
                 OdySee.Games.Compatibility.SupportLayer.Ogl3d or OdySee.Games.Compatibility.SupportLayer.Vk3d or OdySee.Games.Compatibility.SupportLayer.Dx12_3d => "#26A98BFF",
                 _ => "#1A8A94A6",
@@ -76,6 +79,8 @@ namespace OdySee.HubApp
             public string ReasonShort => Support?.Reason ?? "";
             public Visibility AntiCheatVisibility => Support?.AntiCheat == true ? Visibility.Visible : Visibility.Collapsed;
             public string AntiCheatName => Support?.AntiCheatName ?? "";
+            public Visibility StoryModeVisibility => Support?.StoryModeOnly == true ? Visibility.Visible : Visibility.Collapsed;
+            public Visibility AntiCheatIconVisibility => Support?.AntiCheat == true && Support?.StoryModeOnly != true ? Visibility.Visible : Visibility.Collapsed;
             private static System.Windows.Media.Brush Brush(string hex) { var b = (System.Windows.Media.SolidColorBrush)new System.Windows.Media.BrushConverter().ConvertFromString(hex); b.Freeze(); return b; }
         }
 
@@ -107,10 +112,24 @@ namespace OdySee.HubApp
             InitGameEdits();
             try { if (File.Exists(ToolsFile)) _tools = JsonSerializer.Deserialize<ToolSettings>(File.ReadAllText(ToolsFile)) ?? new ToolSettings(); } catch { }
             RefreshGeo11Status();
+            ChkWiz3dAuto.IsChecked = _cfg.Wiz3dAutoUpdate;
+            _ = Wiz3dAutoUpdateAsync();
             TxtGeo11Dir.Text = _tools.Geo11Dir; TxtGeo11Fixes.Text = _tools.Geo11FixLibrary; ChkCopySr.IsChecked = _tools.CopySrDlls;
             TxtReShadeDir.Text = _tools.ReShadeDir; TxtShaderDir.Text = _tools.ReShadeShaderDir; TxtAddonDir.Text = _tools.ReShadeAddonDir;
 
             foreach (var m in GameSession.RecoverCrashedSessions()) Log("crash recovery: " + m);
+            if (GameSession.AnyWaiting())
+            {
+                // a game from an interrupted session still runs: restore its folder once it has quit
+                var wait = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+                wait.Tick += async (_, _) =>
+                {
+                    if (await Task.Run(() => GameSession.AnyWaiting())) return;
+                    wait.Stop();
+                    foreach (var m in await Task.Run(() => GameSession.RecoverCrashedSessions())) Log("crash recovery: " + m);
+                };
+                wait.Start();
+            }
             ShowRuntime();
             ApplyGamesView();
             ScanGames_Click(null, null);
@@ -163,6 +182,23 @@ namespace OdySee.HubApp
                 string.Join(", ", rows.GroupBy(r => r.LayerLabel).Select(g => g.Count() + " " + g.Key)));
             FilterGames_Changed(null, null);
             GamesChangedForWindowView();
+            PlayFromCommandLine();
+        }
+
+        /// <summary>
+        /// --play "title": after the first scan, select the first game whose title contains it and start it as the Play button
+        /// would (the chosen layer, the session log, restore afterwards). For unattended checks of a game's 3D path.
+        /// </summary>
+        private async void PlayFromCommandLine()
+        {
+            string want = App.PlayOnStart; App.PlayOnStart = null;
+            if (string.IsNullOrWhiteSpace(want)) return;
+            var row = _rows.FirstOrDefault(r => r.Title?.Contains(want, StringComparison.OrdinalIgnoreCase) == true);
+            if (row == null) { Log("--play: no game matches \"" + want + "\""); return; }
+            LstGames.SelectedItem = row; LstGameTiles.SelectedItem = row;
+            await Task.Delay(1500);   // the selection fills the mode list
+            Log("--play: starting " + row.Title);
+            PlayGame_Click(null, null);
         }
 
         private void FilterGames_Changed(object sender, RoutedEventArgs e)
@@ -278,16 +314,20 @@ namespace OdySee.HubApp
                     if (l == OdySee.Games.Compatibility.SupportLayer.Ai) continue;   // added at the very end
                     var t = l switch
                     {
+                        OdySee.Games.Compatibility.SupportLayer.Wiz3D => StereoModeType.Wiz3D,
                         OdySee.Games.Compatibility.SupportLayer.Geo11 => StereoModeType.Geo11,
                         OdySee.Games.Compatibility.SupportLayer.Ogl3d => StereoModeType.Ogl3d,
                         OdySee.Games.Compatibility.SupportLayer.Vk3d => StereoModeType.Vk3d,
                         OdySee.Games.Compatibility.SupportLayer.Dx12_3d => StereoModeType.Dx12_3d,
+                        OdySee.Games.Compatibility.SupportLayer.SbsMod => StereoModeType.NativeSbs,
+                        OdySee.Games.Compatibility.SupportLayer.BuiltIn => StereoModeType.BuiltIn,
                         OdySee.Games.Compatibility.SupportLayer.Ai => StereoModeType.Ai2D,
                         _ => (StereoModeType?)null,
                     };
                     if (t == null) continue;
                     CmbMode.Items.Add(new ModeItem { Mode = new StereoMode { Type = t.Value }, Label = (l == row.Support.Layer ? "Recommended: " : "Alternative: ") + OdySee.Games.Compatibility.SupportInfo.Label(l) });
                 }
+            foreach (var (path, label) in Wiz3dRenderPaths(row)) CmbMode.Items.Add(new ModeItem { Mode = new StereoMode { Type = StereoModeType.Wiz3D, Fix = path }, Label = "wiz3D render path: " + label });
             if (row.Profile != null)
                 foreach (var m in row.Profile.Modes) CmbMode.Items.Add(new ModeItem { Mode = m, Label = "Profile: " + m.Type + (m.Tier != null ? " (" + m.Tier + ")" : "") + (m.Notes != null ? ", " + m.Notes : "") });
             CmbMode.Items.Add(new ModeItem { Mode = new StereoMode { Type = StereoModeType.ReshadeDepth, Shader = "Rendepth.fx" }, Label = "Generic: ReShade depth 3D (Rendepth)" });
@@ -319,7 +359,8 @@ namespace OdySee.HubApp
                 if (_cfg.GamesWindowsCursor.Contains(row.Game.Key)) mode.IniOverrides["Display"] = new Dictionary<string, string> { ["stereo_cursor"] = "0" };
                 else mode.IniOverrides.Remove("Display");
             }
-            return new GameSession(row.Game, row.Profile, mode, _tools, display, s => Dispatcher.BeginInvoke(new Action(() => Log("game: " + s))));
+            var lines = _sessionLines;
+            return new GameSession(row.Game, row.Profile, mode, _tools, display, s => { lock (lines) lines.Add(DateTime.Now.ToString("HH:mm:ss ") + s); Dispatcher.BeginInvoke(new Action(() => { Log("game: " + s); _startToast?.OnLog(s); })); });
         }
 
         private void CheckGame_Click(object sender, RoutedEventArgs e)
@@ -343,8 +384,9 @@ namespace OdySee.HubApp
             {
                 // last resort: start the game as it is and convert the screen with the AI depth converter
                 var exe = SelectedRow?.Exe; if (exe == null) { Log("game: exe not found"); return; }
+                var aiToast = new GameStartToast(SelectedRow?.Title, SelectedRow?.Cover, exe, false, null); aiToast.Show(); aiToast.LoadCover(SelectedRow?.ArtKey); aiToast.OnLog("starting ");
                 try { Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = true }); Log("game: started " + exe + " (AI 2D → 3D)"); }
-                catch (Exception ex) { Log("game: " + ex.Message); return; }
+                catch (Exception ex) { Log("game: " + ex.Message); aiToast.Failed(ex.Message); return; }
                 await Task.Delay(4000);
 #if HAS_ONNX
                 if (_conv == null) { CmbConvFormat.SelectedIndex = 0; ConvStart_Click(null, null); }
@@ -353,7 +395,22 @@ namespace OdySee.HubApp
             }
             if (Demo.On) { Log("demo mode: no game is started"); return; }
             IStereoDisplay display = _proxy != null ? new ProxyBackedDisplay(_proxy) : DisplayDetector.Detect();
+            _sessionLines = new List<string>();
             var s = BuildSession(display); if (s == null) return;
+            var result = new GameSessionResult
+            {
+                Title = SelectedRow?.Title ?? s.Context.Game.Title, Key = s.Context.Game.Key, StoreId = s.Context.Game.StoreId, Exe = s.Context.GameExe,
+                Layer = LayerName(s.Context.Mode.Type), Mode = s.Context.Mode.Type.ToString(), Start = DateTime.Now, Log = _sessionLines,
+            };
+            {
+                var g = s.Context.Game; string exe0 = s.Context.GameExe;
+                bool viaLauncher = g.LaunchUri != null || (exe0 != null && OdySee.Games.Pipelines.GameRunner.StartExe(exe0) != exe0);
+                string launcher = g.LaunchUri != null ? (g.StoreId?.Contains("Minecraft") == true ? "the Minecraft Launcher" : "the Xbox app") : "the Rockstar Games Launcher";
+                _startToast?.CloseNow();
+                _startToast = new GameStartToast(result.Title, SelectedRow?.Cover, exe0, viaLauncher, Lang.T(launcher),
+                    exe0 != null && s.Context.Mode.Type is StereoModeType.Wiz3D or StereoModeType.Geo11 or StereoModeType.ReshadeDepth && OdySee.Games.Compatibility.StoryMode.Applies(exe0) ? Lang.T(StoryModeNote) : null);
+                _startToast.Show(); _startToast.LoadCover(SelectedRow?.ArtKey);
+            }
             _sessionRunning = true; BtnPlay.IsEnabled = false;
             bool force = ChkForce.IsChecked == true;   // read on the UI thread (the session runs on the thread pool)
             using var watch = new CancellationTokenSource();
@@ -363,15 +420,63 @@ namespace OdySee.HubApp
                 NoteRecentlyPlayed("game:" + s.Context.Game.Key);
                 _gameKey = s.Context.Game.Key;
                 if (s.Context.Mode.Type == StereoModeType.Geo11) { _geo11Session = s; _geo11Keys = null; _ = WatchGeo11WeaveAsync(s, watch.Token); }
-                await run;
+                if (s.Context.Mode.Type == StereoModeType.NativeSbs) _ = WatchSbsGameAsync(watch.Token);   // Minecraft + StereoCraft: weave once its window is up
+                result.ExitCode = await run;
+                lock (result.Log) result.ProcessSeen = !result.Log.Any(l => l.Contains("game process not seen"));
             }
-            catch (Exception ex) { Log("game: not started: " + ex.Message.Replace("\n", " | ")); Debug.WriteLine(ex); }
+            catch (Exception ex) { Log("game: not started: " + ex.Message.Replace("\n", " | ")); Debug.WriteLine(ex); result.StartError = ex.Message.Replace("\n", " | "); _startToast?.Failed(ex.Message.Split('\n')[0]); }
             finally
             {
                 watch.Cancel(); StopGameWeave(); _geo11Session = null; _geo11Keys = null;
                 _sessionRunning = false; BtnPlay.IsEnabled = true; if (!(display is ProxyBackedDisplay)) display.Dispose();
+                result.End = DateTime.Now;
+                _startToast?.CloseNow(); _startToast = null;   // still "starting" when the session ended: gone (an error stays until it fades)
+                AskAfterGame(result);
             }
         }
+
+        private List<string> _sessionLines = new();
+        private GameStartToast _startToast;
+        private const string StoryModeNote = "Story Mode only: BattlEye is off while 3D runs, GTA Online is not available";
+
+        private static string LayerName(StereoModeType t) => t switch
+        {
+            StereoModeType.Wiz3D => "wiz3D", StereoModeType.Geo11 => "Geo-11", StereoModeType.Ogl3d => "OGL3D", StereoModeType.Vk3d => "VK3D", StereoModeType.Dx12_3d => "DX12_3D",
+            StereoModeType.NativeSbs => "StereoCraft", StereoModeType.BuiltIn => "Built-in 3D", StereoModeType.SamsungHub => "Samsung native", StereoModeType.ReshadeDepth => "ReShade depth", _ => t.ToString(),
+        };
+
+        /// <summary>
+        /// After a 3D session: a crash (Windows Error Reporting, exit code, not started) asks what happened and offers a GitHub
+        /// report; a normal end of at least a minute asks for a rating. Off with "Ask how 3D worked after a game".
+        /// </summary>
+        private async void AskAfterGame(GameSessionResult r)
+        {
+            if (!_cfg.AskAfterGames || Demo.On) return;
+            var crash = await Task.Run(() => SessionFeedback.Detect(r));
+            if (crash == null && r.Played < TimeSpan.FromMinutes(1)) return;   // closed again at once: nothing to rate
+            if (crash == null && SessionFeedback.Ratings().Any(x => x.Key == r.Key && x.Stars == 5)) return;   // rated 5 stars once: never asked again
+            var w = new FeedbackWindow(r, crash);
+            w.ShowDialog();
+            if (w.StopAsking) { _cfg.AskAfterGames = false; _cfg.Save(); ChkAskAfterGames.IsChecked = false; }
+        }
+
+        // ---------------------------------------------------------------- report a bug (the button beside the settings gear)
+        private void ReportBug_Click(object sender, RoutedEventArgs e) => OpenBugReport();
+
+        private bool _bugOpen;
+        private void OpenBugReport()
+        {
+            if (_bugOpen) return;
+            _bugOpen = true;
+            try
+            {
+                var shot = IsVisible && WindowState != WindowState.Minimized ? BugReport.CaptureWindow(this) : null;   // the window as it is, before the report opens over it
+                new BugReportWindow(shot).ShowDialog();
+            }
+            finally { _bugOpen = false; }
+        }
+
+        private void AskAfterGames_Changed(object sender, RoutedEventArgs e) { _cfg.AskAfterGames = ChkAskAfterGames.IsChecked == true; _cfg.Save(); }
 
         // ---------------------------------------------------------------- weaving Geo-11's side-by-side picture from outside the game
         // Geo-11 renders left|right; its SRWeave (a dxgi.dll proxy) weaves it in the game. Games that take DXGI straight from
@@ -446,7 +551,31 @@ namespace OdySee.HubApp
             return false;
         }
 
-        private void StartGameWeave()
+        /// <summary>
+        /// A game that renders side by side itself (Minecraft with StereoCraft, profile "OdySee 3D"): as soon as its window is up,
+        /// OdySee weaves the side-by-side picture on the Odyssey (stopped with the session). The player's normal Minecraft, started
+        /// from another profile, is left alone.
+        /// </summary>
+        private async Task WatchSbsGameAsync(CancellationToken ct)
+        {
+            try
+            {
+                DateTime? seen = null;
+                while (!ct.IsCancellationRequested)
+                {
+                    await Task.Delay(1000, ct);
+                    var p = await Task.Run(() => OdySee.Games.Pipelines.MinecraftStereo.FindModdedWindow());
+                    if (p == null) { seen = null; continue; }
+                    seen ??= DateTime.UtcNow;
+                    if (DateTime.UtcNow - seen < TimeSpan.FromSeconds(3)) continue;   // the window settles (size, full screen)
+                    StartGameWeave("Minecraft renders side by side (StereoCraft): OdySee weaves it on the Odyssey");
+                    return;
+                }
+            }
+            catch (OperationCanceledException) { }
+        }
+
+        private void StartGameWeave(string why = null)
         {
 #if HAS_ONNX
             if (_gameConv != null) return;
@@ -464,7 +593,7 @@ namespace OdySee.HubApp
             conv.Failed += ex => Dispatcher.BeginInvoke(new Action(() => Log("game weave: " + ex.Message)));
             _gameConv = conv;
             conv.Start();
-            Log("game: the game's DXGI bypasses the in-game weaver: OdySee weaves the side-by-side picture on the Odyssey instead");
+            Log("game: " + (why ?? "the game's DXGI bypasses the in-game weaver: OdySee weaves the side-by-side picture on the Odyssey instead"));
             _ = Task.Delay(3000).ContinueWith(_ => Dispatcher.BeginInvoke(new Action(() => { if (conv.Stats.Weaver != null) Log("game weave: " + conv.Stats.Weaver); })));
 #else
             Log("game: the in-game weaver is not active (this build has no converter to weave from outside)");
@@ -532,8 +661,104 @@ namespace OdySee.HubApp
             }
         }
 
+        /// <summary>
+        /// The other wiz3D build folders that fit the game's exe (32/64-bit) besides the recommended one, as Stereopticon's "Render
+        /// path" override: Stereo Injector DX9 / DX10-11 / Vulkan, AMD HD3D, 3D Vision Direct, OpenGL quad-buffer.
+        /// </summary>
+        private static IEnumerable<(string path, string label)> Wiz3dRenderPaths(GameRow row)
+        {
+            if (!OdySee.Games.Pipelines.Wiz3d.IsDownloaded || row?.Game == null) yield break;
+            string exe = OdySee.Games.Pipelines.GameExeResolver.Resolve(row.Game, row.Profile);
+            if (exe == null) yield break;
+            string arch = OdySee.Games.Pipelines.Geo11Setup.ExeBits(exe) == 32 ? "32-bit" : "64-bit";
+            var paths = new List<(string, string)>
+            {
+                ("Stereo-Injector/DX10-11/" + arch, "Stereo Injector, DirectX 10/11"), ("Stereo-Injector/DX9/" + arch, "Stereo Injector, DirectX 9"),
+                ("Stereo-Injector/Vulkan/64-bit", "Stereo Injector, Vulkan"), ("HD3D/" + arch, "the game's own AMD HD3D"),
+                ("3D-Vision-Direct/DX11/" + arch, "the game's own 3D Vision (DirectX 11)"), ("3D-Vision-Direct/DX9/" + arch, "the game's own 3D Vision (DirectX 9)"),
+                ("OpenGL-Quad-Buffer-Stereo/" + arch, "the game's own OpenGL stereo"),
+            };
+            foreach (var (p, l) in paths)
+            {
+                string d = Path.Combine(OdySee.Games.Pipelines.Wiz3d.BuildDir, p.Replace('/', Path.DirectorySeparatorChar));
+                if (Directory.Exists(d) && Directory.EnumerateFiles(d, "*.dll").Any() && !(p.Contains("Vulkan") && arch == "32-bit")) yield return (p, l);
+            }
+        }
+
+        private void RefreshWiz3dStatus()
+        {
+            if (TxtWiz3dStatus == null) return;
+            bool ok = OdySee.Games.Pipelines.Wiz3d.IsDownloaded;
+            TxtWiz3dStatus.Text = ok ? Lang.T("wiz3D is set up") + " (" + OdySee.Games.Pipelines.Wiz3d.Version + "). " + Lang.T("Games wiz3D lists as working get it first; Play in 3D installs it and removes it afterwards.")
+                : Lang.T("Not set up yet. Download wiz3D (about 45 MB from GitHub) and its compatibility list; everything else is automatic.");
+            BtnWiz3dDownload.Content = Lang.T(ok ? "Check for update" : "Download wiz3D");
+        }
+
+        private void Wiz3dAuto_Click(object sender, RoutedEventArgs e) { _cfg.Wiz3dAutoUpdate = ChkWiz3dAuto.IsChecked == true; SaveCfg(); if (_cfg.Wiz3dAutoUpdate) _ = Wiz3dAutoUpdateAsync(force: true); }
+
+        /// <summary>
+        /// wiz3D updates on its own, independent of OdySee's version: the compatibility list and, when there is one, the newest build
+        /// (only once wiz3D was downloaded with the player's consent; at most every 12 hours).
+        /// </summary>
+        private async Task Wiz3dAutoUpdateAsync(bool force = false)
+        {
+            if (!_cfg.Wiz3dAutoUpdate || !OdySee.Games.Pipelines.Wiz3d.IsDownloaded) return;
+            // a patched build (tools\wiz3d\patched.txt: GTA V's Social Club fix, tools/wiz3d-patches) stays until the fix is upstream:
+            // a new nightly would bring the crash back
+            if (System.IO.File.Exists(System.IO.Path.Combine(OdySee.Games.Pipelines.Wiz3d.ToolsRoot, "patched.txt"))) { Log("wiz3D: patched build in use (patched.txt), automatic update paused"); return; }
+            if (!force && DateTime.Now - _cfg.Wiz3dLastCheck < TimeSpan.FromHours(12)) return;
+            await Task.Delay(force ? 0 : 8000);   // after the start-up work
+            try
+            {
+                await OdySee.Games.Pipelines.Wiz3d.DownloadGamesAsync();
+                _cfg.Wiz3dLastCheck = DateTime.Now; SaveCfg();
+                if (await OdySee.Games.Pipelines.Wiz3d.UpdateAvailableAsync())
+                {
+                    string old = OdySee.Games.Pipelines.Wiz3d.Version;
+                    TxtWiz3dStatus.Text = Lang.T("Downloading wiz3D …"); PrgWiz3d.Visibility = Visibility.Visible;
+                    await OdySee.Games.Pipelines.Wiz3d.DownloadAsync(new Progress<double>(v => PrgWiz3d.Value = v));
+                    Log("wiz3D updated: " + old + " -> " + OdySee.Games.Pipelines.Wiz3d.Version);
+                }
+                else Log("wiz3D: up to date (" + OdySee.Games.Pipelines.Wiz3d.Version + "), compatibility list refreshed");
+            }
+            catch (Exception ex) { Log("wiz3D update check: " + ex.Message); }
+            finally { PrgWiz3d.Visibility = Visibility.Collapsed; RefreshWiz3dStatus(); }
+        }
+
+        private async void Wiz3dDownload_Click(object sender, RoutedEventArgs e)
+        {
+            if (OdySee.Games.Pipelines.Wiz3d.IsDownloaded)
+            {
+                BtnWiz3dDownload.IsEnabled = false;
+                try
+                {
+                    await OdySee.Games.Pipelines.Wiz3d.DownloadGamesAsync();   // the compatibility list changes often: always fresh
+                    if (!await OdySee.Games.Pipelines.Wiz3d.UpdateAvailableAsync()) { TxtWiz3dStatus.Text = Lang.T("wiz3D is up to date") + " (" + OdySee.Games.Pipelines.Wiz3d.Version + "), " + Lang.T("compatibility list refreshed."); return; }
+                }
+                catch (Exception ex) { Log("wiz3D update check: " + ex.Message); TxtWiz3dStatus.Text = ex.Message; return; }
+                finally { BtnWiz3dDownload.IsEnabled = true; }
+            }
+            var ask = MessageBox.Show(this,
+                Lang.T("OdySee will download the newest wiz3D build (about 45 MB) from github.com/Stereopticon-Org/wiz3D and its compatibility list from stereopticon.org.") + "\n\n" +
+                Lang.T("wiz3D belongs to the Stereopticon project (LGPL-2.1, based on iZ3D). Files go to") + " " + OdySee.Games.Pipelines.Wiz3d.ToolsRoot + " " +
+                Lang.T("and are copied into a game folder only while that game runs.") + "\n\n" + Lang.T("Download now?"),
+                Lang.T("Download wiz3D"), MessageBoxButton.OKCancel, MessageBoxImage.Information);
+            if (ask != MessageBoxResult.OK) return;
+            BtnWiz3dDownload.IsEnabled = false; PrgWiz3d.Visibility = Visibility.Visible; PrgWiz3d.Value = 0;
+            TxtWiz3dStatus.Text = Lang.T("Downloading wiz3D …");
+            try
+            {
+                await OdySee.Games.Pipelines.Wiz3d.DownloadAsync(new Progress<double>(v => PrgWiz3d.Value = v));
+                Log("wiz3D: " + OdySee.Games.Pipelines.Wiz3d.Version + " downloaded to " + OdySee.Games.Pipelines.Wiz3d.ToolsRoot);
+                ScanGames_Click(null, null);
+            }
+            catch (Exception ex) { Log("wiz3D download: " + ex.Message); MessageBox.Show(this, ex.Message, Lang.T("Download failed"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+            finally { BtnWiz3dDownload.IsEnabled = true; PrgWiz3d.Visibility = Visibility.Collapsed; RefreshWiz3dStatus(); }
+        }
+
         private void RefreshGeo11Status()
         {
+            RefreshWiz3dStatus();
             if (TxtGeo11Status == null) return;
             bool ok = OdySee.Games.Compatibility.LayerPack.IsDownloaded;
             double mb = OdySee.Games.Compatibility.LayerPack.SizeBytes / 1048576.0;

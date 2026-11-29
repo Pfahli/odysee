@@ -124,7 +124,10 @@ namespace OdySee.HubApp
         internal static string Q(string key, string url) => key.Length > 40 ? url : url + (url.Contains('?') ? "&" : "?") + "api_key=" + Uri.EscapeDataString(key);
 
         /// <summary>Matches unmatched entries on TMDB (search by title and year), downloads posters and backdrops. Reports progress.</summary>
-        public async Task MatchAsync(string key, IProgress<string> progress, CancellationToken ct = default)
+        /// <summary>Where a scan stands: phase ("match" = looking titles up on TMDB, "images" = posters and backgrounds), done of total, the title.</summary>
+        public sealed record ScanProgress(string Phase, int Done, int Total, string Title);
+
+        public async Task MatchAsync(string key, IProgress<string> progress, CancellationToken ct = default, IProgress<ScanProgress> detail = null)
         {
             if (string.IsNullOrWhiteSpace(key)) return;
             key = key.Trim();
@@ -146,6 +149,7 @@ namespace OdySee.HubApp
                 ct.ThrowIfCancellationRequested();
                 var first = grp.First();
                 progress?.Report($"TMDB {++i}/{groups.Count}: {first.Title}");
+                detail?.Report(new ScanProgress("match", i - 1, groups.Count, first.Title + (first.Year > 0 ? $" ({first.Year})" : "") + (first.Kind == "tv" ? " · " + "TV" : "")));
                 try
                 {
                     string url = first.Kind == "tv"
@@ -167,15 +171,18 @@ namespace OdySee.HubApp
             }
             // images
             var paths = Entries.SelectMany(e => new[] { ("w342", e.PosterPath), ("w1280", e.BackdropPath) }).Where(x => x.Item2 != null).Distinct().ToList();
-            int k = 0;
+            int k = 0, idx = 0;
+            var titleOf = Entries.SelectMany(e => new[] { (e.PosterPath, e.Title), (e.BackdropPath, e.Title) }).Where(x => x.Item1 != null).GroupBy(x => x.Item1).ToDictionary(g => g.Key, g => g.First().Title);
             foreach (var (size, path) in paths)
             {
                 ct.ThrowIfCancellationRequested();
+                detail?.Report(new ScanProgress("images", idx++, paths.Count, titleOf.TryGetValue(path, out var tt) ? tt : null));
                 var local = ImageFile(size, path);
                 if (File.Exists(local)) continue;
                 progress?.Report($"Images {++k}/{paths.Count}");
                 try { Directory.CreateDirectory(ImgDir); File.WriteAllBytes(local, await http.GetByteArrayAsync($"https://image.tmdb.org/t/p/{size}{path}", ct)); } catch { }
             }
+            detail?.Report(new ScanProgress("images", paths.Count, paths.Count, null));
             Save();
         }
 

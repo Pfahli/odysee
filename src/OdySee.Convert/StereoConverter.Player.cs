@@ -796,7 +796,7 @@ float4 PSOsd(V i) : SV_Target
             float unit = PopW / (2 * PopHx); // canvas pixels per eye unit
             var px = Gdi.Render(PopW, PopH * 2, dc =>
             {
-                var lf = Gdi.Font(40, 600, "Segoe UI"); var vf = Gdi.Font(40, 700, "Segoe UI");
+                var lf = Gdi.Font(40, 600, Gdi.Body); var vf = Gdi.Font(40, 700, Gdi.Body);
                 for (int i = 0; i < 7; i++)
                 {
                     int cy = (int)((PopRowY(i) - (PopCy - PopHy)) * unit);
@@ -809,7 +809,7 @@ float4 PSOsd(V i) : SV_Target
                     else Gdi.Text(dc, v, vx - 180, cy - 32, 360, 64, 0x25 | 0x8000);
                 }
                 // model list (bottom half): rows of ListRow units on a canvas 0.24 units wide
-                float lu = PopW / (2 * ListHx); var ms = PopModels; var big = Gdi.Font(56, 700, "Segoe UI"); var med = Gdi.Font(56, 500, "Segoe UI");
+                float lu = PopW / (2 * ListHx); var ms = PopModels; var big = Gdi.Font(56, 700, Gdi.Body); var med = Gdi.Font(56, 500, Gdi.Body);
                 for (int k = 0; k < Math.Min(5, ms.Count); k++)
                 {
                     int cy = PopH + (int)((k + 0.5f) * ListRow * lu);
@@ -877,7 +877,7 @@ float4 PSOsd(V i) : SV_Target
         [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] private static extern int GetTextFaceW(IntPtr dc, int n, char[] buf);
         [StructLayout(LayoutKind.Sequential)] private struct BITMAPINFOHEADER { public int biSize, biWidth, biHeight; public short biPlanes, biBitCount; public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant; }
 
-        private static IntPtr Font(int px, int weight, string face) => CreateFontW(-px, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4 /*ANTIALIASED_QUALITY*/, 0, face);
+        private static IntPtr Font(int px, int weight, string face) => Gdi.Font(px, weight, face == "Segoe UI" ? Gdi.Body : face, 4 /*ANTIALIASED_QUALITY*/);   // OdySee's type, as in the library
 
         private static IntPtr IconFont(IntPtr dc, int px)
         {

@@ -18,6 +18,8 @@ namespace layer
     struct Settings
     {
         int enable3D = 1, swapEyes = 0, lens = 1, latencyFrames = 1, reshadeEffects = 1, log = 1;
+        int weave = 1;
+        int blockD3D12 = 1;              // loaded into a game: refuse Direct3D 12 devices (Geo-11 in hook mode ends the game on them)                   // 0: no weaving, no SR connection (another weaver does it: GTA V's SpatialLabs geo-11)
         float separation = -1.f, convergence = -1.f;
         std::wstring chain;              // next dxgi layer to load from the same folder (ReShade64.dll), empty = system dxgi
         std::string reshadeEffectFiles;  // ';'-separated effect files whose settings the Hub shows (SuperDepth3D.fx;Rendepth.fx)
@@ -28,6 +30,8 @@ namespace layer
     extern OslShared* g_shared;
     extern std::wstring g_dir;           // folder of this dll
     extern std::wstring g_exeName;
+    extern bool g_injected;              // loaded into the game by OdySee (Geo-11 in hook mode beside it), not as its dxgi.dll
+    extern const char* volatile g_stage; // what a frame is doing right now (named in the log after a fault)
 
     void Log(const char* fmt, ...);
     void SaveDefaults();

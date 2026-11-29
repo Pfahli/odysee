@@ -57,6 +57,9 @@ namespace OdySee.HubApp
             LstHardware.ItemsSource = lines.Select(l => new Line { Icon = l.ok == true ? "✓" : l.ok == false ? "!" : "–", Brush = l.ok == true ? ok : l.ok == false ? warn : muted, Title = l.title, Detail = l.detail }).ToList();
         }
 
+        /// <summary>Test (OdySeeHub.exe --setup-test): straight to the preparing step.</summary>
+        internal async void StartAtPrepare() { _page = 4; ShowPage(); await RunPrepareAsync(); }
+
         private void ShowPage()
         {
             Page1.Visibility = _page == 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -65,11 +68,28 @@ namespace OdySee.HubApp
             Page4.Visibility = _page == 4 ? Visibility.Visible : Visibility.Collapsed;
             PnlSetupMovies.Visibility = GoalMovies.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             PnlSetupGames.Visibility = GoalGames.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-            TxtStep.Text = $"Step {_page} of 4";
+            TxtStep.Text = string.Format(Lang.T("Step {0} of 4"), _page);
             BtnBack.Visibility = _page > 1 && _page < 4 ? Visibility.Visible : Visibility.Collapsed;
             BtnSkip.Visibility = _page < 4 ? Visibility.Visible : Visibility.Collapsed;
-            BtnNext.Content = _page == 3 ? "Set up" : _page == 4 ? (_done ? "Start OdySee" : "Working …") : "Next";
+            BtnNext.Content = Lang.T(_page == 3 ? "Set up" : _page == 4 ? (_done ? "Start OdySee" : "Working …") : "Next");
             BtnNext.IsEnabled = _page < 4 || _done;
+            BtnBackground.Visibility = _page == 4 && !_done ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>The preparation's state for the Hub (a short line and the progress), while the window works in the background.</summary>
+        public event Action<string, double> Status;
+        /// <summary>The window was sent to the background ("Continue in the background").</summary>
+        public bool InBackground { get; private set; }
+
+        private void Background_Click(object sender, RoutedEventArgs e) { InBackground = true; RaiseStatus(); Hide(); }
+
+        private void RaiseStatus()
+        {
+            if (!InBackground) return;
+            string line = Lang.T("Setting up your libraries");
+            if (PnlPrepDetail.Visibility == Visibility.Visible && !string.IsNullOrEmpty(TxtPrepCount.Text)) line += "   ·   " + TxtPrepCount.Text;
+            else if (_prep.Count > 0) line += "   ·   " + _prep[^1].Title;
+            try { Status?.Invoke(line, PrgPrep.Value); } catch { }
         }
 
         private async void Next_Click(object sender, RoutedEventArgs e)
@@ -90,6 +110,35 @@ namespace OdySee.HubApp
         }
         private void RemoveFolder_Click(object sender, RoutedEventArgs e) { if (LstFolders.SelectedItem != null) LstFolders.Items.Remove(LstFolders.SelectedItem); }
 
+        // ---------------------------------------------------------------- the current step's details
+        private string _detailPhase;
+        private DateTime _detailStart;
+        private int _detailFirst;
+
+        /// <summary>
+        /// What the running step is doing: phase, the title being worked on, "12 of 230" and the time left, estimated from the
+        /// pace so far (shown once a few items are done). Any thread.
+        /// </summary>
+        public void ShowDetail(string phase, int done, int total, string title)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (phase != _detailPhase) { _detailPhase = phase; _detailStart = DateTime.Now; _detailFirst = done; }
+                PnlPrepDetail.Visibility = Visibility.Visible;
+                TxtPrepPhase.Text = Lang.T(phase switch { "match" => "LOOKING UP ON TMDB", "images" => "DOWNLOADING POSTERS AND BACKGROUNDS", _ => "WORKING" });
+                if (!string.IsNullOrEmpty(title)) TxtPrepItem.Text = title;
+                string count = total > 0 ? string.Format(Lang.T("{0} of {1}"), Math.Min(done + 1, total), total) : "";
+                int did = done - _detailFirst; double secs = (DateTime.Now - _detailStart).TotalSeconds;
+                if (total > 0 && did >= 5 && secs >= 3)
+                {
+                    double left = secs / did * (total - done);
+                    count += "   ·   " + (left < 60 ? Lang.T("less than a minute left") : string.Format(Lang.T("about {0} min left"), Math.Ceiling(left / 60)));
+                }
+                TxtPrepCount.Text = count;
+                RaiseStatus();
+            }));
+        }
+
         private async Task RunPrepareAsync()
         {
             _preparing = true;
@@ -108,16 +157,18 @@ namespace OdySee.HubApp
                     if (text != null)
                     {
                         if (current != null && current.Icon == "…") { current.Icon = "✓"; current.Brush = ok; }
-                        current = new Line { Icon = "…", Brush = acc, Title = text }; _prep.Add(current);
+                        current = new Line { Icon = "…", Brush = acc, Title = Lang.T(text) }; _prep.Add(current);
+                        PnlPrepDetail.Visibility = Visibility.Collapsed; _detailPhase = null;   // a new step: its own details
                     }
                     if (state != null && current != null) { current.Icon = state == true ? "✓" : "!"; current.Brush = state == true ? ok : warn; }
-                    if (progress >= 0) PrgPrep.Value = progress;
+                    if (progress >= 0) { PrgPrep.Value = progress; TxtPrepPercent.Text = $"{progress * 100:0} %"; }
+                    RaiseStatus();
                 }));
                 if (current != null && current.Icon == "…") { current.Icon = "✓"; current.Brush = ok; }
                 TxtPrepTitle.Text = Lang.T("All set");
             }
             catch (Exception ex) { _prep.Add(new Line { Icon = "!", Brush = warn, Title = ex.Message }); TxtPrepTitle.Text = Lang.T("Set up with a problem (see above)"); }
-            PrgPrep.Value = 1;
+            PrgPrep.Value = 1; TxtPrepPercent.Text = "100 %"; PnlPrepDetail.Visibility = Visibility.Collapsed;
             _done = true; ShowPage();
         }
     }

@@ -31,6 +31,8 @@
     <!-- step dots + buttons -->
     <DockPanel DockPanel.Dock="Bottom" Margin="0,18,0,0">
       <Button x:Name="BtnNext" DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Next" MinWidth="130" Click="Next_Click"/>
+      <Button x:Name="BtnBackground" DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Continue in the background" Margin="0,0,10,0" Visibility="Collapsed" Click="Background_Click"
+              ToolTip="Close this window: the libraries are set up while you use OdySee (shown at the bottom right)"/>
       <Button x:Name="BtnBack" DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Back" Margin="0,0,10,0" Click="Back_Click"/>
       <Button x:Name="BtnSkip" DockPanel.Dock="Left" Style="{StaticResource GhostButton}" Content="Skip setup" Click="Skip_Click"/>
       <TextBlock x:Name="TxtStep" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -108,7 +110,8 @@
       <StackPanel x:Name="Page4" Visibility="Collapsed">
         <TextBlock Style="{StaticResource Overline}" Text="PREPARING"/>
         <TextBlock x:Name="TxtPrepTitle" Style="{StaticResource H1}" Text="Setting up your libraries"/>
-        <ProgressBar x:Name="PrgPrep" Height="6" Margin="0,16,0,16" Minimum="0" Maximum="1" Foreground="{StaticResource Accent}" Background="{StaticResource Field}" BorderThickness="0"/>
+        <ProgressBar x:Name="PrgPrep" Height="8" Margin="0,18,0,4" Minimum="0" Maximum="1" Foreground="{StaticResource Accent}" Background="#22FFFFFF" BorderThickness="0"/>
+        <TextBlock x:Name="TxtPrepPercent" Foreground="{StaticResource Muted}" FontSize="12" HorizontalAlignment="Right" Margin="0,0,0,10"/>
         <ItemsControl x:Name="LstPrep">
           <ItemsControl.ItemTemplate>
             <DataTemplate>
@@ -119,6 +122,14 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
+        <!-- what the current step is doing: the title being fetched, how many, the time left -->
+        <Border x:Name="PnlPrepDetail" Visibility="Collapsed" Margin="26,14,0,0" Padding="16,12" CornerRadius="12" Background="#14FFFFFF" BorderBrush="#1FFFFFFF" BorderThickness="1">
+          <StackPanel>
+            <TextBlock x:Name="TxtPrepPhase" Style="{StaticResource Overline}"/>
+            <TextBlock x:Name="TxtPrepItem" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,2,0,4"/>
+            <TextBlock x:Name="TxtPrepCount" Foreground="{StaticResource Muted}"/>
+          </StackPanel>
+        </Border>
       </StackPanel>
     </Grid>
   </DockPanel>

@@ -49,6 +49,34 @@
       <Setter Property="TextAlignment" Value="Right"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
+    <!-- a value you can click and type into: looks like the other values, a field outline on hover and while editing -->
+    <Style x:Key="ValueBox" TargetType="TextBox">
+      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="CaretBrush" Value="{StaticResource Text}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Width" Value="62"/>
+      <Setter Property="Margin" Value="6,0,0,0"/>
+      <Setter Property="TextAlignment" Value="Right"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="IBeam"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TextBox">
+            <Border x:Name="B" CornerRadius="8" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Padding="4,2">
+              <ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{StaticResource CardBorder}"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                <Setter TargetName="B" Property="Background" Value="{StaticResource Field}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
   </Window.Resources>
 
   <Border CornerRadius="22" Padding="22,18,22,18" Margin="16" Background="#F213161D" BorderBrush="#3300E5F0" BorderThickness="1">
@@ -88,6 +116,32 @@
         </ToggleButton>
       </UniformGrid>
 
+      <!-- wiz3D: its UserProfile.xml values, applied with wiz3D's own profile reload (Ctrl+F5) -->
+      <StackPanel x:Name="PnlWiz3d" Visibility="Collapsed" Margin="0,0,0,10">
+        <TextBlock Style="{StaticResource Overline}" Text="DEPTH · WIZ3D"/>
+        <UniformGrid Columns="3" Margin="0,6,0,4">
+          <ToggleButton x:Name="TglWizP1" Style="{StaticResource Pill}" MinHeight="34" Margin="0,0,4,0" Content="Gentle" Tag="0" Click="WizPreset_Click" ToolTip="wiz3D preset 1 (comfort)"/>
+          <ToggleButton x:Name="TglWizP2" Style="{StaticResource Pill}" MinHeight="34" Margin="2,0,2,0" Content="Normal" Tag="1" Click="WizPreset_Click" ToolTip="wiz3D preset 2 (default)"/>
+          <ToggleButton x:Name="TglWizP3" Style="{StaticResource Pill}" MinHeight="34" Margin="4,0,0,0" Content="Strong" Tag="2" Click="WizPreset_Click" ToolTip="wiz3D preset 3 (strong)"/>
+        </UniformGrid>
+        <DockPanel Margin="0,6,0,0">
+          <TextBlock Style="{StaticResource RowLabel}" Width="120" Text="Depth" ToolTip="How far apart the two eyes are (wiz3D StereoBase of the active preset)"/>
+          <TextBlock x:Name="TxtWizDepth" DockPanel.Dock="Right" Style="{StaticResource RowValue}" Text="–"/>
+          <Slider x:Name="SldWizDepth" Minimum="0" Maximum="1" SmallChange="0.01" LargeChange="0.05" VerticalAlignment="Center" ValueChanged="Wiz_Changed"/>
+        </DockPanel>
+        <DockPanel Margin="0,6,0,0">
+          <TextBlock Style="{StaticResource RowLabel}" Width="120" Text="Convergence" ToolTip="Where the screen plane sits: higher = closer objects sit on the screen (wiz3D One_div_ZPS of the active preset)"/>
+          <TextBlock x:Name="TxtWizConv" DockPanel.Dock="Right" Style="{StaticResource RowValue}" Text="–"/>
+          <Slider x:Name="SldWizConv" Minimum="0" Maximum="1" SmallChange="0.005" LargeChange="0.05" VerticalAlignment="Center" ValueChanged="Wiz_Changed"/>
+        </DockPanel>
+        <DockPanel Margin="0,6,0,0">
+          <TextBlock Style="{StaticResource RowLabel}" Width="120" Text="Fine trim" ToolTip="A comfort trim on top of the preset's convergence (wiz3D ConvergenceShift)"/>
+          <TextBlock x:Name="TxtWizShift" DockPanel.Dock="Right" Style="{StaticResource RowValue}" Text="–"/>
+          <Slider x:Name="SldWizShift" Minimum="-0.5" Maximum="0.5" SmallChange="0.005" LargeChange="0.05" VerticalAlignment="Center" ValueChanged="Wiz_Changed"/>
+        </DockPanel>
+        <TextBlock x:Name="TxtWizNote" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0" Text="Applied a moment after you let go: the game comes to the front briefly while wiz3D reloads its profile. wiz3D's numpad keys still work too."/>
+      </StackPanel>
+
       <!-- Geo-11 -->
       <StackPanel x:Name="PnlGeo11" Visibility="Collapsed" Margin="0,0,0,10">
         <TextBlock Style="{StaticResource Overline}" Text="DEPTH · GEO-11"/>
@@ -99,8 +153,11 @@
         </DockPanel>
         <DockPanel Margin="0,6,0,0">
           <TextBlock Style="{StaticResource RowLabel}" Width="120" Text="Convergence" ToolTip="Where the screen plane sits: higher = objects come out of the screen more"/>
-          <TextBlock x:Name="TxtConv" DockPanel.Dock="Right" Style="{StaticResource RowValue}" Text="–"/>
-          <Slider x:Name="SldConv" Minimum="0" Maximum="10" SmallChange="0.01" LargeChange="0.25" VerticalAlignment="Center" ValueChanged="Geo_Changed"/>
+          <!-- click the number and type your own value (Enter applies, Esc goes back) -->
+          <TextBox x:Name="TxtConv" DockPanel.Dock="Right" Style="{StaticResource ValueBox}" Text="–" ToolTip="Click and type a convergence value (0.01 … 81.91), Enter applies"
+                   KeyDown="ConvBox_KeyDown" LostKeyboardFocus="ConvBox_LostFocus" GotKeyboardFocus="ConvBox_GotFocus"/>
+          <!-- slider position 0..1, convergence = 80 * position² (fine steps at the low values, far enough for strong pop-out) -->
+          <Slider x:Name="SldConv" Minimum="0" Maximum="1" SmallChange="0.002" LargeChange="0.05" VerticalAlignment="Center" ValueChanged="Geo_Changed"/>
         </DockPanel>
       </StackPanel>
 

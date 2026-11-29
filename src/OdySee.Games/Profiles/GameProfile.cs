@@ -5,7 +5,7 @@ using OdySee.Games.Library;
 namespace OdySee.Games.Profiles
 {
     /// <summary>Stereo technique for a game. See docs/08-hub-architecture.md Â§3.</summary>
-    public enum StereoModeType { Geo11, ReshadeDepth, NativeSbs, SamsungHub, SbsPlayer, Ogl3d, Vk3d, Dx12_3d, Ai2D }
+    public enum StereoModeType { Wiz3D, Geo11, ReshadeDepth, NativeSbs, SamsungHub, SbsPlayer, Ogl3d, Vk3d, Dx12_3d, Ai2D, BuiltIn }
 
     public sealed class ProfileMatch
     {

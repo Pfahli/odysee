@@ -34,6 +34,12 @@ namespace OdySee.HubApp
         public int LibraryStyle { get; set; }
         /// <summary>3D library views: the background world follows the head (SR eye tracking).</summary>
         public bool LibraryHeadTracking { get; set; } = true;
+        /// <summary>wiz3D: fetch new builds and the compatibility list by itself (at start, at most every 12 hours).</summary>
+        public bool Wiz3dAutoUpdate { get; set; } = true;
+        public DateTime Wiz3dLastCheck { get; set; }
+        /// <summary>3D views: how strongly the interface stands out (1 = as designed) and the screen plane (0 = as designed).</summary>
+        public double LibraryDepth { get; set; } = 1.0;
+        public double LibraryConvergence { get; set; } = 0.0;
         public bool LibraryBackdrop3D { get; set; } = true;
         /// <summary>Movies: the selected video plays silently in the background of the library views.</summary>
         public bool LibraryAutoplay { get; set; } = true;
@@ -77,6 +83,12 @@ namespace OdySee.HubApp
         public string TmdbApiKey { get; set; }
         /// <summary>UI language: "auto" (Windows' language when translated), "en", "de".</summary>
         public string Language { get; set; } = "auto";
+        /// <summary>After a 3D game session: ask for a rating (and on a crash, what happened).</summary>
+        public bool AskAfterGames { get; set; } = true;
+        /// <summary>Short sounds when the 3D library is driven by a controller or the keyboard.</summary>
+        public bool UiSounds { get; set; } = true;
+        /// <summary>The report relay (Cloudflare Worker) that files reports as GitHub issues; empty: the built-in address, if any.</summary>
+        public string ReportRelayUrl { get; set; }
         public List<string> LibraryFolders { get; set; } = new List<string>();
         public int LibraryFocusRow { get; set; }
         // 3D player depth AI (separate from desktop 2D → 3D)

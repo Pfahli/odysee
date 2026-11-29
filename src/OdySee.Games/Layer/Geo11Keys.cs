@@ -18,13 +18,13 @@ namespace OdySee.Games.Layer
         public const string IniDir = "OdySee";
         private const string HotkeysNs = @"$\ShaderFixesDM\hotkeys.ini\";
 
-        // separation: 10 bits of 0.1 (0 … 102.3), F13–F22; F23 applies. convergence: 10 bits of 0.01 (0 … 10.23) on unassigned
-        // virtual keys 0x88–0x8F, 0x97, 0x98; 0x99 applies. F24 hides Geo-11's value display.
+        // separation: 10 bits of 0.1 (0 … 102.3), F13–F22; F23 applies. convergence: 13 bits of 0.01 (0 … 81.91) on unassigned
+        // virtual keys 0x88–0x8F, 0x97, 0x98, 0x9A–0x9C; 0x99 applies. F24 hides Geo-11's value display.
         private static readonly ushort[] SepBits = { 0x7C, 0x7D, 0x7E, 0x7F, 0x80, 0x81, 0x82, 0x83, 0x84, 0x85 };
         private const ushort SepApply = 0x86, HideKey = 0x87;
-        private static readonly ushort[] ConvBits = { 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D, 0x8E, 0x8F, 0x97, 0x98 };
+        private static readonly ushort[] ConvBits = { 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D, 0x8E, 0x8F, 0x97, 0x98, 0x9A, 0x9B, 0x9C };
         private const ushort ConvApply = 0x99;
-        public const float SepStep = 0.1f, ConvStep = 0.01f, SepMax = 1023 * SepStep, ConvMax = 1023 * ConvStep;
+        public const float SepStep = 0.1f, ConvStep = 0.01f, SepMax = 1023 * SepStep, ConvMax = 8191 * ConvStep;
 
         private static string KeyName(ushort vk) => vk >= 0x7C && vk <= 0x87 ? "VK_F" + (13 + vk - 0x7C) : "0x" + vk.ToString("X2");
 
@@ -39,16 +39,17 @@ namespace OdySee.Games.Layer
                     "; The value is sent binary-coded on keys no keyboard has; they work whatever modifier keys are held.",
                     "[Constants]",
                 };
-                for (int i = 0; i < 10; i++) { l.Add($"global $os{i} = 0"); l.Add($"global $oc{i} = 0"); }
+                for (int i = 0; i < SepBits.Length; i++) l.Add($"global $os{i} = 0");
+                for (int i = 0; i < ConvBits.Length; i++) l.Add($"global $oc{i} = 0");
                 l.Add("global $os_go = 0");
                 l.Add("global $oc_go = 0");
-                for (int i = 0; i < 10; i++) l.Add(Hold("Sep" + i, SepBits[i], $"$os{i} = 1"));
+                for (int i = 0; i < SepBits.Length; i++) l.Add(Hold("Sep" + i, SepBits[i], $"$os{i} = 1"));
                 l.Add(Hold("SepApply", SepApply, "$os_go = 1"));
-                for (int i = 0; i < 10; i++) l.Add(Hold("Conv" + i, ConvBits[i], $"$oc{i} = 1"));
+                for (int i = 0; i < ConvBits.Length; i++) l.Add(Hold("Conv" + i, ConvBits[i], $"$oc{i} = 1"));
                 l.Add(Hold("ConvApply", ConvApply, "$oc_go = 1"));
                 l.Add($"\r\n[KeyOdySeeHideValues]\r\nkey = {KeyName(HideKey)}\r\ntype = activate\r\n{HotkeysNs}showoverlaystereoparams = 0");
-                string sep = string.Join(" + ", Enumerable.Range(0, 10).Select(i => $"$os{i} * {(SepStep * (1 << i)).ToString("0.###", CultureInfo.InvariantCulture)}"));
-                string conv = string.Join(" + ", Enumerable.Range(0, 10).Select(i => $"$oc{i} * {(ConvStep * (1 << i)).ToString("0.####", CultureInfo.InvariantCulture)}"));
+                string sep = string.Join(" + ", Enumerable.Range(0, SepBits.Length).Select(i => $"$os{i} * {(SepStep * (1 << i)).ToString("0.###", CultureInfo.InvariantCulture)}"));
+                string conv = string.Join(" + ", Enumerable.Range(0, ConvBits.Length).Select(i => $"$oc{i} * {(ConvStep * (1 << i)).ToString("0.####", CultureInfo.InvariantCulture)}"));
                 l.Add("");
                 l.Add("[PresetOdySeeSeparation]");
                 l.Add("condition = ($os_go == 1)");
@@ -127,9 +128,9 @@ namespace OdySee.Games.Layer
         /// <summary>The key codes that send <paramref name="value"/> (bits) plus the apply key.</summary>
         public static List<ushort> Encode(float value, float step, ushort[] bits, ushort apply)
         {
-            int n = Math.Clamp((int)Math.Round(value / step), 0, 1023);
+            int n = Math.Clamp((int)Math.Round(value / step), 0, (1 << bits.Length) - 1);
             var keys = new List<ushort>();
-            for (int i = 0; i < 10; i++) if ((n & (1 << i)) != 0) keys.Add(bits[i]);
+            for (int i = 0; i < bits.Length; i++) if ((n & (1 << i)) != 0) keys.Add(bits[i]);
             keys.Add(apply);
             return keys;
         }

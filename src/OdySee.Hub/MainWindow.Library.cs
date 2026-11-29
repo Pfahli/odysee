@@ -64,7 +64,7 @@ namespace OdySee.HubApp
         }
 
         /// <summary>Scans the movie folders and matches the titles on TMDB (with a key); awaitable (onboarding).</summary>
-        private async Task LibraryScanAsync()
+        private async Task LibraryScanAsync(IProgress<MediaLibrary.ScanProgress> detail = null)
         {
             if (_libBusy) return;
             _lib ??= MediaLibrary.Load();
@@ -78,7 +78,7 @@ namespace OdySee.HubApp
                 if (!string.IsNullOrWhiteSpace(_cfg.TmdbApiKey))
                 {
                     var prog = new Progress<string>(s => TxtLibStatus.Text = s);
-                    await Task.Run(() => _lib.MatchAsync(_cfg.TmdbApiKey, prog, _libCts.Token));
+                    await Task.Run(() => _lib.MatchAsync(_cfg.TmdbApiKey, prog, _libCts.Token, detail));
                     TxtLibStatus.Text = $"{_lib.Entries.Count} videos · {_lib.Entries.Count(x => x.TmdbId != 0)} matched on TMDB";
                 }
                 else { _lib.Save(); TxtLibStatus.Text = n + " videos · add a TMDB API key under Tools → Online services for posters and summaries"; }
@@ -216,7 +216,7 @@ namespace OdySee.HubApp
             opt.Monitor = OdysseyMonitor();   // the 2D -> 3D page fills its monitor list only when it is opened
             opt.SrWeave = OdySee.Convert.Native.SrWeaver.IsInstalled && OdysseyConnected();
             opt.FocusRow = _cfg.LibraryFocusRow; opt.FocusIndex = _cfg.LibraryFocusIndex;
-            opt.World = CurrentWorld; opt.Style = CurrentLibraryStyle; opt.HeadTracking = _cfg.LibraryHeadTracking;
+            opt.World = CurrentWorld; opt.Style = CurrentLibraryStyle; opt.HeadTracking = _cfg.LibraryHeadTracking; ApplyLibDepth(opt);
             if (opt.World == OdySee.Convert.LibraryWorld.Moon) await EnsureWorldTexturesAsync();
             PrepareLibrary(opt, "library");
             var view = new OdySee.Convert.LibraryView(opt);

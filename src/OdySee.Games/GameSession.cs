@@ -37,6 +37,7 @@ namespace OdySee.Games
             if (hard.Count > 0 && !ignoreWarnings) throw new InvalidOperationException(string.Join("\n", hard));
             foreach (var i in issues) Context.Log("warning: " + i);
 
+            RecoverStale(Context.Game.Key, Context.JournalRoot, Context.Log);   // a session of this game that was not put back (Hub closed, file in use)
             _journal = Pipeline.Prepare(Context);
             try
             {
@@ -48,7 +49,8 @@ namespace OdySee.Games
                 }
                 var proc = Pipeline.Launch(Context);
                 string exeName = Path.GetFileNameWithoutExtension(Context.GameExe);
-                if (proc == null) proc = await WaitForProcessAsync(exeName, TimeSpan.FromSeconds(Context.Game.LaunchUri != null ? 300 : 120), ct);   // Xbox app / Minecraft: the launcher first
+                bool viaLauncher = Context.Game.LaunchUri != null || OdySee.Games.Pipelines.GameRunner.StartExe(Context.GameExe) != Context.GameExe;
+                if (proc == null) proc = await WaitForProcessAsync(exeName, TimeSpan.FromSeconds(viaLauncher ? 300 : 120), ct);   // Xbox app / Minecraft / Rockstar through Steam: the launcher first
                 if (proc == null) { Context.Log("game process not seen"); return null; }
 
                 // Launchers and Steam re-spawn the real game (e.g. Gw2-64.exe exits and Steam starts it again a few seconds
@@ -58,12 +60,15 @@ namespace OdySee.Games
                 // through a launcher (Rockstar: sign-in, updates) the game can take minutes to appear
                 var firstWait = OdySee.Games.Pipelines.GameRunner.StartExe(Context.GameExe) != Context.GameExe || Context.Game.LaunchUri != null ? TimeSpan.FromSeconds(180) : TimeSpan.FromSeconds(45);
                 await proc.WaitForExitAsync(ct);
-                while (!ct.IsCancellationRequested)
+                bool crashed = false;
+                try { crashed = proc.ExitCode < 0; } catch { }   // NTSTATUS (access violation …): no relaunch to wait for
+                while (!crashed && !ct.IsCancellationRequested)
                 {
                     var again = await WaitForAnyAsync(names, DateTime.UtcNow - started < TimeSpan.FromSeconds(60) ? firstWait : TimeSpan.FromSeconds(8), ct);
                     if (again == null) break;
                     Context.Log("game process " + again.ProcessName + " running (relaunched)");
                     await again.WaitForExitAsync(ct);
+                    try { if (again.ExitCode < 0) { Context.Log("game process ended with 0x" + again.ExitCode.ToString("X8") + ": crashed, not waiting for a relaunch"); break; } } catch { }   // NTSTATUS (access violation …)
                 }
                 Context.Log("game exited");
                 return proc.HasExited ? proc.ExitCode : (int?)null;
@@ -71,9 +76,15 @@ namespace OdySee.Games
             finally
             {
                 if (Display != null) { try { await Display.Set3DAsync(false); } catch { } }
+                OdySee.Games.Pipelines.GameInjector.StopLoaders(Context.Log);   // a waiting 3DMigoto Loader keeps its exe in the folder locked
                 if (_journal != null)
                 {
                     var problems = _journal.Restore();
+                    for (int attempt = 0; problems.Count > 0 && attempt < 5; attempt++)
+                    {
+                        await Task.Delay(2000);   // a file still in use (a closing game, a helper): again in a moment
+                        problems = _journal.Restore();
+                    }
                     Context.Log(problems.Count == 0 ? "game folder restored" : "restore problems: " + string.Join("; ", problems));
                 }
             }
@@ -127,11 +138,54 @@ namespace OdySee.Games
             var msgs = new List<string>();
             foreach (var j in InstallJournal.FindOpen(journalRoot))
             {
+                // the game still runs (the Hub was closed or restarted during a session): its files are in use and it still needs
+                // them; restoring now would pull d3dx.ini and the 3D panel's files away under the running game. Later, once it quit
+                string running = RunningIn(j);
+                if (running != null) { var w = $"waiting for {j.GameKey}: {running} still runs, its folder is restored once it quits"; msgs.Add(w); log?.Invoke(w); continue; }
                 var problems = j.Restore();
                 var m = problems.Count == 0 ? $"recovered {j.GameKey} ({j.Pipeline})" : $"partial recovery {j.GameKey}: {string.Join("; ", problems)}";
                 msgs.Add(m); log?.Invoke(m);
             }
             return msgs;
+        }
+
+        /// <summary>
+        /// Before a start: an earlier session of the same game that was not put back. Restored now if nothing from its folder
+        /// runs; if the game still runs, the start is refused with a clear reason.
+        /// </summary>
+        public static void RecoverStale(string gameKey, string journalRoot, Action<string> log)
+        {
+            foreach (var j in InstallJournal.FindOpen(journalRoot).Where(j => string.Equals(j.GameKey, gameKey, StringComparison.OrdinalIgnoreCase)))
+            {
+                string running = RunningIn(j);
+                if (running != null) throw new InvalidOperationException($"{running} from the last session still runs: close it first, then start again.");
+                var problems = j.Restore();
+                log?.Invoke(problems.Count == 0 ? "the last session's files were still in the game folder: put back first" : "the last session could not be put back completely: " + string.Join("; ", problems));
+            }
+        }
+
+        /// <summary>True while a journal is open whose game still runs (recovery has to wait for it).</summary>
+        public static bool AnyWaiting(string journalRoot = null) => InstallJournal.FindOpen(journalRoot).Any(j => RunningIn(j) != null);
+
+        /// <summary>The name of a running program inside the journal's game folder, or null.</summary>
+        private static string RunningIn(InstallJournal j)
+        {
+            var dirs = j.Entries.Where(e => !string.IsNullOrEmpty(e.Target))
+                .Select(e => e.CreatedDir ? e.Target : Path.GetDirectoryName(e.Target)).Where(d => d != null)
+                .OrderBy(d => d.Length).ToList();
+            if (dirs.Count == 0) return null;
+            string root = dirs[0].TrimEnd('\\') + "\\";   // the shortest folder: the game folder (bin64 etc. are below it)
+            foreach (var p in Process.GetProcesses())
+            {
+                try
+                {
+                    string exe = p.MainModule?.FileName;
+                    if (exe != null && exe.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return Path.GetFileName(exe);
+                }
+                catch { }   // other users' or protected processes
+                finally { p.Dispose(); }
+            }
+            return null;
         }
     }
 }

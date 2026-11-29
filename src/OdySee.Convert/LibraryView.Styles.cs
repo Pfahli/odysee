@@ -118,6 +118,23 @@ namespace OdySee.Convert
             if (collect) _hits.Add((it, r, i, cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2));
         }
 
+        /// <summary>
+        /// A blurred dark copy of the hero text under it (texture rows <paramref name="v0"/>..1): faint copies on two rings
+        /// around a small downward offset add up to a soft edge instead of one hard duplicate.
+        /// </summary>
+        private void SoftShadow(float x0, float y0, float x1, float y1, float alpha, float v0)
+        {
+            const int N = 12; float oy = 0.0018f, ox = oy / _A;
+            Quad(_heroSrv, 2, x0 + ox, y0 + oy, x1 + ox, y1 + oy, 0, alpha * 0.10f, 0, 0, 0, 0, 1, 0, v0, 1, 1);
+            foreach (float r in new[] { 0.0016f, 0.0034f })
+                for (int i = 0; i < N; i++)
+                {
+                    double t = i * Math.PI * 2 / N;
+                    float dx = (float)Math.Cos(t) * r / _A, dy = (float)Math.Sin(t) * r;
+                    Quad(_heroSrv, 2, x0 + ox + dx, y0 + oy + dy, x1 + ox + dx, y1 + oy + dy, 0, alpha * (r < 0.002f ? 0.075f : 0.04f), 0, 0, 0, 0, 1, 0, v0, 1, 1);
+                }
+        }
+
         /// <summary>The focused title's text block (title, meta line, summary); with a logo the logo replaces the title, in front of the art.</summary>
         private void HeroText(float x, float y, float w, float alpha)
         {
@@ -131,11 +148,11 @@ namespace OdySee.Convert
                 if (lw > w * 0.75f) { lw = w * 0.75f; lh = lw * _A / la; }
                 Quad(it.LogoSrv, 7, x, y + th - lh, x + lw, y + th, 0.006f, _heroFade * alpha);
                 float ry = y + h * RestPx / HeroH, v0 = RestPx / HeroH;
-                Quad(_heroSrv, 2, x + 0.0016f, ry + 0.0028f, x + w + 0.0016f, y + h + 0.0028f, 0, _heroFade * alpha * 0.55f, 0, 0, 0, 0, 1, 0, v0, 1, 1);
+                SoftShadow(x, ry, x + w, y + h, _heroFade * alpha, v0);
                 Quad(_heroSrv, 2, x, ry, x + w, y + h, 0, _heroFade * alpha, 0, 0.96f, 0.96f, 0.96f, 1, 0, v0, 1, 1);
                 return;
             }
-            Quad(_heroSrv, 2, x + 0.0016f, y + 0.0028f, x + w + 0.0016f, y + h + 0.0028f, 0, _heroFade * alpha * 0.55f, 0, 0, 0, 0, 1);   // soft shadow: readable over any world
+            SoftShadow(x, y, x + w, y + h, _heroFade * alpha, 0);   // soft shadow: readable over any world
             Quad(_heroSrv, 2, x, y, x + w, y + h, 0, _heroFade * alpha, 0, 0.96f, 0.96f, 0.96f, 1);
         }
 
@@ -260,7 +277,7 @@ namespace OdySee.Convert
             p[12] = 1; p[13] = 1; p[14] = 1; p[15] = 1;
             p[16] = 0; p[17] = fade; p[18] = 1; p[19] = 1f / _outH;
             // stereo: every corner gets its own disparity from its depth (behind the screen = negative, like the other layers)
-            for (int i = 0; i < 4; i++) { p[20 + i] = x[i] + _side * (-0.006f * depth[i]); p[24 + i] = y[i]; p[28 + i] = w[i]; }
+            for (int i = 0; i < 4; i++) { p[20 + i] = x[i] + _side * (-0.006f * depth[i] * _opt.Depth + _opt.Convergence * 0.001f); p[24 + i] = y[i]; p[28 + i] = w[i]; }
             D3D.Unmap(_ctx, _cb);
             D3D.PSSetSRVs(_ctx, srv == IntPtr.Zero ? _whiteSrv : srv);
             D3D.Draw(_ctx, 6);

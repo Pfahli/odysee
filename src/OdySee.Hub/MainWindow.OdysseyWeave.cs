@@ -37,23 +37,20 @@ namespace OdySee.HubApp
         }
 
         /// <summary>
-        /// Before anything starts 3D: is the Odyssey's USB upstream cable connected? Without it there is no eye tracking, nothing is
-        /// woven and the lens stays 2D. Asks to connect it (check again / start anyway / cancel). True = go ahead.
+        /// Before 3D is switched on: is the Odyssey's USB upstream cable connected? Without it there is no eye tracking, nothing is
+        /// woven and the lens stays 2D. If not, the warning window (it goes on by itself once the cable is plugged in, or
+        /// "Continue anyway" / "Cancel"). True = go ahead. Any thread.
         /// </summary>
         private bool CheckOdysseyUsb(string what)
         {
+            if (!Dispatcher.CheckAccess()) return Dispatcher.Invoke(() => CheckOdysseyUsb(what));
             if (!OdysseyConnected()) return true;          // no Odyssey: nothing to check
-            while (OdySee.Displays.OdysseyUsb.Connected() == false)
-            {
-                Log(what + ": the Odyssey 3D's USB cable is not connected");
-                var r = System.Windows.MessageBox.Show(this,
-                    "The Odyssey 3D's USB cable is not connected.\n\nWithout it there is no eye tracking: the picture is not woven and the screen does not switch to 3D " +
-                    "(you only see side by side).\n\nConnect the USB upstream cable (monitor → PC), then:\n\nYes = check again    No = start anyway    Cancel = don't start",
-                    "OdySee: " + what, System.Windows.MessageBoxButton.YesNoCancel, System.Windows.MessageBoxImage.Warning);
-                if (r == System.Windows.MessageBoxResult.No) return true;
-                if (r != System.Windows.MessageBoxResult.Yes) return false;
-            }
-            return true;
+            if (OdySee.Displays.OdysseyUsb.Connected() != false) return true;
+            Log(what + ": the Odyssey 3D's USB cable is not connected");
+            var dlg = new UsbWarningWindow(what) { Owner = IsVisible ? this : null };
+            dlg.ShowDialog();
+            Log(what + ": USB warning: " + dlg.Result);
+            return dlg.Result != UsbWarningWindow.Answer.Cancel;
         }
 
         /// <summary>True if any connected monitor is a Samsung Odyssey 3D.</summary>

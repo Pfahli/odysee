@@ -190,6 +190,33 @@ namespace OdySee.HubApp
             return null;
         }
 
+        /// <summary>
+        /// The store's short description in the Hub's language (German when it is German, else English; cached for 30 days):
+        /// plain text, entities decoded; null when there is none.
+        /// </summary>
+        public static async Task<string> DescriptionAsync(string appId, string lang)
+        {
+            if (string.IsNullOrEmpty(appId) || !appId.All(char.IsDigit)) return null;
+            string l = lang == "de" ? "german" : "english";
+            Directory.CreateDirectory(CacheDir);
+            string file = Path.Combine(CacheDir, appId + ".desc." + l + ".txt");
+            try { if (File.Exists(file) && DateTime.UtcNow - File.GetLastWriteTimeUtc(file) < TimeSpan.FromDays(30)) { var c = File.ReadAllText(file); return c.Length > 0 ? c : null; } } catch { }
+            await Gate.WaitAsync();
+            try
+            {
+                var json = await Http.GetStringAsync($"https://store.steampowered.com/api/appdetails?appids={appId}&l={l}&filters=basic");
+                using var d = JsonDocument.Parse(json);
+                string text = "";
+                if (d.RootElement.TryGetProperty(appId, out var a) && a.TryGetProperty("data", out var data) && data.TryGetProperty("short_description", out var sd))
+                    text = System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(sd.GetString() ?? "", "<[^>]+>", " "));
+                text = System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim();
+                File.WriteAllText(file, text);
+                return text.Length > 0 ? text : null;
+            }
+            catch { try { return File.Exists(file) ? File.ReadAllText(file) : null; } catch { return null; } }
+            finally { Gate.Release(); }
+        }
+
         /// <summary>Steam's review summary (cached for a week); null if it cannot be fetched.</summary>
         public static async Task<Rating> RatingAsync(string appId)
         {

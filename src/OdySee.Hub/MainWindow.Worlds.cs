@@ -21,14 +21,43 @@ namespace OdySee.HubApp
             CmbLibraryWorld.SelectedIndex = Math.Clamp(_cfg.LibraryWorld, 0, CmbLibraryWorld.Items.Count - 1);
             CmbLibraryStyle.SelectedIndex = Math.Clamp(_cfg.LibraryStyle, 0, CmbLibraryStyle.Items.Count - 1);
             ChkLibHead.IsChecked = _cfg.LibraryHeadTracking;
+            _libDepthReady = false; SldLibDepth.Value = _cfg.LibraryDepth; SldLibConv.Value = _cfg.LibraryConvergence; _libDepthReady = true; ShowLibDepth();
             ChkLibBack3D.IsChecked = _cfg.LibraryBackdrop3D;
             ChkLibAutoplay.IsChecked = _cfg.LibraryAutoplay;
+            ChkUiSounds.IsChecked = _cfg.UiSounds; OdySee.Convert.UiSounds.Enabled = _cfg.UiSounds;
             if (CurrentWorld == OdySee.Convert.LibraryWorld.Moon) _ = EnsureWorldTexturesAsync();   // ready before a 3D view opens
             if (!WorldsEnabled) foreach (var el in new FrameworkElement[] { CmbLibraryWorld, ImgWorldPreview.Parent as FrameworkElement, ChkLibHead, TxtWorldsLabel, TxtWorldsHint }) if (el != null) el.Visibility = Visibility.Collapsed;
         }
 
+        private bool _libDepthReady;
+        private void ShowLibDepth()
+        {
+            TxtLibDepth.Text = Math.Round(SldLibDepth.Value * 100) + " %";
+            double c = Math.Round(SldLibConv.Value * 2) / 2;
+            TxtLibConv.Text = c > 0 ? "+" + c.ToString("0.#") : c.ToString("0.#");
+        }
+        private void LibDepth_Changed(object sender, RoutedPropertyChangedEventArgs<double> e) => LibDepthChanged();
+        private void LibConv_Changed(object sender, RoutedPropertyChangedEventArgs<double> e) => LibDepthChanged();
+        /// <summary>Depth / convergence of the 3D views: shown, saved and applied to open views at once.</summary>
+        private void LibDepthChanged()
+        {
+            if (TxtLibDepth == null || TxtLibConv == null) return;
+            ShowLibDepth();
+            if (!_libDepthReady) return;
+            _cfg.LibraryDepth = Math.Round(SldLibDepth.Value, 2); _cfg.LibraryConvergence = Math.Round(SldLibConv.Value * 2) / 2; _cfg.Save();
+            foreach (var v in new[] { _gamesView, _libView }) if (v != null) ApplyLibDepth(v.Options);
+        }
+        internal void ApplyLibDepth(OdySee.Convert.LibraryOptions o) { o.Depth = (float)_cfg.LibraryDepth; o.Convergence = (float)_cfg.LibraryConvergence; }
+
         private void LibHead_Click(object sender, RoutedEventArgs e) { _cfg.LibraryHeadTracking = ChkLibHead.IsChecked == true; _cfg.Save(); }
         /// <summary>Autoplay background on / off; the running views follow at once.</summary>
+        private void UiSounds_Click(object sender, RoutedEventArgs e)
+        {
+            _cfg.UiSounds = ChkUiSounds.IsChecked == true; _cfg.Save();
+            OdySee.Convert.UiSounds.Enabled = _cfg.UiSounds;
+            if (_cfg.UiSounds) OdySee.Convert.UiSounds.Play(OdySee.Convert.UiSounds.Kind.Select);   // a sample
+        }
+
         private void LibAutoplay_Click(object sender, RoutedEventArgs e)
         {
             _cfg.LibraryAutoplay = ChkLibAutoplay.IsChecked == true; _cfg.Save();

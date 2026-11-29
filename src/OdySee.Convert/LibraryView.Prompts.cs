@@ -128,16 +128,56 @@ namespace OdySee.Convert
 
         private void ReleaseHint() { for (int i = 0; i < 2; i++) { D3D.Release(_hintSrvs[i]); _hintSrvs[i] = IntPtr.Zero; } }
 
-        /// <summary>The hint at the top right, the 3D switch to its left.</summary>
+        // ---------------------------------------------------------------- the shortcuts behind an info button
+        private bool _hintOpen;
+        private double _hintToggledAt = -10;
+        private IntPtr _infoSrv;
+        private (float x0, float y0, float x1, float y1) _infoRect;
+
+        private void ToggleHints() { _hintOpen = !_hintOpen; _hintToggledAt = _clock.Elapsed.TotalSeconds; }
+
+        private bool HitInfo(int x, int y)
+        {
+            float u = x / (float)_outW, v = y / (float)_outH; var r = _infoRect;
+            return u >= r.x0 && u <= r.x1 && v >= r.y0 && v <= r.y1;
+        }
+
+        /// <summary>
+        /// At the top right a round info button; clicked (or F1) the shortcut row unfolds to its left, clicked again it folds away.
+        /// The 3D switch sits left of whatever is shown.
+        /// </summary>
         private void DrawHint()
         {
             if (_hintSrv == IntPtr.Zero) return;
-            float h = 0.036f, w = h * _hintW / HintH / _A, x1 = 1 - Margin, x0 = x1 - w, y0 = 0.033f + TopInset;
+            float h = 0.036f, y0 = 0.033f + TopInset;
             float px = h * 0.45f / _A, py = h * 0.22f, ph = h + 2 * py;      // a faint dark pill so it reads on bright key art
-            Glass(x0 - px, y0 - py, x1 + px, y0 + h + py, ph / 2);       // frosted glass behind the hint
-            Quad(IntPtr.Zero, 1, x0 - px, y0 - py, x1 + px, y0 + h + py, 0, 0.3f, ph / 2, 0.02f, 0.02f, 0.04f, 1);
-            Quad(_hintSrv, 7, x0, y0, x1, y0 + h, 0, 0.9f);
-            DrawToggle(x0 - px - 0.008f, y0 - py, ph);
+            // the info button
+            if (_infoSrv == IntPtr.Zero)
+            {
+                var cov = Gdi.Render(HintH, HintH, dc => { var f = Gdi.Font(52, 400, "Segoe Fluent Icons"); Gdi.Select(dc, f); Gdi.Text(dc, "\uE946", 0, 0, HintH, HintH, 0x1 | 0x4 | 0x20); Gdi.Delete(f); });
+                var t = new byte[HintH * HintH * 4];
+                for (int i = 0; i < HintH * HintH; i++) { t[i * 4] = t[i * 4 + 1] = t[i * 4 + 2] = 255; t[i * 4 + 3] = cov[i * 4 + 1]; }
+                _infoSrv = Srv(HintH, HintH, t, out _);
+            }
+            float bw = ph / _A, bx1 = 1 - Margin + px, bx0 = bx1 - bw;
+            bool hover = _inside && _mouseX / (float)_outW >= bx0 && _mouseX / (float)_outW <= bx1 && _mouseY / (float)_outH >= y0 - py && _mouseY / (float)_outH <= y0 - py + ph;
+            Glass(bx0, y0 - py, bx1, y0 - py + ph, ph / 2);
+            Quad(IntPtr.Zero, 1, bx0, y0 - py, bx1, y0 - py + ph, 0, _hintOpen || hover ? 0.55f : 0.3f, ph / 2, _hintOpen ? 0.12f : 0.02f, _hintOpen ? 0.35f : 0.02f, _hintOpen ? 0.6f : 0.04f, 1);
+            Quad(_infoSrv, 7, bx0 + bw * 0.18f, y0 - py + ph * 0.18f, bx1 - bw * 0.18f, y0 - py + ph * 0.82f, 0, 0.95f);
+            _infoRect = (bx0, y0 - py, bx1, y0 - py + ph);
+            float left = bx0;
+            // the shortcut row, unfolding to the left (fades in and out)
+            float k = (float)Math.Clamp((_clock.Elapsed.TotalSeconds - _hintToggledAt) / 0.16, 0, 1); k = k * k * (3 - 2 * k);
+            float open = _hintOpen ? k : 1 - k;
+            if (open > 0.01f)
+            {
+                float w = h * _hintW / HintH / _A, x1 = bx0 - 0.008f - px, x0 = x1 - w;
+                Glass(x0 - px, y0 - py, x1 + px, y0 + h + py, ph / 2, open);   // frosted glass behind the hint
+                Quad(IntPtr.Zero, 1, x0 - px, y0 - py, x1 + px, y0 + h + py, 0, 0.3f * open, ph / 2, 0.02f, 0.02f, 0.04f, 1);
+                Quad(_hintSrv, 7, x0, y0, x1, y0 + h, 0, 0.9f * open);
+                if (open > 0.5f) left = x0 - px;
+            }
+            DrawToggle(left - 0.008f, y0 - py, ph);
         }
 
         // ---------------------------------------------------------------- the 3D switch
