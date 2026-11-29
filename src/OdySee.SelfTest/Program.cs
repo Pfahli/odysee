@@ -336,6 +336,29 @@ Console.WriteLine("Games: journal + Geo-11/ReShade pipelines (fake game folder)"
         Check("OpenCiM: stereo setting read ($regsStereo, missing = unknown)", cimMode == 12 && OdySee.Games.Pipelines.BuiltInStereo.OpenCimStereoMode(cimSet) == null, cimMode?.ToString());
         File.Delete(cimSet);
     }
+    {
+        // setup guides (docs/guides/*.md): every guide parses into steps, finds its games, and names only known checks and buttons
+        string gdir = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "docs", "guides");
+        var guides = Directory.GetFiles(gdir, "*.md").Select(f => OdySee.Games.Guides.SetupGuide.Parse(Path.GetFileNameWithoutExtension(f), File.ReadAllText(f))).ToList();
+        Check("guides: all parse with steps", guides.Count >= 3 && guides.All(g => g.Steps.Count >= 2 && g.Title != g.Id && g.Intro.Count > 0), string.Join(", ", guides.Select(g => g.Id + ":" + g.Steps.Count)));
+        var knownChecks = new[] { "odyssey.usb", "wiz3d.downloaded", "wiz3d.gtafix", "minecraft.fabric", "minecraft.mods", "minecraft.profile", "minecraft.sbs", "opencim.stereo" };
+        var knownActions = new[] { "wiz3d.download", "wiz3d.gtafix", "play", "minecraft.mods", "minecraft.profile", "minecraft.sbs", "folder:minecraft.mods" };
+        var badIds = guides.SelectMany(g => g.Steps).SelectMany(s => (s.Check == null ? new string[0] : new[] { s.Check }).Where(c => !knownChecks.Contains(c))
+            .Concat(s.Actions.Select(a => a.id).Where(a => !knownActions.Contains(a) && !a.StartsWith("url:https://")))).ToList();
+        Check("guides: only known checks and buttons", badIds.Count == 0, string.Join(", ", badIds));
+        Check("guides: checks answer", knownChecks.All(c => OdySee.Games.Guides.GuideChecks.Run(c).Detail is { Length: > 0 }), "");
+        OdySee.Games.Guides.SetupGuide For(OdySee.Games.Library.InstalledGame g, string exe) => guides.FirstOrDefault(x => x.Matches(g, exe));
+        var gtaG = new OdySee.Games.Library.InstalledGame { Store = OdySee.Games.Library.GameStore.Steam, StoreId = "271590", Title = "Grand Theft Auto V Legacy" };
+        var mc = new OdySee.Games.Library.InstalledGame { Store = OdySee.Games.Library.GameStore.Xbox, StoreId = "Microsoft.4297127D64EC6_8wekyb3d8bbwe!Minecraft", Title = "Minecraft Launcher" };
+        var cimG = new OdySee.Games.Library.InstalledGame { Store = OdySee.Games.Library.GameStore.Manual, StoreId = "opencim", Title = "OpenCiM" };
+        var other = new OdySee.Games.Library.InstalledGame { Store = OdySee.Games.Library.GameStore.Steam, StoreId = "620", Title = "Portal 2" };
+        var javaOther = new OdySee.Games.Library.InstalledGame { Store = OdySee.Games.Library.GameStore.Manual, Title = "Some Java game" };
+        Check("guides: the right guide per game", For(gtaG, @"C:\g\GTA5.exe")?.Id == "gta-v" && For(mc, @"C:\j\javaw.exe")?.Id == "minecraft-java" && For(cimG, @"C:\o\regs.exe")?.Id == "opencim"
+            && For(other, @"C:\p\portal2.exe") == null && For(javaOther, @"C:\j\javaw.exe") == null, "");
+        var md = OdySee.Games.Guides.SetupGuide.Parse("t", "---\ntitle: T\nmatch: exe:a.exe\n---\nIntro **bold** [link](http://x).\n\n## One\nDo `this`.\n<!-- check: odyssey.usb -->\n<!-- action: url:https://a | Open -->\n- item\n");
+        Check("guides: markdown read (marks out, check, button, list)", md.Intro[0] == "Intro bold link." && md.Steps[0].Text[0] == "Do this." && md.Steps[0].Check == "odyssey.usb"
+            && md.Steps[0].Actions[0] == ("url:https://a", "Open") && md.Steps[0].Text[1] == "• item", string.Join(" | ", md.Steps[0].Text));
+    }
     Check("story mode: commandline.txt restored", File.ReadAllText(Path.Combine(gta, "commandline.txt")) == "  -ignoreDifferentVideoCard\r\n");
 
     string rs = Path.Combine(tmp, "reshade"); Directory.CreateDirectory(rs); File.WriteAllText(Path.Combine(rs, "ReShade64.dll"), "RESHADE");

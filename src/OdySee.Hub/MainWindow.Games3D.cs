@@ -54,7 +54,7 @@ namespace OdySee.HubApp
             desc ??= r.Game.Description == null ? null : Lang.T(r.Game.Description);   // games without a Steam page (OpenCiM)
             if (desc is { Length: > 320 }) { int cut = desc.LastIndexOf(' ', 320); desc = desc[..(cut > 200 ? cut : 320)].TrimEnd(',', ';', ' ') + " …"; }
             string td = ThreeDLine(r);
-            return string.IsNullOrWhiteSpace(desc) ? td : desc + "\n" + td;   // the rows show about two lines: a short description still leaves room for the 3D line
+            return string.IsNullOrWhiteSpace(desc) ? td : desc.TrimEnd() + " " + td;   // one paragraph: DrawText ignores a bare \n, and a break would push the 3D line out of the two lines   // the rows show about two lines: a short description still leaves room for the 3D line
         }
 
         /// <summary>How the game comes into 3D, said for players (the technical reason stays in the list's tooltip).</summary>
@@ -75,6 +75,10 @@ namespace OdySee.HubApp
                 _ => Lang.T("3D: depth from the 2D picture by AI. Works with any game."),
             };
             if (s.StoryModeOnly) line += " " + Lang.T("Story Mode only: OdySee starts it without BattlEye.");
+            // a game that needs work first: point to its guide while a step OdySee can check is still open
+            var guide = GuideFor(r);
+            if (guide != null && guide.Steps.Any(st => st.Check is not (null or "odyssey.usb") && OdySee.Games.Guides.GuideChecks.Run(st.Check).Ok == false))
+                line = Lang.T("Needs setup: the step-by-step guide is on the game's page (I, controller Y or right click).") + " " + line;
             return line;
         }
 

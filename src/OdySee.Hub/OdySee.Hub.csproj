@@ -25,7 +25,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>Assets\odysee.ico</ApplicationIcon>
     <AssemblyName>OdySeeHub</AssemblyName>
-    <Version>0.5.1</Version>
+    <Version>0.5.2</Version>
     <NoWarn>CA1416;WPF0001</NoWarn>
   </PropertyGroup>
 
@@ -37,6 +37,8 @@
     <!-- LeiaSR weave shim, built locally by src/OdySee.SrWeave/build.cmd against the user's LeiaSR SDK (not in the repo) -->
     <None Include="..\OdySee.SrWeave\bin\OdySeeSrWeave.dll" Condition="Exists('..\OdySee.SrWeave\bin\OdySeeSrWeave.dll')" Link="OdySeeSrWeave.dll" CopyToOutputDirectory="PreserveNewest" />
     <!-- OdySee in-game layer (dxgi.dll proxy placed into game folders while 3D runs), built by src/OdySee.Layer/build.cmd -->
+    <!-- setup guides for games that need work before 3D (shown step by step in the 3D library; refreshed from GitHub) -->
+    <None Include="..\..\docs\guides\*.md" Link="guides\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\OdySee.Layer\bin\x64\dxgi.dll" Condition="Exists('..\OdySee.Layer\bin\x64\dxgi.dll')" Link="layer\x64\dxgi.dll" CopyToOutputDirectory="PreserveNewest" />
     <!-- rigged WebXR generic hand (MIT, assets/handmodel/LICENSE.md) -->
     <None Include="..\..\assets\handmodel\*.glb;..\..\assets\handmodel\LICENSE.md" Link="HandModel\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

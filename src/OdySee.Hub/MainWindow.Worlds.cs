@@ -15,7 +15,7 @@ namespace OdySee.HubApp
             CmbLibraryWorld.Items.Clear();
             foreach (var (w, name) in OdySee.Convert.LibraryWorlds.All) CmbLibraryWorld.Items.Add(new ComboBoxItem { Content = name, Tag = w });
             CmbLibraryStyle.Items.Clear();
-            foreach (var (st, name) in new[] { (OdySee.Convert.LibraryStyle.Rows, "Rows (TV app)"), (OdySee.Convert.LibraryStyle.Tiles, "Tiles"), (OdySee.Convert.LibraryStyle.Xmb, "Cross bar (PS3 style)"), (OdySee.Convert.LibraryStyle.Coverflow, "Coverflow (3D)"), (OdySee.Convert.LibraryStyle.Showcase, "Showcase (art + row below)") })
+            foreach (var (st, name) in new[] { (OdySee.Convert.LibraryStyle.Rows, "Rows (TV app)"), (OdySee.Convert.LibraryStyle.Tiles, "Tiles"), (OdySee.Convert.LibraryStyle.Xmb, "Cross bar"), (OdySee.Convert.LibraryStyle.Coverflow, "Coverflow (3D)"), (OdySee.Convert.LibraryStyle.Showcase, "Showcase") })   // short: the 3D settings page shows them as five equal buttons
                 CmbLibraryStyle.Items.Add(new ComboBoxItem { Content = name, Tag = st });
             _worldsReady = true;
             CmbLibraryWorld.SelectedIndex = Math.Clamp(_cfg.LibraryWorld, 0, CmbLibraryWorld.Items.Count - 1);

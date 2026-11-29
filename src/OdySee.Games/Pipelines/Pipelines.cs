@@ -220,21 +220,32 @@ namespace OdySee.Games.Pipelines
             GameRunner.StoryModePrepare(j, c);
             // OdySee's own in-game layer replaces the package's SRWeave (same role: a dxgi.dll proxy that weaves Geo-11's SBS)
             string layerDll = LayerFor(c, c.Geo11TargetExe ?? c.GameExe);
+            bool noDxgi = GameInjector.NoDxgiProxy(c.Geo11TargetExe ?? c.GameExe);   // Planet Zoo: any dxgi.dll next to it ends the game at once
             try
             {
                 foreach (var f in Directory.EnumerateFiles(srcDir))
                 {
                     string name = Path.GetFileName(f);
                     if (name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) || name.Contains("Loader", StringComparison.OrdinalIgnoreCase) || Geo11Setup.SkipFile(name)) continue;
-                    if (layerDll != null && (name.Equals("dxgi.dll", StringComparison.OrdinalIgnoreCase) || name.Equals("SRWeave.ini", StringComparison.OrdinalIgnoreCase))) continue;
+                    if ((layerDll != null || noDxgi) && (name.Equals("dxgi.dll", StringComparison.OrdinalIgnoreCase) || name.Equals("SRWeave.ini", StringComparison.OrdinalIgnoreCase))) continue;
                     j.PlaceFile(f, Path.Combine(gameDir, name));
                 }
-                if (layerDll != null)
+                if (layerDll != null && noDxgi)
+                {
+                    // loaded into the running game instead (it hooks DXGI from inside); Geo-11's d3d11.dll stays next to the exe
+                    string injected = Path.Combine(gameDir, "OdySeeLayer.dll");
+                    j.PlaceFile(layerDll, injected);
+                    j.WriteText(Path.Combine(gameDir, OdySeeLayer.IniName), OdySeeLayer.LocalIni());
+                    c.InjectDll = injected;
+                    c.Log("OdySee in-game layer placed: loaded into the game once it runs (" + Path.GetFileName(c.Geo11TargetExe ?? c.GameExe) + " ends at once with a dxgi.dll next to it)");
+                }
+                else if (layerDll != null)
                 {
                     j.PlaceFile(layerDll, Path.Combine(gameDir, OdySeeLayer.DllName));
                     j.WriteText(Path.Combine(gameDir, OdySeeLayer.IniName), OdySeeLayer.LocalIni());
                     c.Log("OdySee in-game layer placed (weaves Geo-11's picture in the game; settings panel: see the Games page)");
                 }
+                else if (noDxgi) c.Log("Geo-11 without the SR weaver: " + Path.GetFileName(c.Geo11TargetExe ?? c.GameExe) + " ends at once with a dxgi.dll next to it, and OdySee's own layer (which can be loaded into the game) is off");
                 foreach (var d in Directory.EnumerateDirectories(srcDir))
                     j.PlaceDirectory(d, Path.Combine(gameDir, Path.GetFileName(d)));
                 if (kind == Geo11Setup.Kind.Unity)
@@ -558,6 +569,31 @@ namespace OdySee.Games.Pipelines
         /// </summary>
         public static void StoryModePrepare(InstallJournal j, PipelineContext c)
         {
+            FrontierBorderless(j, c);
+            StoryModeArgs(j, c);
+        }
+
+        /// <summary>
+        /// Frontier games (Planet Zoo, Planet Coaster) in exclusive full screen hide every other window, OdySee's Ctrl+Alt+O panel
+        /// too: borderless for the session (Graphics.config.xml, put back afterwards). The weave works the same on the borderless window.
+        /// </summary>
+        private static void FrontierBorderless(InstallJournal j, PipelineContext c)
+        {
+            try
+            {
+                if (c.GameExe == null || c.Game?.Title == null) return;
+                string cfg = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Frontier Developments", c.Game.Title, "Config_Local", "Graphics.config.xml");
+                if (!File.Exists(cfg)) return;
+                string xml = File.ReadAllText(cfg);
+                if (!xml.Contains("<ScreenMode>Fullscreen</ScreenMode>")) return;
+                j.WriteText(cfg, xml.Replace("<ScreenMode>Fullscreen</ScreenMode>", "<ScreenMode>Borderless</ScreenMode>"));
+                c.Log(c.Game.Title + ": borderless instead of exclusive full screen for this session (so OdySee's panel can show over it; put back afterwards)");
+            }
+            catch (Exception ex) { c.Log("borderless setting not changed: " + ex.Message); }
+        }
+
+        private static void StoryModeArgs(InstallJournal j, PipelineContext c)
+        {
             if (c.GameExe == null || !OdySee.Games.Compatibility.StoryMode.Applies(c.GameExe)) return;
             string file = Path.Combine(Path.GetDirectoryName(c.GameExe), "commandline.txt");
             string text = File.Exists(file) ? File.ReadAllText(file) : "";
@@ -642,8 +678,29 @@ namespace OdySee.Games.Pipelines
                 }
                 catch { }
             }
+            if (OldDpiUnaware(c.GameExe))
+            {
+                // old 32-bit games know nothing of display scaling: at 150 % Windows hands RollerCoaster Tycoon 3 a 1280x960 "screen"
+                // and puts its picture into a corner (also under wiz3D / dgVoodoo). For this start only, as if the player had ticked
+                // "high DPI: application" in its compatibility settings (nothing is written to the registry).
+                string layers = Environment.GetEnvironmentVariable("__COMPAT_LAYER");
+                psi.Environment["__COMPAT_LAYER"] = string.IsNullOrWhiteSpace(layers) ? "HighDpiAware" : layers + " HighDpiAware";
+                c.Log(Path.GetFileName(c.GameExe) + ": started as DPI-aware (an old game that does not know display scaling)");
+            }
             c.Log("starting " + psi.FileName + (psi.FileName != c.GameExe ? " (it starts " + Path.GetFileName(c.GameExe) + ")" : ""));
             return Process.Start(psi);
+        }
+
+        /// <summary>A 32-bit exe whose manifest says nothing about DPI awareness (old games); false when it cannot be read.</summary>
+        public static bool OldDpiUnaware(string exe)
+        {
+            try
+            {
+                if (exe == null || Geo11Setup.ExeBits(exe) != 32) return false;
+                var t = System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(exe));
+                return t.IndexOf("dpiAware", StringComparison.OrdinalIgnoreCase) < 0;
+            }
+            catch { return false; }
         }
     }
 

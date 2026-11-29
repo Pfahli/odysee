@@ -114,6 +114,7 @@ namespace OdySee.HubApp
             RefreshGeo11Status();
             ChkWiz3dAuto.IsChecked = _cfg.Wiz3dAutoUpdate;
             _ = Wiz3dAutoUpdateAsync();
+            if (!Demo.On) _ = OdySee.Games.Guides.GuideLibrary.RefreshAsync();   // the newest setup guides from GitHub (the shipped copy stays offline)
             TxtGeo11Dir.Text = _tools.Geo11Dir; TxtGeo11Fixes.Text = _tools.Geo11FixLibrary; ChkCopySr.IsChecked = _tools.CopySrDlls;
             TxtReShadeDir.Text = _tools.ReShadeDir; TxtShaderDir.Text = _tools.ReShadeShaderDir; TxtAddonDir.Text = _tools.ReShadeAddonDir;
 
@@ -186,7 +187,7 @@ namespace OdySee.HubApp
         }
 
         /// <summary>
-        /// --play "title": after the first scan, select the first game whose title contains it and start it as the Play button
+        /// --play-game "title": after the first scan, select the first game whose title contains it and start it as the Play button
         /// would (the chosen layer, the session log, restore afterwards). For unattended checks of a game's 3D path.
         /// </summary>
         private async void PlayFromCommandLine()
@@ -194,10 +195,20 @@ namespace OdySee.HubApp
             string want = App.PlayOnStart; App.PlayOnStart = null;
             if (string.IsNullOrWhiteSpace(want)) return;
             var row = _rows.FirstOrDefault(r => r.Title?.Contains(want, StringComparison.OrdinalIgnoreCase) == true);
-            if (row == null) { Log("--play: no game matches \"" + want + "\""); return; }
+            if (row == null) { Log("--play-game: no game matches \"" + want + "\""); return; }
             LstGames.SelectedItem = row; LstGameTiles.SelectedItem = row;
             await Task.Delay(1500);   // the selection fills the mode list
-            Log("--play: starting " + row.Title);
+            string modeWant = App.PlayModeOnStart; App.PlayModeOnStart = null;
+            if (!string.IsNullOrWhiteSpace(modeWant))
+            {
+                // --mode "text": the first entry of the game's layer list whose label contains it (e.g. "Stereo Injector, DirectX 9")
+                var item = CmbMode.Items.OfType<ModeItem>().FirstOrDefault(m => m.Label?.Contains(modeWant, StringComparison.OrdinalIgnoreCase) == true);
+                if (item == null) { Log("--mode: no layer of " + row.Title + " matches \"" + modeWant + "\""); return; }
+                CmbMode.SelectedItem = item;
+                await Task.Delay(500);
+                Log("--mode: " + item.Label);
+            }
+            Log("--play-game: starting " + row.Title);
             PlayGame_Click(null, null);
         }
 
@@ -419,6 +430,8 @@ namespace OdySee.HubApp
                 var run = Task.Run(() => s.RunAsync(ignoreWarnings: force));
                 NoteRecentlyPlayed("game:" + s.Context.Game.Key);
                 _gameKey = s.Context.Game.Key;
+                _currentSession = s;
+                _hooks?.SetKeyHook(true);   // Ctrl+Alt+O also in games that block registered hotkeys (GTA V)
                 if (s.Context.Mode.Type == StereoModeType.Geo11) { _geo11Session = s; _geo11Keys = null; _ = WatchGeo11WeaveAsync(s, watch.Token); }
                 if (s.Context.Mode.Type == StereoModeType.NativeSbs) _ = WatchSbsGameAsync(watch.Token);   // Minecraft + StereoCraft: weave once its window is up
                 result.ExitCode = await run;
@@ -427,7 +440,7 @@ namespace OdySee.HubApp
             catch (Exception ex) { Log("game: not started: " + ex.Message.Replace("\n", " | ")); Debug.WriteLine(ex); result.StartError = ex.Message.Replace("\n", " | "); _startToast?.Failed(ex.Message.Split('\n')[0]); }
             finally
             {
-                watch.Cancel(); StopGameWeave(); _geo11Session = null; _geo11Keys = null;
+                watch.Cancel(); StopGameWeave(); _geo11Session = null; _geo11Keys = null; _currentSession = null; _hooks?.SetKeyHook(false);
                 _sessionRunning = false; BtnPlay.IsEnabled = true; if (!(display is ProxyBackedDisplay)) display.Dispose();
                 result.End = DateTime.Now;
                 _startToast?.CloseNow(); _startToast = null;   // still "starting" when the session ended: gone (an error stays until it fades)
@@ -703,9 +716,7 @@ namespace OdySee.HubApp
         private async Task Wiz3dAutoUpdateAsync(bool force = false)
         {
             if (!_cfg.Wiz3dAutoUpdate || !OdySee.Games.Pipelines.Wiz3d.IsDownloaded) return;
-            // a patched build (tools\wiz3d\patched.txt: GTA V's Social Club fix, tools/wiz3d-patches) stays until the fix is upstream:
-            // a new nightly would bring the crash back
-            if (System.IO.File.Exists(System.IO.Path.Combine(OdySee.Games.Pipelines.Wiz3d.ToolsRoot, "patched.txt"))) { Log("wiz3D: patched build in use (patched.txt), automatic update paused"); return; }
+            // GTA V's fixed build lives in its own folder (Wiz3d.GtaFixDir), so the normal build keeps updating
             if (!force && DateTime.Now - _cfg.Wiz3dLastCheck < TimeSpan.FromHours(12)) return;
             await Task.Delay(force ? 0 : 8000);   // after the start-up work
             try

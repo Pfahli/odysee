@@ -134,9 +134,46 @@ namespace OdySee.Games.Pipelines
             foreach (var t in tries)
             {
                 string d = Path.Combine(BuildDir, t.Replace('/', Path.DirectorySeparatorChar));
-                if (Directory.Exists(d) && Directory.EnumerateFiles(d, "*.dll").Any()) return d;
+                if (Directory.Exists(d) && Directory.EnumerateFiles(d, "*.dll").Any())
+                    return UsesGtaFix(exe) && d.EndsWith(Path.Combine("DX10-11", "64-bit"), StringComparison.OrdinalIgnoreCase) ? GtaFixDir : d;
             }
             return null;
+        }
+
+        // ------------------------------------------------------------------ GTA V fix
+        // GTA V's Social Club overlay creates its own Direct3D 11 device; the stock build wraps it too and the game crashes. OdySee's
+        // build of wiz3D (tools/wiz3d-patches: overlay modules stay unwrapped, socialclub.dll listed for GTA5.exe in BaseProfile.xml)
+        // lives in its own folder and is used for GTA V only, so the normal wiz3D keeps updating. Gone once the fix is upstream.
+        public const string GtaFixAsset = "wiz3D-gtafix-578b571-DX10-11-x64.zip";
+        public const string GtaFixUrl = "https://github.com/Pfahli/odysee/releases/download/v0.5.2/" + GtaFixAsset;
+        public static string GtaFixRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OdySee", "tools", "wiz3d-gtafix");
+        public static string GtaFixDir => Path.Combine(GtaFixRoot, "DX10-11", "64-bit");
+        public static bool GtaFixInstalled => File.Exists(Path.Combine(GtaFixDir, "S3DWrapperD3D10.dll")) && File.Exists(Path.Combine(GtaFixDir, "BaseProfile.xml"));
+        /// <summary>GTA V (Legacy, DirectX 11) with the fix installed: wiz3D comes from the fix's folder.</summary>
+        public static bool UsesGtaFix(string exe) => GtaFixInstalled && string.Equals(Path.GetFileName(exe ?? ""), "GTA5.exe", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Downloads OdySee's GTA V build of wiz3D (DirectX 10/11, 64-bit) into its own folder.</summary>
+        public static async Task DownloadGtaFixAsync(IProgress<double> progress = null, CancellationToken ct = default)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(GtaFixRoot));
+            string zip = GtaFixRoot + ".zip.part", tmp = GtaFixRoot + ".tmp";
+            using (var http = Http())
+            {
+                using var resp = await http.GetAsync(GtaFixUrl, HttpCompletionOption.ResponseHeadersRead, ct);
+                resp.EnsureSuccessStatusCode();
+                long total = resp.Content.Headers.ContentLength ?? 10_000_000, done = 0;
+                using var src = await resp.Content.ReadAsStreamAsync(ct);
+                using var dst = File.Create(zip);
+                var buf = new byte[1 << 16]; int n;
+                while ((n = await src.ReadAsync(buf, ct)) > 0) { await dst.WriteAsync(buf.AsMemory(0, n), ct); done += n; progress?.Report(0.95 * done / total); }
+            }
+            if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+            ZipFile.ExtractToDirectory(zip, tmp);
+            File.Delete(zip);
+            if (!File.Exists(Path.Combine(tmp, "DX10-11", "64-bit", "S3DWrapperD3D10.dll"))) { Directory.Delete(tmp, true); throw new InvalidDataException("the GTA V fix download has an unexpected layout"); }
+            if (Directory.Exists(GtaFixRoot)) Directory.Delete(GtaFixRoot, true);
+            Directory.Move(tmp, GtaFixRoot);
+            progress?.Report(1);
         }
 
         /// <summary>wiz3D_Config.xml for a session: SR weaving for the Odyssey, stereo on, no statistics.</summary>

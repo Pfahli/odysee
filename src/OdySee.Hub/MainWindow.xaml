@@ -812,12 +812,12 @@
                 <ComboBox x:Name="CmbLibraryStyle" Width="210" Margin="0,4,0,4" SelectionChanged="LibraryStyle_Changed"
                           ToolTip="Rows like a TV app, a tile grid, or a cross bar like the PS3. In the view: S or the controller's X switches it."/>
                 <TextBlock x:Name="TxtWorldsHint" Style="{StaticResource Hint}" FontSize="11" Text="In the 3D view: W / Y background, S / X layout"/>
-                <TextBlock Style="{StaticResource Overline}" Text="3D DEPTH" Margin="0,6,0,0" ToolTip="How strongly covers, titles and the menu stand out in 3D (100 % = as designed, 0 % = flat)"/>
+                <TextBlock Style="{StaticResource Overline}" Text="3D DEPTH" Tag="3D depth" Margin="0,6,0,0" ToolTip="How strongly covers, titles and the menu stand out in 3D (100 % = as designed, 0 % = flat)"/>
                 <DockPanel Width="210" HorizontalAlignment="Left" Margin="0,2,0,0">
                   <TextBlock x:Name="TxtLibDepth" DockPanel.Dock="Right" Width="46" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource Text}" Text="100 %"/>
                   <Slider x:Name="SldLibDepth" Minimum="0" Maximum="2" SmallChange="0.05" LargeChange="0.25" Value="1" VerticalAlignment="Center" ValueChanged="LibDepth_Changed"/>
                 </DockPanel>
-                <TextBlock Style="{StaticResource Overline}" Text="CONVERGENCE" Margin="0,6,0,0" ToolTip="Where the screen plane sits: higher = the whole interface comes further out of the screen, lower = it sits further behind"/>
+                <TextBlock Style="{StaticResource Overline}" Text="CONVERGENCE" Tag="Convergence" Margin="0,6,0,0" ToolTip="Where the screen plane sits: higher = the whole interface comes further out of the screen, lower = it sits further behind"/>
                 <DockPanel Width="210" HorizontalAlignment="Left" Margin="0,2,0,0">
                   <TextBlock x:Name="TxtLibConv" DockPanel.Dock="Right" Width="46" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource Text}" Text="0"/>
                   <Slider x:Name="SldLibConv" Minimum="-10" Maximum="10" SmallChange="0.5" LargeChange="2" Value="0" VerticalAlignment="Center" ValueChanged="LibConv_Changed"/>

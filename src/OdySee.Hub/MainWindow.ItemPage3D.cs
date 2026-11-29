@@ -86,6 +86,7 @@ namespace OdySee.HubApp
                 Row(g.Key, g.Select(p => p.x).OrderBy(x => x.Title));
             Row("2D", entries.Where(x => x.Format == null).OrderBy(x => x.Title));
             if (_libProbed) { _libProbed = false; try { _lib.Save(); } catch { } }   // sizes, lengths and found 3D layouts are kept
+            VideoFrame.SaveBars();   // the films' black bars too (measuring them is the slow part of a first start)
             return rows;
         }
 
@@ -147,8 +148,11 @@ namespace OdySee.HubApp
             {
                 var dp = DetailsAction(it, id, value, out bool done); if (done) return dp;   // play, a season, an episode
                 if (id == IpLibrary) { int k = (int)value; if (k < 0 || k >= _ipLibActions.Count) return BuildItemPage(it); id = _ipLibActions[k]; value = 0; }   // a tile of the library row
+                if (_ipMode == "guide" && it.Tag is GameRow gr && (id == IpGuideCheck || id >= IpGuideStep))
+                    return GuideAction(it, gr, id, value) ? ItemPage3D(it) : null;
                 switch (id)
                 {
+                    case IpGuide: _ipMode = "guide"; _guideStatus = null; break;
                     case IpArt: _ipMode = (int)value switch { 0 => "cover", 1 => "logo", _ => "hero" }; _ipStatus = null; break;
                     case IpBack: _ipMode = "main"; _ipStatus = null; break;
                     case IpHiddenList: _ipMode = "hidden"; break;
@@ -219,6 +223,7 @@ namespace OdySee.HubApp
             string name = row?.Title ?? entry.Title;
             var m = new PageModel();
             if (ModeKind(_ipMode) is ArtKind k) return PickerPage(it, k, name);
+            if (_ipMode == "guide" && row != null) return GuidePage(row);
             if (_ipMode == "hidden")
             {
                 m.Title = game ? "Hidden games" : "Hidden titles"; m.Overline = "LIBRARY"; m.BackId = IpBack;
@@ -239,6 +244,7 @@ namespace OdySee.HubApp
             m.Items.Add(new PageItem { Kind = PageItemKind.Header, Label = "Library" });
             // one row of tiles: hide / show, remove (games added by hand), the hidden list, add a game
             var acts = new List<(int id, string label, string glyph)> { (IpHide, hidden ? "Show again" : "Hide", hidden ? "\uE7B3" : "\uED1A") };
+            if (game && GuideFor(row) != null) acts.Insert(0, (IpGuide, "Setup guide", "\uE7BE"));   // games that need work before 3D
             if (manual) acts.Add((IpRemove, "Remove", "\uE74D"));
             if (hiddenCount > 0) acts.Add((IpHiddenList, (game ? "Hidden games" : "Hidden") + " (" + hiddenCount + ")", "\uE8FD"));
             if (game) acts.Add((IpAddGame, "Add a game", "\uE710"));

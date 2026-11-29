@@ -15,6 +15,15 @@ namespace OdySee.Games.Pipelines
         /// <summary>Games that need it. For now GTA V (Legacy / Enhanced); later from the game rules.</summary>
         public static bool Needed(string gameExe) => gameExe != null && GtaSettings.IsGtaV(gameExe);
 
+        /// <summary>
+        /// Games that end at once (access violation, before their window opens) when any dxgi.dll sits next to the exe, OdySee's
+        /// layer or SRWeave alike, but load Geo-11's d3d11.dll from there fine (Planet Zoo). Geo-11 stays next to the exe; the
+        /// weaver is loaded into the game as OdySeeLayer.dll once it runs.
+        /// </summary>
+        public static bool NoDxgiProxy(string gameExe) => gameExe != null && s_noDxgiProxy.Contains(Path.GetFileName(gameExe));
+
+        private static readonly HashSet<string> s_noDxgiProxy = new(StringComparer.OrdinalIgnoreCase) { "PlanetZoo.exe" };
+
         /// <summary>The 3DMigoto Loader next to the Geo-11 package folder (…\Geo-11_DX11\loader\x64), or null.</summary>
         public static string LoaderFor(string packageDir, int bits)
         {

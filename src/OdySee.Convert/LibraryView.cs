@@ -160,6 +160,7 @@ namespace OdySee.Convert
         [DllImport("user32.dll")] private static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hgt, bool repaint);
         private bool Embedded => _opt.ParentWindow != IntPtr.Zero;
         [DllImport("user32.dll")] private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
+        [DllImport("user32.dll")] private static extern IntPtr GetWindowDpiAwarenessContext(IntPtr hwnd);
         [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(POINT p, uint f);
         [DllImport("user32.dll")] private static extern bool GetMonitorInfoW(IntPtr m, ref MONITORINFO mi);
         [DllImport("gdi32.dll")] private static extern IntPtr GetStockObject(int i);
@@ -204,7 +205,10 @@ namespace OdySee.Convert
         {
             try
             {
-                SetThreadDpiAwarenessContext((IntPtr)(-4));
+                // full screen: per-monitor (native pixels on the Odyssey). Embedded: the same awareness as the Hub window it sits in
+                // (WPF, system aware): on a monitor whose scaling differs from the main one the two otherwise measure differently
+                // and the picture covers only part of the window (black / white edges, seen by a tester on a non-3D monitor)
+                SetThreadDpiAwarenessContext(Embedded && GetWindowDpiAwarenessContext(_opt.ParentWindow) is var pc && pc != IntPtr.Zero ? pc : (IntPtr)(-4));
                 InitDevice(); InitWindow(); InitPipeline();
                 Loop();
             }
@@ -1033,7 +1037,39 @@ float4 PS(V i) : SV_Target
             return face + " " + Weights[k];
         }
 
-        public static IntPtr Font(int px, int weight, string face, uint quality = 5 /* CLEARTYPE_NATURAL */) { face = Instance(face, ref weight); return CreateFontW(-px, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, quality, 0, face); }
+        public static IntPtr Font(int px, int weight, string face, uint quality = 5 /* CLEARTYPE_NATURAL */) { face = Available(Instance(face, ref weight)); return CreateFontW(-px, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, quality, 0, face); }
+
+        /// <summary>
+        /// Windows 11 faces have a Windows 10 counterpart: without it GDI silently picks another font, and the icons come out as
+        /// empty squares (a tester on Windows 10: "buttons have no icon").
+        /// </summary>
+        private static string Available(string face) => face switch
+        {
+            "Segoe Fluent Icons" => Installed("Segoe Fluent Icons") ? face : "Segoe MDL2 Assets",
+            "Segoe UI Variable Text" or "Segoe UI Variable Display" => Installed("Segoe UI Variable") ? face : "Segoe UI",
+            _ => face,
+        };
+
+        private static readonly Dictionary<string, bool> s_installed = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>A font family whose name starts with <paramref name="family"/> is installed (machine or user fonts).</summary>
+        private static bool Installed(string family)
+        {
+            lock (s_installed)
+            {
+                if (s_installed.TryGetValue(family, out bool known)) return known;
+                bool found = false;
+                foreach (var hive in new[] { Microsoft.Win32.Registry.LocalMachine, Microsoft.Win32.Registry.CurrentUser })
+                {
+                    try
+                    {
+                        using var k = hive.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts");
+                        if (k != null && k.GetValueNames().Any(n => n.StartsWith(family, StringComparison.OrdinalIgnoreCase))) { found = true; break; }
+                    }
+                    catch { }
+                }
+                return s_installed[family] = found;
+            }
+        }
         [DllImport("gdi32.dll")] private static extern int SetTextCharacterExtra(IntPtr dc, int extra);
         /// <summary>Letter spacing in pixels (0 = normal).</summary>
         public static void Tracking(IntPtr dc, int px) => SetTextCharacterExtra(dc, px);

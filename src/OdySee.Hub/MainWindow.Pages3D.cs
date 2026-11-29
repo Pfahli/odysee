@@ -97,7 +97,12 @@ namespace OdySee.HubApp
                             string t = TextOf(tb);
                             if (string.IsNullOrWhiteSpace(t)) break;
                             if (tb.Style == h1) { m.Title ??= t; break; }
-                            if (tb.Style == over) { if (m.Title == null) m.Overline = t; break; }
+                            if (tb.Style == over)
+                            {
+                                if (tb.Tag is string label) pendingLabel = Lang.T(label);   // a caption in capitals in the window (3D DEPTH): its readable label names the next slider
+                                else if (m.Title == null) m.Overline = t;
+                                break;
+                            }
                             if (tb.Style == h2) { lastHeader = t; pendingLabel = null; Add(new OdySee.Convert.PageItem { Kind = OdySee.Convert.PageItemKind.Header, Label = t }, null); break; }
                             if (tb.FontFamily?.Source?.Contains("Icons") == true || t.Length <= 2) break;     // glyphs
                             if (!string.IsNullOrEmpty(tb.Name)) { Add(new OdySee.Convert.PageItem { Kind = OdySee.Convert.PageItemKind.Info, Text = t }, null); break; }   // status text

@@ -61,7 +61,7 @@ namespace OdySee.Games
                 var firstWait = OdySee.Games.Pipelines.GameRunner.StartExe(Context.GameExe) != Context.GameExe || Context.Game.LaunchUri != null ? TimeSpan.FromSeconds(180) : TimeSpan.FromSeconds(45);
                 await proc.WaitForExitAsync(ct);
                 bool crashed = false;
-                try { crashed = proc.ExitCode < 0; } catch { }   // NTSTATUS (access violation …): no relaunch to wait for
+                try { crashed = proc.ExitCode < 0; Context.Log($"game process {exeName} ended with code 0x{proc.ExitCode:X8} after {(DateTime.UtcNow - started).TotalSeconds:0.0} s"); } catch { }   // NTSTATUS (access violation …): no relaunch to wait for
                 while (!crashed && !ct.IsCancellationRequested)
                 {
                     var again = await WaitForAnyAsync(names, DateTime.UtcNow - started < TimeSpan.FromSeconds(60) ? firstWait : TimeSpan.FromSeconds(8), ct);

@@ -168,6 +168,28 @@
                    Text="Depth: Ctrl+F3 less / Ctrl+F4 more · Convergence: Ctrl+F5 / Ctrl+F6 · Ctrl+F7 saves · Ctrl+F1 shows the values. If the two pictures are too far apart, lower the depth (Ctrl+F3) and the convergence (Ctrl+F5)."/>
       </StackPanel>
 
+      <!-- VK3D / OGL3D / DX12_3D: the wrapper weaves itself; its own keys are sent to the game -->
+      <StackPanel x:Name="PnlWrapper" Visibility="Collapsed" Margin="0,0,0,10">
+        <TextBlock x:Name="TxtWrapperHead" Style="{StaticResource Overline}" Text="DEPTH · VK3D"/>
+        <DockPanel Margin="0,8,0,0">
+          <TextBlock Style="{StaticResource RowLabel}" Width="120" Text="Depth" VerticalAlignment="Center"/>
+          <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="+" MinWidth="44" Margin="4,0,0,0" Tag="sep+" Click="Wrapper_Click" ToolTip="More depth (Ctrl+F4 in the game)"/>
+          <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="−" MinWidth="44" Tag="sep-" Click="Wrapper_Click" ToolTip="Less depth (Ctrl+F3 in the game)"/>
+          <Border/>
+        </DockPanel>
+        <DockPanel Margin="0,6,0,0">
+          <TextBlock Style="{StaticResource RowLabel}" Width="120" Text="Convergence" VerticalAlignment="Center"/>
+          <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="+" MinWidth="44" Margin="4,0,0,0" Tag="conv+" Click="Wrapper_Click" ToolTip="Ctrl+F6 in the game"/>
+          <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="−" MinWidth="44" Tag="conv-" Click="Wrapper_Click" ToolTip="Ctrl+F5 in the game"/>
+          <Border/>
+        </DockPanel>
+        <WrapPanel Margin="0,8,0,0">
+          <Button Style="{StaticResource GhostButton}" Content="Auto convergence" Margin="0,0,6,6" Tag="auto" Click="Wrapper_Click" ToolTip="Ctrl+F2 in the game"/>
+          <Button Style="{StaticResource GhostButton}" Content="3D on/off" Margin="0,0,6,6" Tag="toggle" Click="Wrapper_Click" ToolTip="Ctrl+T in the game"/>
+          <Button Style="{StaticResource GhostButton}" Content="Show values" Margin="0,0,6,6" Tag="values" Click="Wrapper_Click" ToolTip="Ctrl+F1 in the game: the wrapper shows depth and convergence in the picture"/>
+        </WrapPanel>
+      </StackPanel>
+
       <!-- ReShade -->
       <StackPanel x:Name="PnlReShade" Visibility="Collapsed" Margin="0,0,0,10">
         <DockPanel>

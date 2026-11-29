@@ -26,21 +26,108 @@ namespace OdySee.Games.Pipelines
             && ((g?.StoreId?.Contains("Minecraft", StringComparison.OrdinalIgnoreCase) ?? false) || (g?.Title?.Contains("Minecraft", StringComparison.OrdinalIgnoreCase) ?? false));
 
         /// <summary>The OdySee 3D profile is set up: StereoCraft and Sodium in its mods folder and the profile in the launcher.</summary>
-        public static bool IsSetUp
+        public static bool IsSetUp { get { var (s, o) = ModsPresent(); return s && o && ProfileExists; } }
+
+        private static string ProfilesFile => Path.Combine(MinecraftDir, "launcher_profiles.json");
+
+        /// <summary>StereoCraft's and Sodium's jars in the profile's mods folder.</summary>
+        public static (bool stereo, bool sodium) ModsPresent()
         {
-            get
+            try
             {
-                try
-                {
-                    if (!Directory.Exists(ModsDir)) return false;
-                    var jars = Directory.GetFiles(ModsDir, "*.jar").Select(Path.GetFileName).ToList();
-                    if (!jars.Any(j => j.StartsWith("stereoscopic-", StringComparison.OrdinalIgnoreCase))) return false;
-                    if (!jars.Any(j => j.StartsWith("sodium-", StringComparison.OrdinalIgnoreCase))) return false;
-                    string profiles = Path.Combine(MinecraftDir, "launcher_profiles.json");
-                    return File.Exists(profiles) && File.ReadAllText(profiles).Contains("\"" + ProfileId + "\"");
-                }
-                catch { return false; }
+                if (!Directory.Exists(ModsDir)) return (false, false);
+                var jars = Directory.GetFiles(ModsDir, "*.jar").Select(Path.GetFileName).ToList();
+                return (jars.Any(j => j.StartsWith("stereoscopic-", StringComparison.OrdinalIgnoreCase)), jars.Any(j => j.StartsWith("sodium-", StringComparison.OrdinalIgnoreCase)));
             }
+            catch { return (false, false); }
+        }
+
+        public static bool ProfileExists { get { try { return File.Exists(ProfilesFile) && File.ReadAllText(ProfilesFile).Contains("\"" + ProfileId + "\""); } catch { return false; } } }
+
+        public static bool IsSbsHalf { get { try { return File.Exists(ConfigFile) && System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(ConfigFile), "\"mode\"\\s*:\\s*\"SBS_HALF\""); } catch { return false; } } }
+
+        /// <summary>The Fabric Loader versions installed in the launcher (versions\fabric-loader-*), newest first.</summary>
+        public static List<string> FabricVersions()
+        {
+            try
+            {
+                var dir = Path.Combine(MinecraftDir, "versions");
+                if (!Directory.Exists(dir)) return new();
+                return Directory.GetDirectories(dir, "fabric-loader-*").Where(d => File.Exists(Path.Combine(d, Path.GetFileName(d) + ".json")))
+                    .OrderByDescending(Directory.GetLastWriteTimeUtc).Select(Path.GetFileName).ToList();
+            }
+            catch { return new(); }
+        }
+
+        /// <summary>The Minecraft version of a Fabric Loader version id (fabric-loader-0.20.1-26.3 → 26.3).</summary>
+        public static string GameVersionOf(string fabricId) => fabricId?[(fabricId.LastIndexOf('-') + 1)..];
+
+        /// <summary>
+        /// StereoCraft and Sodium for the installed Fabric Loader's Minecraft version from Modrinth into the profile's mods folder
+        /// (the guide's button is the player's go-ahead). Older versions of the two are replaced.
+        /// </summary>
+        public static async Task<string> DownloadModsAsync(Action<string> log)
+        {
+            string fabric = FabricVersions().FirstOrDefault();
+            if (fabric == null) return "Install the Fabric Loader first.";
+            string mc = GameVersionOf(fabric);
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("OdySee-Hub");
+            Directory.CreateDirectory(ModsDir);
+            var got = new List<string>();
+            foreach (var (slug, prefix) in new[] { ("stereocraft-stereoscopic-3d", "stereoscopic-"), ("sodium", "sodium-") })
+            {
+                string q = "https://api.modrinth.com/v2/project/" + slug + "/version?loaders=" + Uri.EscapeDataString("[\"fabric\"]") + "&game_versions=" + Uri.EscapeDataString("[\"" + mc + "\"]");
+                using var doc = System.Text.Json.JsonDocument.Parse(await http.GetStringAsync(q));
+                var ver = doc.RootElement.EnumerateArray().FirstOrDefault();
+                if (ver.ValueKind == System.Text.Json.JsonValueKind.Undefined) return slug + " has no version for Minecraft " + mc + " yet.";
+                var file = ver.GetProperty("files").EnumerateArray().OrderByDescending(f => f.TryGetProperty("primary", out var p) && p.GetBoolean()).First();
+                string name = file.GetProperty("filename").GetString(), url = file.GetProperty("url").GetString();
+                if (!url.StartsWith("https://cdn.modrinth.com/", StringComparison.OrdinalIgnoreCase)) return "Unexpected download address for " + slug + ".";
+                string dest = Path.Combine(ModsDir, name);
+                if (!File.Exists(dest))
+                {
+                    var bytes = await http.GetByteArrayAsync(url);
+                    foreach (var old in Directory.GetFiles(ModsDir, prefix + "*.jar")) File.Delete(old);
+                    File.WriteAllBytes(dest, bytes);
+                    log?.Invoke("Minecraft: downloaded " + name + " from Modrinth");
+                }
+                got.Add(name);
+            }
+            return "Downloaded for Minecraft " + mc + ": " + string.Join(", ", got) + ".";
+        }
+
+        /// <summary>
+        /// Adds the "OdySee 3D" profile to the Minecraft Launcher (its own game folder with mods, config, a copy of options.txt and
+        /// the worlds linked in); launcher_profiles.json is copied once to launcher_profiles.json.odysee-backup first.
+        /// </summary>
+        public static string CreateProfile(Action<string> log)
+        {
+            string fabric = FabricVersions().FirstOrDefault();
+            if (fabric == null) return "Install the Fabric Loader first.";
+            if (!File.Exists(ProfilesFile)) return "The Minecraft Launcher's profile list was not found: start the launcher once.";
+            Directory.CreateDirectory(ModsDir);
+            Directory.CreateDirectory(Path.GetDirectoryName(ConfigFile));
+            string opts = Path.Combine(MinecraftDir, "options.txt"), myOpts = Path.Combine(GameDir, "options.txt");
+            if (File.Exists(opts) && !File.Exists(myOpts)) File.Copy(opts, myOpts);
+            // the player's worlds in the 3D profile too: a junction (no admin rights needed), only when the profile has none yet
+            string saves = Path.Combine(MinecraftDir, "saves"), mySaves = Path.Combine(GameDir, "saves");
+            if (Directory.Exists(saves) && !Directory.Exists(mySaves))
+                try { using var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c mklink /J \"" + mySaves + "\" \"" + saves + "\"") { CreateNoWindow = true, UseShellExecute = false }); p?.WaitForExit(5000); } catch { }
+            string backup = ProfilesFile + ".odysee-backup";
+            if (!File.Exists(backup)) File.Copy(ProfilesFile, backup);
+            var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(ProfilesFile))?.AsObject() ?? throw new InvalidDataException("launcher_profiles.json is not readable");
+            var profiles = root["profiles"] as System.Text.Json.Nodes.JsonObject ?? new System.Text.Json.Nodes.JsonObject();
+            root["profiles"] = profiles;
+            string now = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+            profiles[ProfileId] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["name"] = ProfileName, ["type"] = "custom", ["lastVersionId"] = fabric, ["gameDir"] = GameDir, ["icon"] = "Furnace",
+                ["created"] = now, ["lastUsed"] = now,
+            };
+            File.WriteAllText(ProfilesFile, root.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            log?.Invoke("Minecraft: launcher profile \"" + ProfileName + "\" (" + fabric + ") written");
+            return "The \"" + ProfileName + "\" profile is in the launcher (" + fabric + ").";
         }
 
         /// <summary>StereoCraft's mode set to side by side at half width (what OdySee weaves); other settings are kept.</summary>

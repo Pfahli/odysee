@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using OdySee.Games.Layer;
@@ -12,6 +12,7 @@ namespace OdySee.HubApp
         private GamePanel _gamePanel;
         /// <summary>The running Geo-11 game session (its folder holds Geo-11's ini files) and the key bridge for its depth.</summary>
         private OdySee.Games.GameSession _geo11Session;
+        private OdySee.Games.GameSession _currentSession;   // the game session running now (any layer), for the panel
         private Geo11Keys _geo11Keys;
 
         private Geo11Keys Geo11KeysNow()
@@ -38,6 +39,7 @@ namespace OdySee.HubApp
         private bool RegisterGamePanelHotkey()
         {
             bool ok = _hooks.SetHotkey(HotkeyGamePanel, _cfg.GamePanelHotkey, allowRepeat: false);
+            _hooks.WatchKey(HotkeyGamePanel, _cfg.GamePanelHotkey);   // also through the keyboard hook while a game runs (GTA V blocks registered hotkeys)
             if (!ok && _hotkeyRetries < 24)
             {
                 // taken right now (often by the previous OdySee instance that is still closing): again in 5 s, for two minutes
@@ -64,7 +66,7 @@ namespace OdySee.HubApp
         {
             IntPtr fg = GetForegroundWindow();
             GetWindowThreadProcessId(fg, out uint pid);
-            bool panelInFront = _gamePanel != null && _gamePanel.IsVisible && _gamePanel.IsActive;
+            bool panelInFront = _gamePanel != null && _gamePanel.IsVisible && (_gamePanel.IsActive || _gamePanel.OverGame);   // over a full-screen game it never has the focus
             if (panelInFront) { _gamePanel.Close(); return; }
 
             // the game in front, else any running game with the layer (e.g. the panel was opened from the Hub)
@@ -85,7 +87,43 @@ namespace OdySee.HubApp
                 _gamePanel.ShowForWiz3d(dir, exe, entry?.Profile, win, GamePanelHotkeyText);
                 return;
             }
-            if (link == null && convSource == null) { Log("in-game panel: no 3D game in front (pid " + pid + "): offering 2D → 3D"); _gamePanel.ShowOffer(fg, GamePanelHotkeyText); return; }   // nothing in 3D: offer 2D -> 3D
+            if (link == null && convSource == null)
+            {
+                // Leia SR built into the game (OpenCiM): the game in front, or the running session's game
+                string fexe = ImagePath((int)pid);
+                var bctx = _currentSession?.Context;
+                bool builtIn = OdySee.Games.Pipelines.BuiltInStereo.Supports(null, fexe) || bctx?.Mode.Type == OdySee.Games.Profiles.StereoModeType.BuiltIn;
+                if (builtIn)
+                {
+                    string bname = bctx?.Mode.Type == OdySee.Games.Profiles.StereoModeType.BuiltIn ? bctx.Game?.Title ?? "OpenCiM" : "OpenCiM";
+                    Log("in-game panel: " + bname + " has its own 3D options (built-in Leia SR)");
+                    _gamePanel.ShowForBuiltIn(bname, Lang.T("Settings > Graphics > Stereo 3D"), fg, GamePanelHotkeyText);
+                    return;
+                }
+            }
+            if (link == null && convSource == null && _currentSession?.Context is { } wctx && wctx.Mode.Type is OdySee.Games.Profiles.StereoModeType.Vk3d or OdySee.Games.Profiles.StereoModeType.Ogl3d or OdySee.Games.Profiles.StereoModeType.Dx12_3d)
+            {
+                // VK3D / OGL3D / DX12_3D weave themselves: their own keys, sent to the game
+                string wname = wctx.Mode.Type switch { OdySee.Games.Profiles.StereoModeType.Vk3d => "VK3D", OdySee.Games.Profiles.StereoModeType.Ogl3d => "OGL3D", _ => "DX12_3D" };
+                IntPtr wwin = fg;
+                try { foreach (var p in System.Diagnostics.Process.GetProcessesByName(Path.GetFileNameWithoutExtension(wctx.GameExe))) using (p) if (p.MainWindowHandle != IntPtr.Zero) wwin = p.MainWindowHandle; } catch { }
+                Log("in-game panel: " + wname + " settings for " + Path.GetFileName(wctx.GameExe));
+                _gamePanel.ShowForWrapper(wname, wctx.Game?.Title ?? Path.GetFileNameWithoutExtension(wctx.GameExe), wwin, GamePanelHotkeyText);
+                return;
+            }
+            if (link == null && convSource == null && Geo11KeysNow() is Geo11Keys geoKeys)
+            {
+                // Geo-11 woven by SRWeave (a 32-bit game: OdySee's layer is not inside): depth and convergence through the key bindings
+                var ctx = _geo11Session.Context;
+                string gexe = ctx.Geo11TargetExe ?? ctx.GameExe;
+                IntPtr gwin = fg;
+                try { foreach (var p in System.Diagnostics.Process.GetProcessesByName(Path.GetFileNameWithoutExtension(gexe))) using (p) if (p.MainWindowHandle != IntPtr.Zero && p.Id != pid) gwin = p.MainWindowHandle; } catch { }
+                Log("in-game panel: Geo-11 settings for " + Path.GetFileName(gexe) + " (woven by SRWeave)");
+                _gamePanel.Geo11 = geoKeys;
+                _gamePanel.ShowForGeo11(ctx.Game?.Title ?? Path.GetFileNameWithoutExtension(gexe), gwin, GamePanelHotkeyText);
+                return;
+            }
+            if (link == null && convSource == null) { Log("in-game panel: no 3D game in front (pid " + pid + "): offering 2D â†’ 3D"); _gamePanel.ShowOffer(fg, GamePanelHotkeyText); return; }   // nothing in 3D: offer 2D -> 3D
             if (convSource != null) { _gamePanel.ShowForConverter(convSource, fg, GamePanelHotkeyText); return; }
             if (link.Pid != pid)
             {
@@ -135,7 +173,7 @@ namespace OdySee.HubApp
         {
 #if HAS_ONNX
             string Stats(OdySee.Convert.StereoConverter c) =>
-                (c.Stats.OutputFps > 0 ? $"{c.Stats.OutputFps:0} fps" : "starting") + (string.IsNullOrEmpty(c.Stats.Weaver) ? "" : " · " + c.Stats.Weaver) + (_last3D == true ? " · monitor 3D" : " · monitor 2D");
+                (c.Stats.OutputFps > 0 ? $"{c.Stats.OutputFps:0} fps" : "starting") + (string.IsNullOrEmpty(c.Stats.Weaver) ? "" : " Â· " + c.Stats.Weaver) + (_last3D == true ? " Â· monitor 3D" : " Â· monitor 2D");
 
             // SBS sources (the picture already carries its depth): 3D off = stop weaving and the monitor to 2D
             if (_sbsAppConv != null || _sbsAppPaused != null)
@@ -143,8 +181,8 @@ namespace OdySee.HubApp
                 string app = _sbsAppName ?? _sbsAppPaused;
                 return new ConverterPanelSource
                 {
-                    Title = "SBS · " + app, Head = "",
-                    Status = () => _sbsAppConv != null ? "Side by side, woven while full screen · " + Stats(_sbsAppConv) : "3D off: the side-by-side picture is shown as it is",
+                    Title = "SBS Â· " + app, Head = "",
+                    Status = () => _sbsAppConv != null ? "Side by side, woven while full screen Â· " + Stats(_sbsAppConv) : "3D off: the side-by-side picture is shown as it is",
                     Get3D = () => _sbsAppConv != null,
                     Set3D = on => { if (on) { _sbsAppPaused = null; } else { _sbsAppPaused = _sbsAppName; StopSbsApp("3D off in the panel"); _ = Set3D(false, "3D panel"); } },
                     GetSwap = () => _sbsAppConv?.Settings.SwapEyes ?? _sbsAppSwap,
@@ -157,7 +195,7 @@ namespace OdySee.HubApp
                 return new ConverterPanelSource
                 {
                     Title = "Game (side by side)", Head = "",
-                    Status = () => "Geo-11's side-by-side picture, woven from outside · " + Stats(g),
+                    Status = () => "Geo-11's side-by-side picture, woven from outside Â· " + Stats(g),
                     Get3D = () => _gameConv != null,
                     Set3D = on => { if (!on) { StopGameWeave(); _ = Set3D(false, "3D panel"); } else { StartGameWeave(); _ = Set3D(true, "3D panel"); } },
                     GetSwap = () => g.Settings.SwapEyes,
@@ -170,8 +208,8 @@ namespace OdySee.HubApp
             bool player = _conv == null;
             return new ConverterPanelSource
             {
-                Title = player ? "3D player" : "2D → 3D", Head = player ? "DEPTH · 3D PLAYER" : "DEPTH · 2D → 3D",
-                Status = () => (_convFlat ? "3D off (flat picture) · " : "") + Stats(c),
+                Title = player ? "3D player" : "2D â†’ 3D", Head = player ? "DEPTH Â· 3D PLAYER" : "DEPTH Â· 2D â†’ 3D",
+                Status = () => (_convFlat ? "3D off (flat picture) Â· " : "") + Stats(c),
                 Get3D = () => !_convFlat,
                 Set3D = on =>
                 {
@@ -208,7 +246,7 @@ namespace OdySee.HubApp
                 ChkConvClickThrough.IsChecked = true;
             }
             ConvStart_Click(null, null);
-            if (_conv != null) Log("3D panel: " + (sbs ? "weaving the side-by-side screen" : "2D → 3D started") + "; " + GamePanelHotkeyText + " again for its settings");
+            if (_conv != null) Log("3D panel: " + (sbs ? "weaving the side-by-side screen" : "2D â†’ 3D started") + "; " + GamePanelHotkeyText + " again for its settings");
 #endif
         }
 

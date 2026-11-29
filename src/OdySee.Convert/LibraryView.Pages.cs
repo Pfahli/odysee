@@ -314,12 +314,13 @@ namespace OdySee.Convert
             float tx = x0 + bw + 0.012f;
             if (_page?.Overline is { Length: > 0 } ov) Txt(ov, Ts.Header, tx, 0.048f + TopInset * 0.5f, 0.022f, 0.6f);
             Txt(_page?.Title ?? sec?.Label ?? "", Ts.Title, tx, 0.072f + TopInset * 0.5f, 0.06f, 1, 0.002f);
-            if (_page == null) { Txt("Loading …", Ts.Note, x0, PageTop + 0.02f, 0.05f, 0.6f); return; }
+            float top0 = PageTop + TopInset * 0.5f;   // the rows start below the title, which moves down with the window bar (embedded view)
+            if (_page == null) { Txt("Loading …", Ts.Note, x0, top0 + 0.02f, 0.05f, 0.6f); return; }
 
             // layout: row heights, then scroll so the focused row stays in view
             var items = _page.Items;
             var heights = items.Select(RowHeight).ToArray();
-            float total = heights.Sum(), view = PageBottom - PageTop;
+            float total = heights.Sum(), view = PageBottom - top0;
             if (_pageRow >= 0)
             {
                 float top = heights.Take(_pageRow).Sum(), bot = top + heights[_pageRow];
@@ -328,13 +329,14 @@ namespace OdySee.Convert
             }
             _pageScrollTarget = Math.Clamp(_pageScrollTarget, 0, Math.Max(0, total - view + 0.04f));
             _pageScroll += (_pageScrollTarget - _pageScroll) * 0.25f;
-            float y = PageTop - _pageScroll;
+            float y = top0 - _pageScroll;
             for (int i = 0; i < items.Count; i++)
             {
                 float h = heights[i];
-                if (y + h > PageTop - 0.02f && y < PageBottom + 0.02f)
+                if (y > top0 - 0.04f && y < PageBottom + 0.02f)
                 {
-                    float fade = Math.Clamp(Math.Min((y + h - PageTop + 0.02f) / 0.04f, (PageBottom + 0.02f - y) / 0.04f), 0, 1);
+                    // by the row's top: a row leaving at the top fades out before it reaches the title (long pages: setup guides)
+                    float fade = Math.Clamp(Math.Min((y - top0 + 0.04f) / 0.04f, (PageBottom + 0.02f - y) / 0.04f), 0, 1);
                     DrawRow(i, items[i], x0, y, colW, h, fade);
                 }
                 y += h;
@@ -342,7 +344,7 @@ namespace OdySee.Convert
             // scroll hint
             if (total > view)
             {
-                float k = view / total, sy = PageTop + (_pageScroll / total) * view;
+                float k = view / total, sy = top0 + (_pageScroll / total) * view;
                 Quad(IntPtr.Zero, 1, x0 + colW + 0.02f, sy, x0 + colW + 0.024f, sy + view * k, 0, 0.35f, 0.002f, 1, 1, 1, 1);
             }
         }
@@ -351,7 +353,7 @@ namespace OdySee.Convert
         {
             PageItemKind.Header => 0.07f,
             PageItemKind.Note => 0.058f,
-            PageItemKind.Paragraph => 0.15f,
+            PageItemKind.Paragraph => Math.Clamp(0.022f + 0.033f * (float)Math.Ceiling((it.Text?.Length ?? 0) / 100.0), 0.06f, 0.15f),   // about 100 characters a line, up to four lines
             PageItemKind.Info => 0.058f,
             PageItemKind.Choice => it.Options.Length > 5 ? 0.095f : 0.135f,
             PageItemKind.Toggle => 0.085f,

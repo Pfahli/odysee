@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.2 — setup guides, Planet Zoo, the 3D panel everywhere
+
+- **Setup guides with checks**: games that need manual steps (GTA V, Minecraft: Java Edition, OpenCiM) have a "Setup guide" tile on their page in the 3D library. Each step shows ✓ when OdySee sees it done, or what is still missing, with buttons for what OdySee can do itself (download wiz3D or the GTA V fix, download StereoCraft and Sodium for your Minecraft version, create the "OdySee 3D" launcher profile, start the game). Games with an open step say "Needs setup" in their description. The guides are Markdown files in the repository (docs/guides) and newer versions are fetched at start, so they can improve without a release.
+- **GTA V fix as its own download**: OdySee's wiz3D build with the Social Club overlay fix (wiz3D commit 578b571 plus a small patch, LGPL-2.1, source and patch inside the ZIP) is a separate download from this release, used for GTA V only. The normal wiz3D stays the stock build and keeps updating itself.
+- **Planet Zoo in 3D**: Planet Zoo ends at once with any dxgi.dll next to it, so OdySee's layer is loaded into the running game instead. Geo-11 refuses the newer swap-chain interface the game asks for (it showed a white window forever), so OdySee's layer answers it for Geo-11, and it now weaves on the real swap chain behind Geo-11's, after Geo-11 has drawn both eyes.
+- **Ctrl+Alt+O in every 3D game**: the panel no longer takes the focus over a full-screen game (Planet Zoo and RollerCoaster Tycoon 3 minimised when it opened). Planet Zoo and Planet Coaster run borderless for the 3D session (put back afterwards), so the panel can show over them. In GTA V, which blocks Windows hotkeys while it has the focus, the key now also arrives through a keyboard hook that runs only during a game session.
+- **Panel for VK3D, OGL3D and DX12_3D games** (Transport Fever 3, Cities in Motion): depth and convergence −/+, auto convergence, 3D on/off and "show values", sent to the wrapper's own keys. Before, the panel said "Not in 3D".
+- **Panel for Geo-11 in 32-bit games** (woven by SRWeave): depth and convergence sliders instead of the 2D → 3D offer.
+- **Games with their own 3D** (OpenCiM): Ctrl+Alt+O says where the game's 3D options are (Settings > Graphics > Stereo 3D), also when you start the game yourself.
+- **Old games and display scaling**: 32-bit games that do not know display scaling (RollerCoaster Tycoon 3) are started as DPI-aware for the session, so Windows no longer puts their picture into a corner at 125–200 %.
+- **Icons on Windows 10**: the 3D library drew its icons with a Windows 11 font only; on Windows 10 they were empty squares. It now falls back to Windows 10's icon font (and Segoe UI for text).
+- **3D library in the window on a second monitor**: on a monitor whose scaling differs from the main one, the picture covered only part of the window (black and white edges). The view now measures the window the way the Hub does.
+- **Film library opens faster**: the black bars of each film were measured again on every start (a Windows thumbnail per file, about a minute for 1000 films); they are now kept between starts.
+- **No whole drive as a film folder**: the first-start setup no longer suggests the Windows Videos folder when it is the root of a drive.
+- **Pages in the window**: rows no longer slide under the page title when scrolling (Tools, setup guides).
+- **Game logs**: the session log notes the game's exit code and how long it ran, which tells a crash from a launcher handing over.
+
 ## 0.5.1 — games in true 3D
 
 ![Games: wiz3D first, the game's description and how it comes into 3D](docs/images/0.5.1/games.jpg)

@@ -49,7 +49,13 @@ namespace OdySee.HubApp
             if (_src == null) return false;
             UnregisterHotKey(_src.Handle, id);
             if (string.IsNullOrWhiteSpace(text)) return true;
-            uint mods = allowRepeat ? 0u : MOD_NOREPEAT; Key key = Key.None;
+            if (!Parse(text, out uint mods, out uint vk)) return false;
+            return RegisterHotKey(_src.Handle, id, mods | (allowRepeat ? 0u : MOD_NOREPEAT), vk);
+        }
+
+        private static bool Parse(string text, out uint mods, out uint vk)
+        {
+            mods = 0; vk = 0; Key key = Key.None;
             foreach (var part in text.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 switch (part.ToLowerInvariant())
@@ -62,7 +68,8 @@ namespace OdySee.HubApp
                 }
             }
             if (key == Key.None) return false;
-            return RegisterHotKey(_src.Handle, id, mods, (uint)KeyInterop.VirtualKeyFromKey(key));
+            vk = (uint)KeyInterop.VirtualKeyFromKey(key);
+            return true;
         }
 
         private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled)
@@ -70,10 +77,84 @@ namespace OdySee.HubApp
             if (msg == WM_HOTKEY)
             {
                 int id = w.ToInt32();
-                if (id == HOTKEY_ID) HotkeyPressed?.Invoke(); else HotkeyIdPressed?.Invoke(id);
+                if (id == HOTKEY_ID) HotkeyPressed?.Invoke(); else Fire(id);
                 handled = true;
             }
             return IntPtr.Zero;
+        }
+
+        // ---------------------------------------------------------------- the same key through a low-level keyboard hook
+        // Games that read the keyboard as Raw Input with RIDEV_NOHOTKEYS (GTA V) switch off every RegisterHotKey combination while
+        // they have the focus: Ctrl+Alt+O never arrived. A low-level hook still sees the keys (nothing is swallowed); it runs only
+        // while a game session is on.
+        [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelProc fn, IntPtr mod, uint thread);
+        [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr h);
+        [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr h, int code, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vk);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandleW(string name);
+        private delegate IntPtr LowLevelProc(int code, IntPtr w, IntPtr l);
+        private LowLevelProc _llProc;
+        private IntPtr _llHook;
+        private readonly Dictionary<int, (uint mods, uint vk)> _watched = new();
+        private readonly Dictionary<int, long> _lastFired = new();
+
+        /// <summary>Also watch <paramref name="text"/> (raised as <see cref="HotkeyIdPressed"/> with <paramref name="id"/>) while the keyboard hook is on.</summary>
+        public void WatchKey(int id, string text)
+        {
+            _watched.Remove(id);
+            if (!string.IsNullOrWhiteSpace(text) && Parse(text, out uint mods, out uint vk)) _watched[id] = (mods, vk);
+        }
+
+        /// <summary>The keyboard hook on (a game session runs) or off.</summary>
+        public void SetKeyHook(bool on)
+        {
+            if (on && _llHook == IntPtr.Zero)
+            {
+                _llProc ??= LowLevel;
+                _llHook = SetWindowsHookEx(13 /* WH_KEYBOARD_LL */, _llProc, GetModuleHandleW(null), 0);
+                // the newest hook is asked first: a game (or its launcher) that hooks the keyboard after us and keeps the keys to
+                // itself would hide Ctrl+Alt+O, so the hook is put back in front every few seconds while the session runs
+                _rehook ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+                _rehook.Tick -= Rehook; _rehook.Tick += Rehook; _rehook.Start();
+            }
+            else if (!on && _llHook != IntPtr.Zero) { _rehook?.Stop(); UnhookWindowsHookEx(_llHook); _llHook = IntPtr.Zero; }
+        }
+
+        private System.Windows.Threading.DispatcherTimer _rehook;
+        private void Rehook(object sender, EventArgs e)
+        {
+            if (_llHook == IntPtr.Zero) return;
+            var fresh = SetWindowsHookEx(13, _llProc, GetModuleHandleW(null), 0);
+            if (fresh == IntPtr.Zero) return;
+            UnhookWindowsHookEx(_llHook); _llHook = fresh;
+        }
+
+        private IntPtr LowLevel(int code, IntPtr w, IntPtr l)
+        {
+            if (code >= 0 && (w == (IntPtr)0x100 || w == (IntPtr)0x104))   // WM_KEYDOWN, WM_SYSKEYDOWN
+            {
+                uint vk = (uint)Marshal.ReadInt32(l);
+                foreach (var (id, k) in _watched)
+                {
+                    if (k.vk != vk) continue;
+                    bool Down(int key) => (GetAsyncKeyState(key) & 0x8000) != 0;
+                    uint mods = (Down(0x11) ? MOD_CONTROL : 0) | (Down(0x12) ? MOD_ALT : 0) | (Down(0x10) ? MOD_SHIFT : 0) | (Down(0x5B) || Down(0x5C) ? MOD_WIN : 0);
+                    if (mods == k.mods) { int fid = id; _src?.Dispatcher.BeginInvoke(new Action(() => Fire(fid))); }
+                }
+            }
+            return CallNextHookEx(_llHook, code, w, l);
+        }
+
+        /// <summary>Once per press: the registered hotkey and the hook can both report the same key.</summary>
+        private void Fire(int id)
+        {
+            if (_watched.ContainsKey(id))
+            {
+                long now = Environment.TickCount64;
+                if (_lastFired.TryGetValue(id, out long t) && now - t < 400) return;
+                _lastFired[id] = now;
+            }
+            HotkeyIdPressed?.Invoke(id);
         }
 
         private void OnWinEvent(IntPtr hook, uint ev, IntPtr hwnd, int idObj, int idChild, uint thread, uint time)
@@ -101,6 +182,7 @@ namespace OdySee.HubApp
                 _src.RemoveHook(WndProc);
             }
             if (_hook != IntPtr.Zero) UnhookWinEvent(_hook);
+            SetKeyHook(false);
         }
     }
 }

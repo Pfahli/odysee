@@ -33,7 +33,7 @@ namespace OdySee.HubApp
             if (!cropBars) return r;
             var (px, w, h) = r.Value;
             float bars = DetectBars(px, w, h);
-            BarsCache[file] = bars;
+            if (!BarsCache.TryGetValue(file, out var old) || old != bars) { BarsCache[file] = bars; s_barsDirty = true; }
             int cut = (int)(bars * h);
             if (cut <= 0) return r;
             int nh = h - 2 * cut; var o = new byte[w * nh * 4];
@@ -41,7 +41,32 @@ namespace OdySee.HubApp
             return (o, w, nh);
         }
 
-        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, float> BarsCache = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, float> BarsCache = LoadBars();
+        private static volatile bool s_barsDirty;
+
+        // kept between starts: measuring takes a shell thumbnail of every film, which made the film row wait about a minute on each
+        // start for a library of ~1000 videos (a tester's report)
+        private static string BarsFile => Path.Combine(MediaLibrary.Dir, "bars.json");
+
+        private static System.Collections.Concurrent.ConcurrentDictionary<string, float> LoadBars()
+        {
+            var d = new System.Collections.Concurrent.ConcurrentDictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (!Demo.On && File.Exists(BarsFile))
+                    foreach (var kv in System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, float>>(File.ReadAllText(BarsFile)) ?? new()) d[kv.Key] = kv.Value;
+            }
+            catch { }
+            return d;
+        }
+
+        /// <summary>Writes the measured bars when new ones came in (after the film rows are built).</summary>
+        public static void SaveBars()
+        {
+            if (!s_barsDirty || Demo.On) return;
+            s_barsDirty = false;
+            try { Directory.CreateDirectory(MediaLibrary.Dir); File.WriteAllText(BarsFile, System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, float>(BarsCache))); } catch { }
+        }
 
         /// <summary>Height of the black bar at the top and at the bottom of the film (fraction of one eye's picture height); 0 if none.</summary>
         public static float Bars(string file, string format = null)

@@ -24,8 +24,8 @@ public partial class App : Application
         }
     }
 
-    /// <summary>--play "title": the game to start once the library is scanned.</summary>
-    public static string PlayOnStart;
+    /// <summary>--play-game "title": the game to start once the library is scanned (--play is the player's video).</summary>
+    public static string PlayOnStart, PlayModeOnStart;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -38,8 +38,10 @@ public partial class App : Application
         // A settings app does not need GPU composition. "--gpu-render" or ODYSEE_GPU_RENDER=1 opts back in.
         bool gpu = e.Args.Contains("--gpu-render") || Environment.GetEnvironmentVariable("ODYSEE_GPU_RENDER") == "1";
         if (!gpu) RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
-        int pl = Array.IndexOf(e.Args, "--play");
+        int pl = Array.IndexOf(e.Args, "--play-game");
         if (pl >= 0 && pl + 1 < e.Args.Length) PlayOnStart = e.Args[pl + 1];   // start this game after the library scan (MainWindow.PlayFromCommandLine)
+        int pm = Array.IndexOf(e.Args, "--mode");
+        if (pm >= 0 && pm + 1 < e.Args.Length) PlayModeOnStart = e.Args[pm + 1];   // with --play-game: the layer to use (part of its label in the list)
         int r = Array.IndexOf(e.Args, "--render-hands");
         if (r >= 0 && r + 1 < e.Args.Length) { HandArt.RenderSheet(e.Args[r + 1]); Shutdown(); return; } // debug: hand model sheet
         int g = Array.IndexOf(e.Args, "--render-glyphs");

@@ -73,9 +73,118 @@ namespace OdySee.HubApp
             TxtGame.Text = Lang.T("Not in 3D");
             TxtStatus.Text = "";
             TxtHint.Text = hotkeyText + " or Esc closes.";
+            Present(window);
+        }
+
+        // ---------------------------------------------------------------- over a full-screen game: shown without taking the focus
+        [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr h, int index);
+        [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr h, int index, int value);
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr h, out RECT r);
+        private const int GWL_EXSTYLE = -20, WS_EX_NOACTIVATE = 0x08000000;
+
+        /// <summary>True while the panel is open over a full-screen game without the focus (the hotkey then closes it).</summary>
+        public bool OverGame { get; private set; }
+
+        /// <summary>
+        /// Puts the panel on screen next to <paramref name="target"/>. Over a window that fills its monitor (a game in full screen) the
+        /// panel never takes the focus: an exclusive full-screen game minimizes as soon as another window is activated (Planet Zoo,
+        /// RollerCoaster Tycoon 3). The mouse still works on it; the hotkey closes it.
+        /// </summary>
+        private bool _wrapperMode;
+
+        private void Present(IntPtr target, bool wrapper = false)
+        {
+            _wrapperMode = wrapper;
+            PnlWrapper.Visibility = wrapper ? Visibility.Visible : Visibility.Collapsed;
+            OverGame = FillsMonitor(target);
+            ShowActivated = !OverGame;
+            var h = new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
+            int ex = GetWindowLong(h, GWL_EXSTYLE);
+            SetWindowLong(h, GWL_EXSTYLE, OverGame ? ex | WS_EX_NOACTIVATE : ex & ~WS_EX_NOACTIVATE);
             if (!IsVisible) Show();
-            Place(window);
-            Activate();
+            Place(target);
+            Topmost = false; Topmost = true;   // back on top of the game
+            if (!OverGame) Activate();
+        }
+
+        private static bool FillsMonitor(IntPtr w)
+        {
+            if (w == IntPtr.Zero || !GetWindowRect(w, out var r)) return false;
+            var mon = MonitorFromWindow(w, 2);
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (!GetMonitorInfo(mon, ref mi)) return false;
+            return r.L <= mi.rcMonitor.L && r.T <= mi.rcMonitor.T && r.R >= mi.rcMonitor.R && r.B >= mi.rcMonitor.B;
+        }
+
+        // ---------------------------------------------------------------- games with Leia SR built in (OpenCiM): their own 3D options
+        /// <summary>The game weaves for the Odyssey itself: a note where its 3D options are, no controls.</summary>
+        public void ShowForBuiltIn(string gameName, string whereOptions, IntPtr gameWindow, string hotkeyText)
+        {
+            _link?.Dispose(); _link = null; _conv = null; _wiz = null;
+            PnlOffer.Visibility = PnlSwitches.Visibility = PnlGeo11.Visibility = PnlGeoKeys.Visibility = PnlReShade.Visibility = PnlWeave.Visibility = PnlConv.Visibility = PnlWiz3d.Visibility = Visibility.Collapsed;
+            BtnSave.Visibility = Visibility.Collapsed;
+            TxtGame.Text = gameName + " · " + Lang.T("Built-in 3D");
+            TxtStatus.Text = string.Format(Lang.T("{0} weaves for the Odyssey itself and has its own 3D options: {1}. OdySee does not change them."), gameName, whereOptions);
+            TxtHint.Text = hotkeyText + " " + Lang.T("or Esc closes.");
+            Present(gameWindow);
+        }
+
+        // ---------------------------------------------------------------- VK3D / OGL3D / DX12_3D (the wrapper weaves; no OdySee layer inside)
+        private IntPtr _wrapperWindow;
+
+        /// <summary>The wrapper's settings through its own hotkeys (read by the wrapper while the game has the focus).</summary>
+        public void ShowForWrapper(string wrapperName, string gameName, IntPtr gameWindow, string hotkeyText)
+        {
+            _link?.Dispose(); _link = null; _conv = null; _wiz = null;
+            _wrapperWindow = gameWindow;
+            PnlOffer.Visibility = PnlSwitches.Visibility = PnlGeo11.Visibility = PnlGeoKeys.Visibility = PnlReShade.Visibility = PnlWeave.Visibility = PnlConv.Visibility = PnlWiz3d.Visibility = Visibility.Collapsed;
+            BtnSave.Visibility = Visibility.Collapsed;   // the wrapper's own save (Ctrl+F7) writes into the game folder, which OdySee puts back after the session
+            TxtWrapperHead.Text = Lang.T("DEPTH · ") + wrapperName;
+            TxtGame.Text = gameName + " · " + wrapperName;
+            TxtStatus.Text = string.Format(Lang.T("{0} renders both eyes and weaves for the Odyssey."), wrapperName);
+            TxtHint.Text = hotkeyText + " " + Lang.T("or Esc closes. Changes apply at once and hold until the game ends.");
+            Present(gameWindow, wrapper: true);
+        }
+
+        private async void Wrapper_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not FrameworkElement fe) return;
+            byte vk = (fe.Tag as string) switch { "sep-" => 0x72, "sep+" => 0x73, "conv-" => 0x74, "conv+" => 0x75, "auto" => 0x71, "toggle" => 0x54, "values" => 0x70, _ => 0 };   // F3 F4 F5 F6 F2 T F1
+            if (vk != 0) await SendToWrapper(vk);
+        }
+
+        /// <summary>Ctrl + <paramref name="vk"/> to the game (the wrapper polls its keys while the game has the focus).</summary>
+        private async Task SendToWrapper(byte vk)
+        {
+            if (_wrapperWindow == IntPtr.Zero) return;
+            const byte VK_CONTROL = 0x11; const uint KEYUP = 0x0002;
+            if (!OverGame) { SetForegroundWindow(_wrapperWindow); await Task.Delay(90); }   // over a full-screen game it has the focus already
+            keybd_event(VK_CONTROL, 0x1D, 0, UIntPtr.Zero);
+            keybd_event(vk, 0, 0, UIntPtr.Zero);
+            await Task.Delay(100);   // a few frames
+            keybd_event(vk, 0, KEYUP, UIntPtr.Zero);
+            keybd_event(VK_CONTROL, 0x1D, KEYUP, UIntPtr.Zero);
+            await Task.Delay(60);
+            if (OverGame) { Topmost = false; Topmost = true; } else Activate();
+        }
+
+        // ---------------------------------------------------------------- Geo-11 woven by SRWeave (32-bit games: no OdySee layer inside)
+        /// <summary>Depth and convergence of a Geo-11 game without OdySee's layer, through OdySee's Geo-11 key bindings.</summary>
+        public void ShowForGeo11(string gameName, IntPtr gameWindow, string hotkeyText)
+        {
+            _link?.Dispose(); _link = null; _conv = null; _wiz = null;
+            PnlOffer.Visibility = PnlSwitches.Visibility = PnlGeoKeys.Visibility = PnlReShade.Visibility = PnlWeave.Visibility = PnlConv.Visibility = PnlWiz3d.Visibility = Visibility.Collapsed;
+            PnlGeo11.Visibility = Visibility.Visible; BtnSave.Visibility = Visibility.Visible;
+            TxtGame.Text = gameName + " · Geo-11";
+            TxtStatus.Text = Lang.T("Geo-11 renders both eyes, SRWeave weaves them for the Odyssey.");
+            TxtHint.Text = hotkeyText + " " + Lang.T("or Esc closes. Changes apply at once; “Save” keeps them for the next start.");
+            if (Geo11 != null)
+            {
+                SldConv.Maximum = 8; Geo11.HideValues();
+                _updating = true; SldSep.Value = SepToPos(Geo11.Separation); SldConv.Value = ConvToPos(Geo11.Convergence); _updating = false;
+                TxtSep.Text = SepText(Geo11.Separation); ShowConv(Geo11.Convergence);
+            }
+            Present(gameWindow);
         }
 
         // ---------------------------------------------------------------- wiz3D (no OdySee layer in the game: wiz3D renders and weaves)
@@ -99,9 +208,7 @@ namespace OdySee.HubApp
             TxtStatus.Text = Lang.T("wiz3D renders both eyes and weaves for the Odyssey. Settings are kept for this game.");
             TxtHint.Text = hotkeyText + " " + Lang.T("or Esc closes.");
             ShowWizValues();
-            if (!IsVisible) Show();
-            Place(gameWindow);
-            Activate();
+            Present(gameWindow);
         }
 
         private void ShowWizValues()
@@ -181,7 +288,7 @@ namespace OdySee.HubApp
             keybd_event(VK_F5, 0x3F, KEYUP, UIntPtr.Zero);
             keybd_event(VK_CONTROL, 0x1D, KEYUP, UIntPtr.Zero);
             await Task.Delay(80);
-            Activate();
+            if (OverGame) { Topmost = false; Topmost = true; } else Activate();   // over a full-screen game the game keeps the focus
             return focused;
         }
 
@@ -207,9 +314,7 @@ namespace OdySee.HubApp
             if (source.GetDepth != null) { var (s, c) = source.GetDepth(); SldCStrength.Value = s; SldCConv.Value = c; TxtCStrength.Text = s.ToString("0.000"); TxtCConv.Text = c.ToString("0.00"); }
             _updating = false;
             Refresh();
-            if (!IsVisible) Show();
-            Place(window);
-            Activate();
+            Present(window);
             _timer.Start();
         }
 
@@ -231,9 +336,7 @@ namespace OdySee.HubApp
             TxtHint.Text = hotkeyText + " or Esc closes. Changes apply at once; “Save” keeps them for the next start.";
             LoadControl();
             Refresh();
-            if (!IsVisible) Show();
-            Place(gameWindow);
-            Activate();
+            Present(gameWindow);
             _timer.Start();
         }
 
@@ -413,7 +516,7 @@ namespace OdySee.HubApp
 
         private void ApplyGeo(float sep, float conv, bool sepChanged)
         {
-            if (Geo11 != null && _link != null && !_link.ReadStatus().Geo11)
+            if (Geo11 != null && (_link == null || !_link.ReadStatus().Geo11))
             {
                 // key bridge: sent at once; while a send runs only the newest value is kept, so dragging stays smooth
                 Geo11.Set(sep, conv);

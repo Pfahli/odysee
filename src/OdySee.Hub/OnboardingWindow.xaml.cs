@@ -40,7 +40,8 @@ namespace OdySee.HubApp
             Lang.Apply(this);
             foreach (var f in folders) LstFolders.Items.Add(f);
             string videos = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
-            if (LstFolders.Items.Count == 0 && Directory.Exists(videos)) LstFolders.Items.Add(videos);   // suggestion
+            // suggestion, but never a whole drive (a "Videos" folder moved to S:\ made the scan walk the entire drive)
+            if (LstFolders.Items.Count == 0 && Directory.Exists(videos) && !string.Equals(Path.GetPathRoot(videos)?.TrimEnd('\\'), videos.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) LstFolders.Items.Add(videos);
             TxtTmdb.Password = tmdbKey ?? "";
             foreach (var (w, name) in OdySee.Convert.LibraryWorlds.All) CmbWorld.Items.Add(name);
             CmbWorld.SelectedIndex = Math.Clamp(world, 0, CmbWorld.Items.Count - 1);

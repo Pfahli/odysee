@@ -63,7 +63,8 @@ namespace OdySee.Games.Pipelines
                     j.PlaceDirectory(d, Path.Combine(gameDir, Path.GetFileName(d)));   // OutputMethods\ (SimulatedRealityWeaveOutput.dll …)
                 string cfg = Path.Combine(src, "wiz3D_Config.xml");
                 if (File.Exists(cfg)) j.WriteText(Path.Combine(gameDir, "wiz3D_Config.xml"), Wiz3d.Config(File.ReadAllText(cfg)));
-                c.Log($"wiz3D ({Wiz3d.Version ?? "?"}): {Path.GetRelativePath(Wiz3d.BuildDir, src)} next to {Path.GetFileName(c.GameExe)}, output SR weave"
+                string from = src.StartsWith(Wiz3d.GtaFixRoot, StringComparison.OrdinalIgnoreCase) ? "OdySee's GTA V build (Social Club overlay fix)" : Path.GetRelativePath(Wiz3d.BuildDir, src);
+                c.Log($"wiz3D ({Wiz3d.Version ?? "?"}): {from} next to {Path.GetFileName(c.GameExe)}, output SR weave"
                     + (e?.Status != null ? $" — listed as {e.Status}" : "") + (e?.Profile != null ? $", profile \"{e.Profile}\"" : ""));
                 if (!string.IsNullOrEmpty(e?.Notes)) c.Log("wiz3D note for this game: " + e.Notes.Replace("`", ""));
                 GameNotes(j, c);

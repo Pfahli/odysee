@@ -300,9 +300,160 @@ namespace layer
         return reinterpret_cast<ResizeBuffers1Fn>(Original(sc, 39))(sc, n, w, h, f, fl, mask, queues);
     }
 
+    // Geo-11 (3DMigoto 1.3.16) hands the game its own swap chain wrapper, and that wrapper answers IDXGISwapChain2/3 with
+    // E_NOINTERFACE. Games that need them (Planet Zoo: its colour-space check) then never draw a frame (a white window). Every
+    // real swap chain on Windows 10/11 has IDXGISwapChain3, so a wrapper that refuses it gets this adapter: the old methods go
+    // to the wrapper (Present, GetBuffer, ResizeBuffers: Geo-11 still renders both eyes), the new ones are answered as Direct3D
+    // 11 defines them (back buffer 0 is always the current one; sRGB is the colour space).
+    class SwapChain3Adapter final : public IDXGISwapChain3
+    {
+        std::atomic<ULONG> m_refs{ 1 };
+        IDXGISwapChain1* m_w;   // the wrapper (one reference held)
+    public:
+        explicit SwapChain3Adapter(IDXGISwapChain1* w) : m_w(w) { m_w->AddRef(); }
+        ~SwapChain3Adapter() { m_w->Release(); }
+        // IUnknown
+        HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** out) override
+        {
+            if (!out) return E_POINTER;
+            if (riid == __uuidof(IDXGISwapChain2) || riid == __uuidof(IDXGISwapChain3)) { *out = static_cast<IDXGISwapChain3*>(this); AddRef(); return S_OK; }
+            return m_w->QueryInterface(riid, out);   // IDXGISwapChain/1, IUnknown, …: the wrapper itself
+        }
+        ULONG STDMETHODCALLTYPE AddRef() override { return ++m_refs; }
+        ULONG STDMETHODCALLTYPE Release() override { ULONG n = --m_refs; if (n == 0) delete this; return n; }
+        // IDXGIObject / IDXGIDeviceSubObject
+        HRESULT STDMETHODCALLTYPE SetPrivateData(REFGUID g, UINT n, const void* d) override { return m_w->SetPrivateData(g, n, d); }
+        HRESULT STDMETHODCALLTYPE SetPrivateDataInterface(REFGUID g, const IUnknown* u) override { return m_w->SetPrivateDataInterface(g, u); }
+        HRESULT STDMETHODCALLTYPE GetPrivateData(REFGUID g, UINT* n, void* d) override { return m_w->GetPrivateData(g, n, d); }
+        HRESULT STDMETHODCALLTYPE GetParent(REFIID r, void** p) override { return m_w->GetParent(r, p); }
+        HRESULT STDMETHODCALLTYPE GetDevice(REFIID r, void** p) override { return m_w->GetDevice(r, p); }
+        // IDXGISwapChain
+        HRESULT STDMETHODCALLTYPE Present(UINT s, UINT f) override { return m_w->Present(s, f); }
+        HRESULT STDMETHODCALLTYPE GetBuffer(UINT b, REFIID r, void** s) override { return m_w->GetBuffer(b, r, s); }
+        HRESULT STDMETHODCALLTYPE SetFullscreenState(BOOL f, IDXGIOutput* t) override { return m_w->SetFullscreenState(f, t); }
+        HRESULT STDMETHODCALLTYPE GetFullscreenState(BOOL* f, IDXGIOutput** t) override { return m_w->GetFullscreenState(f, t); }
+        HRESULT STDMETHODCALLTYPE GetDesc(DXGI_SWAP_CHAIN_DESC* d) override { return m_w->GetDesc(d); }
+        HRESULT STDMETHODCALLTYPE ResizeBuffers(UINT n, UINT w, UINT h, DXGI_FORMAT f, UINT fl) override { return m_w->ResizeBuffers(n, w, h, f, fl); }
+        HRESULT STDMETHODCALLTYPE ResizeTarget(const DXGI_MODE_DESC* m) override { return m_w->ResizeTarget(m); }
+        HRESULT STDMETHODCALLTYPE GetContainingOutput(IDXGIOutput** o) override { return m_w->GetContainingOutput(o); }
+        HRESULT STDMETHODCALLTYPE GetFrameStatistics(DXGI_FRAME_STATISTICS* s) override { return m_w->GetFrameStatistics(s); }
+        HRESULT STDMETHODCALLTYPE GetLastPresentCount(UINT* c) override { return m_w->GetLastPresentCount(c); }
+        // IDXGISwapChain1
+        HRESULT STDMETHODCALLTYPE GetDesc1(DXGI_SWAP_CHAIN_DESC1* d) override { return m_w->GetDesc1(d); }
+        HRESULT STDMETHODCALLTYPE GetFullscreenDesc(DXGI_SWAP_CHAIN_FULLSCREEN_DESC* d) override { return m_w->GetFullscreenDesc(d); }
+        HRESULT STDMETHODCALLTYPE GetHwnd(HWND* h) override { return m_w->GetHwnd(h); }
+        HRESULT STDMETHODCALLTYPE GetCoreWindow(REFIID r, void** u) override { return m_w->GetCoreWindow(r, u); }
+        HRESULT STDMETHODCALLTYPE Present1(UINT s, UINT f, const DXGI_PRESENT_PARAMETERS* p) override { return m_w->Present1(s, f, p); }
+        BOOL STDMETHODCALLTYPE IsTemporaryMonoSupported() override { return m_w->IsTemporaryMonoSupported(); }
+        HRESULT STDMETHODCALLTYPE GetRestrictToOutput(IDXGIOutput** o) override { return m_w->GetRestrictToOutput(o); }
+        HRESULT STDMETHODCALLTYPE SetBackgroundColor(const DXGI_RGBA* c) override { return m_w->SetBackgroundColor(c); }
+        HRESULT STDMETHODCALLTYPE GetBackgroundColor(DXGI_RGBA* c) override { return m_w->GetBackgroundColor(c); }
+        HRESULT STDMETHODCALLTYPE SetRotation(DXGI_MODE_ROTATION r) override { return m_w->SetRotation(r); }
+        HRESULT STDMETHODCALLTYPE GetRotation(DXGI_MODE_ROTATION* r) override { return m_w->GetRotation(r); }
+        // IDXGISwapChain2 (only meaningful for waitable / composition swap chains, which a wrapped game window is not)
+        HRESULT STDMETHODCALLTYPE SetSourceSize(UINT, UINT) override { return DXGI_ERROR_INVALID_CALL; }
+        HRESULT STDMETHODCALLTYPE GetSourceSize(UINT* w, UINT* h) override
+        {
+            DXGI_SWAP_CHAIN_DESC1 d{}; HRESULT hr = m_w->GetDesc1(&d);
+            if (w) *w = d.Width; if (h) *h = d.Height;
+            return hr;
+        }
+        HRESULT STDMETHODCALLTYPE SetMaximumFrameLatency(UINT n) override
+        {
+            IDXGIDevice1* dev = nullptr; HRESULT hr = m_w->GetDevice(__uuidof(IDXGIDevice1), (void**)&dev);
+            if (SUCCEEDED(hr)) { hr = dev->SetMaximumFrameLatency(n); dev->Release(); }
+            return hr;
+        }
+        HRESULT STDMETHODCALLTYPE GetMaximumFrameLatency(UINT* n) override
+        {
+            IDXGIDevice1* dev = nullptr; HRESULT hr = m_w->GetDevice(__uuidof(IDXGIDevice1), (void**)&dev);
+            if (SUCCEEDED(hr)) { hr = dev->GetMaximumFrameLatency(n); dev->Release(); }
+            return hr;
+        }
+        HANDLE STDMETHODCALLTYPE GetFrameLatencyWaitableObject() override { return nullptr; }
+        HRESULT STDMETHODCALLTYPE SetMatrixTransform(const DXGI_MATRIX_3X2_F*) override { return DXGI_ERROR_INVALID_CALL; }
+        HRESULT STDMETHODCALLTYPE GetMatrixTransform(DXGI_MATRIX_3X2_F*) override { return DXGI_ERROR_INVALID_CALL; }
+        // IDXGISwapChain3
+        UINT STDMETHODCALLTYPE GetCurrentBackBufferIndex() override { return 0; }   // Direct3D 11: buffer 0 is always the back buffer
+        HRESULT STDMETHODCALLTYPE CheckColorSpaceSupport(DXGI_COLOR_SPACE_TYPE c, UINT* support) override
+        {
+            if (!support) return E_INVALIDARG;
+            *support = c == DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709 ? DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT : 0;
+            return S_OK;
+        }
+        HRESULT STDMETHODCALLTYPE SetColorSpace1(DXGI_COLOR_SPACE_TYPE c) override { return c == DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709 ? S_OK : E_INVALIDARG; }
+        HRESULT STDMETHODCALLTYPE ResizeBuffers1(UINT n, UINT w, UINT h, DXGI_FORMAT f, UINT fl, const UINT*, IUnknown* const*) override { return m_w->ResizeBuffers(n, w, h, f, fl); }
+    };
+
+    using QueryInterfaceFn = HRESULT(STDMETHODCALLTYPE*)(IUnknown*, REFIID, void**);
+    static HRESULT STDMETHODCALLTYPE HookWrapperQI(IUnknown* self, REFIID riid, void** out)
+    {
+        HRESULT hr = reinterpret_cast<QueryInterfaceFn>(Original(self, 0))(self, riid, out);
+        if (hr == E_NOINTERFACE && out && (riid == __uuidof(IDXGISwapChain2) || riid == __uuidof(IDXGISwapChain3)))
+        {
+            IDXGISwapChain1* w = nullptr;
+            if (SUCCEEDED(reinterpret_cast<QueryInterfaceFn>(Original(self, 0))(self, __uuidof(IDXGISwapChain1), (void**)&w)) && w)
+            {
+                *out = static_cast<IDXGISwapChain3*>(new SwapChain3Adapter(w));
+                w->Release();
+                static int n = 0; if (n++ < 3) Log("IDXGISwapChain%d asked of a wrapped swap chain (Geo-11): answered by OdySee's adapter", riid == __uuidof(IDXGISwapChain3) ? 3 : 2);
+                return S_OK;
+            }
+        }
+        return hr;
+    }
+
+    HMODULE SystemDxgi();
+
+    // A readable pointer-sized value at p (no fault on freed or guard memory).
+    static bool ReadPtr(const void* p, void** out)
+    {
+        MEMORY_BASIC_INFORMATION mi{};
+        if (!p || !VirtualQuery(p, &mi, sizeof(mi)) || mi.State != MEM_COMMIT || (mi.Protect & (PAGE_NOACCESS | PAGE_GUARD))) return false;
+        if (!(mi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))) return false;
+        if ((const BYTE*)p + sizeof(void*) > (const BYTE*)mi.BaseAddress + mi.RegionSize) return false;
+        *out = *static_cast<void* const*>(p);
+        return true;
+    }
+
+    // The real DXGI swap chain inside a wrapper (Geo-11's): the first of the wrapper's fields that points to an object whose
+    // method table lies in Windows' own dxgi.dll.
+    static IUnknown* RealInside(IUnknown* wrapper)
+    {
+        HMODULE sys = SystemDxgi(); if (!sys) return nullptr;
+        auto base = (const BYTE*)sys;
+        auto nt = (const IMAGE_NT_HEADERS*)(base + ((const IMAGE_DOS_HEADER*)base)->e_lfanew);
+        const BYTE* end = base + nt->OptionalHeader.SizeOfImage;
+        for (int i = 1; i < 32; i++)
+        {
+            void* field = nullptr; void* table = nullptr;
+            if (!ReadPtr((void**)wrapper + i, &field) || !field || field == wrapper) continue;
+            if (!ReadPtr(field, &table) || (const BYTE*)table < base || (const BYTE*)table >= end) continue;
+            IDXGISwapChain3* sc3 = nullptr;
+            if (SUCCEEDED(static_cast<IUnknown*>(field)->QueryInterface(__uuidof(IDXGISwapChain3), (void**)&sc3)) && sc3) { sc3->Release(); return static_cast<IUnknown*>(field); }
+        }
+        return nullptr;
+    }
+
     static void HookSwapChain(IUnknown* obj, IUnknown* deviceOrQueue)
     {
         if (!obj) return;
+        {
+            // a swap chain without IDXGISwapChain3 is a wrapper (Geo-11): let it answer IDXGISwapChain2/3 through the adapter, and
+            // weave on the real swap chain inside it, after Geo-11 has drawn both eyes into the picture (its own Present runs first)
+            IDXGISwapChain3* probe3 = nullptr; IDXGISwapChain1* probe1 = nullptr;
+            bool wrapper = FAILED(obj->QueryInterface(__uuidof(IDXGISwapChain3), (void**)&probe3)) && SUCCEEDED(obj->QueryInterface(__uuidof(IDXGISwapChain1), (void**)&probe1)) && probe1;
+            if (probe3) probe3->Release();
+            if (wrapper)
+            {
+                PatchSlot(probe1, 0, (void*)&HookWrapperQI);
+                IUnknown* real = RealInside(probe1);
+                Log("swap chain %p has no IDXGISwapChain3 (a wrapper, Geo-11): OdySee's adapter answers it; real swap chain inside: %p", (void*)probe1, (void*)real);
+                probe1->Release();
+                if (real) { HookSwapChain(real, deviceOrQueue); return; }
+            }
+            else if (probe1) probe1->Release();
+        }
         IDXGISwapChain* sc = nullptr;
         if (SUCCEEDED(obj->QueryInterface(__uuidof(IDXGISwapChain), (void**)&sc)))
         {
