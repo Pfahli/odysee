@@ -5,7 +5,7 @@
 OdySee Hub is a free, open companion to Samsung's Odyssey 3D Hub. It puts everything you want to see in 3D into one library made
 for the 3D screen, finds the best way to show each game and video in 3D, and sets it up for you.
 
-![OdySee Hub](docs/images/0.5.0/home.jpg)
+![OdySee Hub](docs/images/0.5.1/home.jpg)
 
 **[Download the latest release](https://github.com/Pfahli/odysee/releases/latest)**: unpack the ZIP anywhere and start
 `OdySeeHub.exe`. Windows 10/11 x64, no installation, no .NET needed. OdySee updates itself with one click.
@@ -19,24 +19,51 @@ What's new: [changelog](CHANGELOG.md).
 ### A 3D-optimized interface
 The library is designed for the glasses-free 3D panel. Switch 3D on (**D**) and the whole interface is woven for the Odyssey:
 the selected cover and its title logo float in front of the others, backgrounds have depth, and the pointer follows the depth of
-what is under it. Home, Movies and Games are tabs at the top; the window and full screen look the same.
+what is under it. Home, Movies and Games are tabs at the top; the window and full screen look the same. 3D depth and
+convergence of the library are two sliders in its settings.
+
+![Library settings: layout, 3D depth and convergence, navigation sounds](docs/images/0.5.1/library-settings.jpg)
 
 ### Box art for everything
 Covers, title logos and full-size backgrounds come from Steam and The Movie Database (TMDB). Don't like one? Pick another cover,
-logo or background per title. Four layouts (showcase, tiles, cross bar, coverflow), switched with **S**.
+logo or background per title. Five layouts (rows, tiles, cross bar, coverflow, showcase), switched with **S**. Under each game's
+title: its short description from Steam and one plain sentence on how OdySee brings it into 3D.
 
-![Games](docs/images/0.5.0/games.jpg)
+![Games: the game's description and how it comes into 3D](docs/images/0.5.1/games.jpg)
 
 ### Automatic 3D optimization for games
-OdySee finds your games (Steam, Epic, GOG, Xbox app and games you add yourself) and chooses the best way to show each one in 3D:
+OdySee finds your games (Steam, Epic, GOG, Xbox app and games you add yourself) and chooses the best way to show each one in 3D,
+real 3D first, AI last:
 
-* **Native**: games Samsung supports in its own hub.
-* **In-game 3D layers** for DirectX 9/11/12, OpenGL and Vulkan games (Geo-11, OGL3D, VK3D, DX12_3D), woven inside the game.
+* **Native**: games Samsung supports in its own hub, and games with their own 3D (OpenCiM).
+* **In-game 3D layers**, woven inside the game: **wiz3D** first for the 400+ games it lists as working, then Geo-11 (DirectX 9/11,
+  Unity, Unreal 4), OGL3D (OpenGL), VK3D (Vulkan) and DX12_3D (DirectX 12).
 * **2D → 3D** with a depth AI for everything else.
 
 The "3D enabled Games" row shows what works, with each game's method on the info line. Layers are placed in the game folder only
 while you play and removed afterwards (crash-safe), and online games with anti-cheat never get one. The monitor switches to 3D
-by itself when a game starts and back when it ends. An in-game 3D panel (**Ctrl+Alt+O**) adjusts depth and convergence live.
+by itself when a game starts and back when it ends.
+
+**In-game 3D panel (Ctrl+Alt+O)** in every 3D game: depth, convergence and 3D on/off live for wiz3D, Geo-11 and the
+OGL3D / VK3D / DX12_3D wrappers (wiz3D also has presets and swap eyes). It shows over the game without minimising it. In games with their own 3D it says
+where the game's 3D options are.
+
+**Setup guides** for games that need a few manual steps (GTA V, Minecraft: Java Edition, OpenCiM): each step shows ✓ when it is
+done or what is still missing, with buttons for what OdySee can do itself (downloads, the Minecraft launcher profile, starting the
+game). The guides are in [docs/guides](docs/guides).
+
+**Tested in 3D** (more in [game compatibility](docs/15-game-compatibility.md)):
+
+| Game | How |
+|---|---|
+| GTA V (Story Mode) | wiz3D with OdySee's Social Club fix (setup guide) |
+| Minecraft: Java Edition | StereoCraft mod in its own launcher profile (setup guide) |
+| Planet Coaster, Planet Zoo, Cities: Skylines | Geo-11 |
+| Transport Fever 3 | VK3D |
+| Cities in Motion | OGL3D |
+| OpenCiM | its own built-in 3D |
+
+Not working yet: RollerCoaster Tycoon 3, City Bus Manager.
 
 ### Films, shows and videos in 3D
 Point OdySee at your movie folders. It recognises side-by-side and top-and-bottom 3D (from the name or from the picture), finds
@@ -65,8 +92,9 @@ settings). The on-screen hints show controller or keyboard buttons, whichever yo
 
 ![Settings](docs/images/0.5.0/settings.jpg)
 
-**Beta:** OdySee is young and changes quickly. Please report what does not work in the
-[issues](https://github.com/Pfahli/odysee/issues).
+**Beta:** OdySee is young and changes quickly. Please report what does not work: the bug button next to the settings gear sends
+a report with a screenshot and the anonymised log (no GitHub account needed), or open an
+[issue](https://github.com/Pfahli/odysee/issues).
 
 ## Before you start: install Samsung's Odyssey 3D Hub
 
@@ -76,7 +104,7 @@ OdySee works **together with** Samsung's free **Odyssey 3D Hub**; it does not re
 * the **LeiaSR runtime**, used for eye tracking and glasses-free 3D weaving (`C:\Program Files\LeiaSR\Platform\bin`);
 * the driver for the tracking camera.
 
-Without it, OdySee cannot use the 3D screen.
+Without it, OdySee cannot use the 3D screen. Also connect the monitor's **USB upstream cable** to the PC: eye tracking runs over it.
 
 **Where to get it:**
 
@@ -124,7 +152,7 @@ Hub (C#) ──P/Invoke──▶ txBridge.dll ──shared-memory bus "RHub2LFD"
 | [src/OdySee.Core](src/OdySee.Core) | Library (C# 9, no dependencies): `Bus`, `Proxy`, `Usb`, `Ddc`, `Sr`, `Hub`, `Diagnostics`, `Emulation` |
 | [src/OdySee.Cli](src/OdySee.Cli) | `odysee` command-line tool |
 | [src/OdySee.Hub](src/OdySee.Hub) | **OdySee Hub**: WPF replacement/companion hub |
-| [src/OdySee.SelfTest](src/OdySee.SelfTest) | 26 hardware-free checks (incl. a software monitor emulator) |
+| [src/OdySee.SelfTest](src/OdySee.SelfTest) | hardware-free checks (incl. a software monitor emulator) |
 
 ## Build
 
