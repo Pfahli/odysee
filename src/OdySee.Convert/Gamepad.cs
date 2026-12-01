@@ -22,7 +22,20 @@ namespace OdySee.Convert
         private bool _useOld, _noXInput;
         private int _user = -1;
         private double _nextScan;
-        private ushort _prevButtons;
+        private ushort _prevButtons, _prevHeld;
+        private bool _chord;
+
+        /// <summary>True while View and Menu are both held on any controller (the chord that opens OdySee's 3D panel).</summary>
+        public static bool PanelChord()
+        {
+            for (uint u = 0; u < 4; u++)
+            {
+                XINPUT_STATE s = default; uint r;
+                try { r = GetState14(u, out s); } catch { try { r = GetState910(u, out s); } catch { return false; } }
+                if (r == 0 && (s.Gamepad.wButtons & (Start | BackBtn)) == (Start | BackBtn)) return true;
+            }
+            return false;
+        }
         private Action _held = Action.None;
         private bool _lt, _rt;
         private double _heldSince, _lastRepeat;
@@ -57,9 +70,13 @@ namespace OdySee.Convert
             ushort pressed = (ushort)(g.wButtons & ~_prevButtons);
             _prevButtons = g.wButtons;
             if ((pressed & A) != 0) actions.Add(Action.Accept);
-            if ((pressed & Start) != 0) actions.Add(Action.OpenMenu);   // Menu (≡): the sections menu
+            // View + Menu held together opens OdySee's 3D panel (the Hub watches it, see PanelChord); alone, each acts when let go
+            if ((g.wButtons & (Start | BackBtn)) == (Start | BackBtn)) _chord = true;
+            ushort released = (ushort)(_prevHeld & ~g.wButtons); _prevHeld = g.wButtons;
+            if ((released & Start) != 0 && !_chord) actions.Add(Action.OpenMenu);   // Menu (≡): the sections menu
             if ((pressed & B) != 0) actions.Add(Action.Back);
-            if ((pressed & BackBtn) != 0) actions.Add(Action.Toggle3D);   // View: 3D on / off
+            if ((released & BackBtn) != 0 && !_chord) actions.Add(Action.Toggle3D);   // View: 3D on / off
+            if ((g.wButtons & (Start | BackBtn)) == 0) _chord = false;
             if ((pressed & LB) != 0) actions.Add(Action.PageLeft);
             if ((pressed & RB) != 0) actions.Add(Action.PageRight);
             // triggers: previous / next section (Home, Movies, Games), once per pull

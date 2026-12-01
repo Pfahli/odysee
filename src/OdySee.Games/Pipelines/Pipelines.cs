@@ -11,9 +11,9 @@ namespace OdySee.Games.Pipelines
     /// <summary>Locations of third-party tools the user installed themselves (the hub redistributes none of them).</summary>
     public sealed class ToolSettings
     {
-        /// <summary>Folder with the Geo-11 x64 files (d3d11.dll, d3dx.ini, â€¦) from an official Geo-11 release.</summary>
+        /// <summary>Folder with the Geo-11 x64 files (d3d11.dll, d3dx.ini, …) from an official Geo-11 release.</summary>
         public string Geo11Dir { get; set; }
-        /// <summary>Folder containing one sub-folder per game fix (each with ShaderFixes\, d3dx.ini â€¦).</summary>
+        /// <summary>Folder containing one sub-folder per game fix (each with ShaderFixes\, d3dx.ini …).</summary>
         public string Geo11FixLibrary { get; set; }
         /// <summary>Folder with ReShade64.dll from the official reshade.me installer/package.</summary>
         public string ReShadeDir { get; set; }
@@ -136,7 +136,7 @@ namespace OdySee.Games.Pipelines
     public sealed class Geo11Pipeline : IStereoPipeline
     {
         public StereoModeType Type => StereoModeType.Geo11;
-        public string Description => "Geo-11 (3Dmigoto) true stereo, woven in-game via the LeiaSR SDK";
+        public string Description => "Geo-11 (3Dmigoto) true stereo, shown in 3D from inside the game (LeiaSR SDK)";
 
         /// <summary>
         /// The Geo-11 folder to install: the user's own folder if set (Tools: Geo-11 folder), otherwise the downloaded
@@ -201,7 +201,7 @@ namespace OdySee.Games.Pipelines
             if (c.GameExe == null) p.Add("Game executable not found");
             else if (OdySee.Games.Library.XboxScanner.Protected(c.GameExe)) p.Add("The game is in the protected Xbox app folder: no 3D layer can be placed next to it");
             else if (OdySee.Games.Compatibility.AntiCheat.Detect(c.GameExe) is string ac && OdySee.Games.Compatibility.AntiCheat.BlocksDlls(ac) && !OdySee.Games.Compatibility.StoryMode.Applies(c.GameExe))
-                p.Add(ac + " blocks DLLs in the game folder: the game would not start with a 3D layer (and it is a risk for online accounts). Use the 2D → 3D converter");
+                p.Add(ac + " blocks DLLs in the game folder: the game would not start with a 3D layer (and it is a risk for online accounts). Use 3D Conversion");
             return p;
         }
 
@@ -243,7 +243,7 @@ namespace OdySee.Games.Pipelines
                 {
                     j.PlaceFile(layerDll, Path.Combine(gameDir, OdySeeLayer.DllName));
                     j.WriteText(Path.Combine(gameDir, OdySeeLayer.IniName), OdySeeLayer.LocalIni());
-                    c.Log("OdySee in-game layer placed (weaves Geo-11's picture in the game; settings panel: see the Games page)");
+                    c.Log("OdySee in-game layer placed (shows Geo-11's picture in 3D from inside the game; settings panel: see the Games page)");
                 }
                 else if (noDxgi) c.Log("Geo-11 without the SR weaver: " + Path.GetFileName(c.Geo11TargetExe ?? c.GameExe) + " ends at once with a dxgi.dll next to it, and OdySee's own layer (which can be loaded into the game) is off");
                 foreach (var d in Directory.EnumerateDirectories(srcDir))
@@ -431,7 +431,7 @@ namespace OdySee.Games.Pipelines
         }
     }
 
-    /// <summary>Depth-based 3D: ReShade + a depthâ†’SBS shader (Rendepth / SuperDepth3D) + an SR weaver add-on.</summary>
+    /// <summary>Depth-based 3D: ReShade + a depth→SBS shader (Rendepth / SuperDepth3D) + an SR weaver add-on.</summary>
     public sealed class ReShadePipeline : IStereoPipeline
     {
         public StereoModeType Type => StereoModeType.ReshadeDepth;
@@ -441,7 +441,7 @@ namespace OdySee.Games.Pipelines
         {
             var p = new List<string>();
             if (string.IsNullOrEmpty(c.Tools.ReShadeDir) || !File.Exists(Path.Combine(c.Tools.ReShadeDir, "ReShade64.dll")))
-                p.Add("ReShade not configured: set Tools â†’ ReShade folder (must contain ReShade64.dll from reshade.me)");
+                p.Add("ReShade not configured: set Settings → Game library → ReShade folder (must contain ReShade64.dll from reshade.me)");
             if (string.IsNullOrEmpty(c.Tools.ReShadeShaderDir) || !Directory.Exists(c.Tools.ReShadeShaderDir))
                 p.Add("ReShade shader folder not configured");
             else if (c.Mode.Shader != null && !File.Exists(Path.Combine(c.Tools.ReShadeShaderDir, c.Mode.Shader)))
@@ -452,7 +452,7 @@ namespace OdySee.Games.Pipelines
             if (c.GameExe == null) p.Add("Game executable not found");
             else if (OdySee.Games.Library.XboxScanner.Protected(c.GameExe)) p.Add("The game is in the protected Xbox app folder: no 3D layer can be placed next to it");
             else if (OdySee.Games.Compatibility.AntiCheat.Detect(c.GameExe) is string ac && OdySee.Games.Compatibility.AntiCheat.BlocksDlls(ac) && !OdySee.Games.Compatibility.StoryMode.Applies(c.GameExe))
-                p.Add(ac + " blocks DLLs in the game folder: the game would not start with a 3D layer (and it is a risk for online accounts). Use the 2D → 3D converter");
+                p.Add(ac + " blocks DLLs in the game folder: the game would not start with a 3D layer (and it is a risk for online accounts). Use 3D Conversion");
             return p;
         }
 

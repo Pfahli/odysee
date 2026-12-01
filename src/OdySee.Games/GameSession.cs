@@ -16,6 +16,14 @@ namespace OdySee.Games
         public IStereoDisplay Display { get; }
         private InstallJournal _journal;
 
+        /// <summary>The game's process while it runs (null before it is seen and after it has ended).</summary>
+        public Process GameProcess { get; private set; }
+        /// <summary>
+        /// The game has ended and the session only waits whether its launcher starts it again (Steam, Rockstar). A new start of a
+        /// game may end the session now (cancel it): nothing of the game runs any more.
+        /// </summary>
+        public bool WaitingForRelaunch { get; private set; }
+
         public GameSession(InstalledGame game, GameProfile profile, StereoMode mode, ToolSettings tools, IStereoDisplay display, Action<string> log)
         {
             Display = display;
@@ -59,15 +67,23 @@ namespace OdySee.Games
                 var started = DateTime.UtcNow;
                 // through a launcher (Rockstar: sign-in, updates) the game can take minutes to appear
                 var firstWait = OdySee.Games.Pipelines.GameRunner.StartExe(Context.GameExe) != Context.GameExe || Context.Game.LaunchUri != null ? TimeSpan.FromSeconds(180) : TimeSpan.FromSeconds(45);
+                GameProcess = proc;
                 await proc.WaitForExitAsync(ct);
+                GameProcess = null;
                 bool crashed = false;
                 try { crashed = proc.ExitCode < 0; Context.Log($"game process {exeName} ended with code 0x{proc.ExitCode:X8} after {(DateTime.UtcNow - started).TotalSeconds:0.0} s"); } catch { }   // NTSTATUS (access violation …): no relaunch to wait for
                 while (!crashed && !ct.IsCancellationRequested)
                 {
-                    var again = await WaitForAnyAsync(names, DateTime.UtcNow - started < TimeSpan.FromSeconds(60) ? firstWait : TimeSpan.FromSeconds(8), ct);
+                    WaitingForRelaunch = true;
+                    Process again;
+                    try { again = await WaitForAnyAsync(names, DateTime.UtcNow - started < TimeSpan.FromSeconds(60) ? firstWait : TimeSpan.FromSeconds(8), ct); }
+                    catch (OperationCanceledException) { again = null; }   // a new start: the game is over
+                    WaitingForRelaunch = false;
                     if (again == null) break;
                     Context.Log("game process " + again.ProcessName + " running (relaunched)");
+                    GameProcess = again;
                     await again.WaitForExitAsync(ct);
+                    GameProcess = null;
                     try { if (again.ExitCode < 0) { Context.Log("game process ended with 0x" + again.ExitCode.ToString("X8") + ": crashed, not waiting for a relaunch"); break; } } catch { }   // NTSTATUS (access violation …)
                 }
                 Context.Log("game exited");
@@ -75,6 +91,7 @@ namespace OdySee.Games
             }
             finally
             {
+                GameProcess = null; WaitingForRelaunch = false;
                 if (Display != null) { try { await Display.Set3DAsync(false); } catch { } }
                 OdySee.Games.Pipelines.GameInjector.StopLoaders(Context.Log);   // a waiting 3DMigoto Loader keeps its exe in the folder locked
                 if (_journal != null)

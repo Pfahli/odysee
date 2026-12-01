@@ -29,11 +29,36 @@ namespace OdySee.HubApp
             return avg - (avg - 0.5) * Math.Pow(2, -Math.Log10(total + 1));
         }
 
-        /// <summary>Local file of a portrait cover (600×900), or of the wide header as a fallback; null if there is none.</summary>
-        public static async Task<string> CoverAsync(string appId)
+        private static bool IsSteamId(string id) => !string.IsNullOrEmpty(id) && id.All(char.IsDigit);
+
+        /// <summary>
+        /// Local file of a portrait cover: the user's choice, then Steam (600×900, or the wide header), then SteamGridDB (with the
+        /// user's key; by app id, or by <paramref name="title"/> for a game that is not on Steam). Null if there is none.
+        /// </summary>
+        public static async Task<string> CoverAsync(string appId, string title = null)
         {
             var custom = SteamArt.Custom(appId, ArtKind.Cover); if (custom != null) return custom;   // chosen by the user (also for games added by hand)
-            if (string.IsNullOrEmpty(appId) || !appId.All(char.IsDigit)) return null;
+            string steam = IsSteamId(appId) ? await SteamCoverAsync(appId) : null;
+            if (steam != null || !SteamGridDb.Enabled) return steam;
+            return await Task.Run(() => SteamGridDb.DefaultFile(IsSteamId(appId) ? appId : null, title, ArtKind.Cover));
+        }
+
+        /// <summary>The background: the user's choice, Steam's key art, then SteamGridDB's top hero. Blocking.</summary>
+        public static string HeroFile(string appId, string title = null)
+        {
+            var custom = SteamArt.Custom(appId, ArtKind.Hero); if (custom != null) return custom;
+            return (IsSteamId(appId) ? SteamHeroFile(appId) : null) ?? SteamGridDb.DefaultFile(IsSteamId(appId) ? appId : null, title, ArtKind.Hero);
+        }
+
+        /// <summary>The title logo: the user's choice, Steam's logo, then SteamGridDB's top logo. Blocking.</summary>
+        public static string LogoFile(string appId, string title = null)
+        {
+            var custom = SteamArt.Custom(appId, ArtKind.Logo); if (custom != null) return custom;
+            return (IsSteamId(appId) ? SteamLogoFile(appId) : null) ?? SteamGridDb.DefaultFile(IsSteamId(appId) ? appId : null, title, ArtKind.Logo);
+        }
+
+        private static async Task<string> SteamCoverAsync(string appId)
+        {
             Directory.CreateDirectory(CacheDir);
             string cached = Path.Combine(CacheDir, appId + ".jpg");
             if (File.Exists(cached) && new FileInfo(cached).Length > 0) return cached;
@@ -69,10 +94,8 @@ namespace OdySee.HubApp
         /// The game's wide key art (library_hero, the picture SteamDB and the Steam library show at the top): the Steam client's
         /// cache first, then Steam's CDN; cached. Blocking: call it on a worker thread. Null if the game has none.
         /// </summary>
-        public static string HeroFile(string appId)
+        private static string SteamHeroFile(string appId)
         {
-            var custom = SteamArt.Custom(appId, ArtKind.Hero); if (custom != null) return custom;
-            if (string.IsNullOrEmpty(appId) || !appId.All(char.IsDigit)) return null;
             Directory.CreateDirectory(CacheDir);
             // the high-resolution key art first (library_hero_2x, 3840×1240; the Steam client keeps only the 1920 one)
             string big = Path.Combine(CacheDir, appId + ".hero2x.jpg"), bigNone = big + ".none";
@@ -131,10 +154,8 @@ namespace OdySee.HubApp
         }
 
         /// <summary>The game's title logo (transparent PNG): Steam client cache first, then the CDN; cached. Blocking. Null if none.</summary>
-        public static string LogoFile(string appId)
+        private static string SteamLogoFile(string appId)
         {
-            var custom = SteamArt.Custom(appId, ArtKind.Logo); if (custom != null) return custom;
-            if (string.IsNullOrEmpty(appId) || !appId.All(char.IsDigit)) return null;
             Directory.CreateDirectory(CacheDir);
             string cached = Path.Combine(CacheDir, appId + ".logo.png"), none = cached + ".none";
             if (File.Exists(cached) && new FileInfo(cached).Length > 0) return cached;

@@ -96,14 +96,14 @@
       <!-- nothing on screen is in 3D: offer OdySee's own conversion -->
       <StackPanel x:Name="PnlOffer" Visibility="Collapsed" Margin="0,0,0,6">
         <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,12"
-                   Text="What is on screen is not in 3D. OdySee can turn it into 3D: with the depth AI for normal 2D pictures, or by weaving a picture that already shows left | right."/>
+                   Text="What is on screen is not in 3D. OdySee can turn it into 3D: with the depth AI for normal 2D pictures, or directly when the picture already shows left | right."/>
         <Button Style="{StaticResource AccentButton}" HorizontalAlignment="Stretch" Margin="0,0,0,8" Click="Offer2D_Click">
           <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xF158;" Margin="0,0,10,0" VerticalAlignment="Center"/><TextBlock Text="Convert to 3D (depth AI)"/></StackPanel>
         </Button>
         <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Stretch" Margin="0,0,0,8" Click="OfferSbs_Click">
-          <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE8A9;" Margin="0,0,10,0" VerticalAlignment="Center"/><TextBlock Text="It is side by side: weave it"/></StackPanel>
+          <StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE8A9;" Margin="0,0,10,0" VerticalAlignment="Center"/><TextBlock Text="It already shows left | right: show it in 3D"/></StackPanel>
         </Button>
-        <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Content="2D → 3D settings" Click="OfferSettings_Click"/>
+        <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Content="3D Conversion settings" Click="OfferSettings_Click"/>
       </StackPanel>
 
       <!-- main switches -->
@@ -201,7 +201,7 @@
 
       <!-- OdySee's own 2D -> 3D / SBS weaving (no game layer): the 2D -> 3D page's effect settings -->
       <StackPanel x:Name="PnlConv" Visibility="Collapsed" Margin="0,0,0,10">
-        <TextBlock x:Name="TxtConvHead" Style="{StaticResource Overline}" Text="DEPTH · 2D → 3D"/>
+        <TextBlock x:Name="TxtConvHead" Style="{StaticResource Overline}" Text="DEPTH · 3D CONVERSION"/>
         <DockPanel Margin="0,4,0,0">
           <TextBlock Style="{StaticResource RowLabel}" Width="120" Text="Depth" ToolTip="How strong the 3D effect is"/>
           <TextBlock x:Name="TxtCStrength" DockPanel.Dock="Right" Style="{StaticResource RowValue}" Text="–"/>
@@ -216,13 +216,13 @@
 
       <!-- weaver (game layer only) -->
       <StackPanel x:Name="PnlWeave">
-        <TextBlock Style="{StaticResource Overline}" Text="SR WEAVING"/>
+        <TextBlock Style="{StaticResource Overline}" Text="EYE TRACKING"/>
         <DockPanel Margin="0,4,0,0">
           <TextBlock Style="{StaticResource RowLabel}" Width="120" Text="Eye prediction" ToolTip="Eye-tracking prediction in frames: raise it if the picture lags behind fast head movements"/>
           <TextBlock x:Name="TxtLatency" DockPanel.Dock="Right" Style="{StaticResource RowValue}" Text="1"/>
           <Slider x:Name="SldLatency" Minimum="0" Maximum="4" SmallChange="1" LargeChange="1" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="Latency_Changed"/>
         </DockPanel>
-        <CheckBox x:Name="ChkLens" Content="Switch the lens to 3D while the game is woven" Margin="0,8,0,0" Click="Control_Changed"/>
+        <CheckBox x:Name="ChkLens" Content="Switch the lens to 3D while the game runs in 3D" Margin="0,8,0,0" Click="Control_Changed"/>
       </StackPanel>
 
       <!-- footer -->

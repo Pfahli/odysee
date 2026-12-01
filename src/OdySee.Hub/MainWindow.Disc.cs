@@ -19,7 +19,7 @@ namespace OdySee.HubApp
         {
             public string Drive, Title, Cover, MainFile;
             public bool BluRay, Dvd, ThreeD, Protected;
-            public string Kind => (ThreeD ? "3D Blu-ray" : BluRay ? "Blu-ray" : "DVD") + (Protected ? " · copy-protected" : "");
+            public string Kind => (ThreeD ? "3D Blu-ray" : BluRay ? "Blu-ray" : "DVD") + (Protected ? Lang.T(" · copy-protected") : "");
         }
 
         private readonly DispatcherTimer _discTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
@@ -75,7 +75,7 @@ namespace OdySee.HubApp
                     d.Protected = true;   // most film DVDs are CSS-protected: the installed player handles them
                 }
                 else continue;
-                if (string.IsNullOrWhiteSpace(d.Title)) d.Title = string.IsNullOrWhiteSpace(drv.VolumeLabel) ? "Disc" : PrettyLabel(drv.VolumeLabel);
+                if (string.IsNullOrWhiteSpace(d.Title)) d.Title = string.IsNullOrWhiteSpace(drv.VolumeLabel) ? Lang.T("Disc") : PrettyLabel(drv.VolumeLabel);
                 return d;
             }
             return null;
@@ -96,11 +96,11 @@ namespace OdySee.HubApp
             if (d == null) return;
             TxtDiscTitle.Text = d.Title;
             TxtDiscKind.Text = d.Kind + " · " + d.Drive.TrimEnd('\\');
-            TxtDiscHint.Text = d.MainFile != null ? "Plays in OdySee's 3D player (2D films with the depth AI)."
-                : d.ThreeD ? "3D Blu-rays use MVC video, which Windows cannot decode: it opens in your Blu-ray player."
-                : d.Protected ? "Copy-protected: it opens in your installed Blu-ray / DVD player (OdySee does not remove copy protection)."
-                : "No playable film found on the disc.";
-            BtnDiscPlay.Content = d.MainFile != null ? "Play in 3D" : "Open in Blu-ray player";
+            TxtDiscHint.Text = d.MainFile != null ? Lang.T("Plays in OdySee's 3D player (2D films with the depth AI).")
+                : d.ThreeD ? Lang.T("3D Blu-rays use MVC video, which Windows cannot decode: it opens in your Blu-ray player.")
+                : d.Protected ? Lang.T("Copy-protected: it opens in your installed Blu-ray / DVD player (OdySee does not remove copy protection).")
+                : Lang.T("No playable film found on the disc.");
+            BtnDiscPlay.Content = d.MainFile != null ? Lang.T("View in 3D") : Lang.T("Open in Blu-ray player");
             ImgDiscCover.Source = null;
             if (d.Cover != null)
                 try { var bi = new BitmapImage(); bi.BeginInit(); bi.UriSource = new Uri(d.Cover); bi.DecodePixelHeight = 300; bi.CacheOption = BitmapCacheOption.OnLoad; bi.EndInit(); bi.Freeze(); ImgDiscCover.Source = bi; }

@@ -34,7 +34,7 @@ namespace OdySee.HubApp
             var names = screens.Select(s => $"{s.DeviceName.Replace(@"\\.\", "")}  {s.Bounds.Width}×{s.Bounds.Height}{(s.Primary ? "  (primary)" : "")}").ToList();
             int src = Math.Max(0, CmbConvSource.SelectedIndex), outp = Math.Max(0, CmbConvOutput.SelectedIndex);
             CmbConvSource.ItemsSource = names; CmbConvSource.SelectedIndex = Math.Min(src, names.Count - 1);
-            CmbConvOutput.ItemsSource = new[] { "Preview window" }.Concat(names.Select(n => "Full screen on " + n)).ToList();
+            CmbConvOutput.ItemsSource = new[] { Lang.T("Preview window") }.Concat(names.Select(n => Lang.T("Full screen on ") + n)).ToList();
             CmbConvOutput.SelectedIndex = Math.Min(outp, names.Count);
 #if HAS_ONNX
             int sel = Math.Max(0, CmbDepthModel.SelectedIndex);
@@ -46,7 +46,7 @@ namespace OdySee.HubApp
             TxtModelAdvice.ToolTip = OdySee.Convert.ModelAdvice.Guide(_depthModels);
             ConvModel_Changed(null, null);
 #else
-            CmbDepthModel.ItemsSource = new[] { "No depth runtime in this build (ONNX Runtime not downloaded; see docs/11-2d-to-3d.md)" };
+            CmbDepthModel.ItemsSource = new[] { Lang.T("No depth runtime in this build (ONNX Runtime not downloaded; see docs/11-2d-to-3d.md)") };
             CmbDepthModel.SelectedIndex = 0; BtnConvStart.IsEnabled = false;
 #endif
         }
@@ -70,8 +70,8 @@ namespace OdySee.HubApp
             int i = CmbDlModel.SelectedIndex; if (i < 0 || _dlCts != null) return;
             var m = OdySee.Convert.ModelDownloader.Catalog[i];
             bool have = OdySee.Convert.ModelDownloader.IsInstalled(m);
-            TxtDl.Text = (have ? "Installed. " : "") + $"{m.Name}: {m.License}{(m.NonCommercial ? " (non-commercial use only)" : "")}. " + (m.Note ?? "") + $" Source: huggingface.co/{m.Repo}";
-            BtnDlModel.Content = have ? "Installed" : "Download"; BtnDlModel.IsEnabled = !have;
+            TxtDl.Text = (have ? Lang.T("Installed. ") : "") + $"{m.Name}: {m.License}{(m.NonCommercial ? Lang.T(" (non-commercial use only)") : "")}. " + (m.Note ?? "") + $" Source: huggingface.co/{m.Repo}";
+            BtnDlModel.Content = have ? Lang.T("Installed") : Lang.T("Download"); BtnDlModel.IsEnabled = !have;
 #endif
         }
 
@@ -83,7 +83,7 @@ namespace OdySee.HubApp
             var m = OdySee.Convert.ModelDownloader.Catalog[i];
             if (m.NonCommercial && MessageBox.Show(this,
                     $"{m.Name} is licensed {m.License}: personal and other non-commercial use only. OdySee does not ship it; you download it from huggingface.co/{m.Repo} ({m.TotalBytes / 1e6:0} MB).\n\nAccept the licence and download?",
-                    "Non-commercial model licence", MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
+                    Lang.T("Non-commercial model licence"), MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
             _dlCts = new CancellationTokenSource();
             BtnDlModel.Content = Lang.T("Cancel"); PrgDl.Visibility = Visibility.Visible; PrgDl.Value = 0; CmbDlModel.IsEnabled = false;
             var prog = new Progress<(long done, long total)>(p => { PrgDl.Value = p.total > 0 ? (double)p.done / p.total : 0; TxtDl.Text = $"Downloading {m.Name}: {p.done / 1e6:0} / {p.total / 1e6:0} MB"; });
@@ -91,7 +91,7 @@ namespace OdySee.HubApp
             {
                 await OdySee.Convert.ModelDownloader.DownloadAsync(m, prog, _dlCts.Token);
                 Log($"models: {m.Name} downloaded and verified");
-                TxtDl.Text = m.Name + " installed (SHA-256 verified).";
+                TxtDl.Text = m.Name + Lang.T(" installed (SHA-256 verified).");
             }
             catch (OperationCanceledException) { TxtDl.Text = Lang.T("Download cancelled."); }
             catch (Exception ex) { TxtDl.Text = Lang.T("Download failed: ") + ex.Message; Log("models: " + ex.Message); }
@@ -116,7 +116,7 @@ namespace OdySee.HubApp
                 int h = new[] { 294, 392, 518 }[Math.Max(0, CmbDepthQuality.SelectedIndex)];
                 var p = OdySee.Convert.ModelAdvice.Profile(m.Id, h);
                 bool exact = p != null && (p.Height == 0 || p.Height == h || m.FixedWidth > 0);
-                TxtModelProfile.Text = p == null ? "Not measured yet." : (exact ? "Measured: " : $"Measured at {p.Height} p: ") + p.Summary;
+                TxtModelProfile.Text = p == null ? Lang.T("Not measured yet.") : (exact ? Lang.T("Measured: ") : $"Measured at {p.Height} p: ") + p.Summary;
             }
 #endif
         }
@@ -134,7 +134,7 @@ namespace OdySee.HubApp
             if (m.FixedWidth == 0) CmbDepthQuality.SelectedIndex = h >= 518 ? 2 : h >= 392 ? 1 : 0;
             if (use == OdySee.Convert.UseCase.Games) ChkConvVsync.IsChecked = true;
             TxtConvStats.Text = $"{(use == OdySee.Convert.UseCase.Games ? "Games" : "Movies")} setting selected: {m.Name}{(m.FixedWidth == 0 ? $" at {h} p" : "")}: {why}." +
-                                (_conv != null ? " Press Stop and Start to switch the running conversion." : "");
+                                (_conv != null ? Lang.T(" Press Stop and Start to switch the running conversion.") : "");
             Log("2D→3D: recommended " + use + " setting → " + m.Name);
 #endif
         }
@@ -193,7 +193,7 @@ namespace OdySee.HubApp
                     2 => _glassPose != null ? new OdySee.Convert.PoseHeadSource(_glassPose) : (OdySee.Convert.IHeadSource)new OdySee.Convert.MouseHead(),
                     _ => new OdySee.Convert.SrEyeTrackerHead(),
                 };
-                if (CmbConvHeadSource.SelectedIndex == 2 && _glassPose == null) Log("2D→3D head tracking: choose a head-sensor source on the AR glasses page first (using the mouse meanwhile)");
+                if (CmbConvHeadSource.SelectedIndex == 2 && _glassPose == null) Log("2D→3D head tracking: choose a head-sensor source on the Devices page first (using the mouse meanwhile)");
                 if (!_convHead.IsAvailable) Log("2D→3D head tracking: " + _convHead.Name + ": " + _convHead.Status);
             }
             TxtConvHeadState.Text = !on ? "off" : _convHead.IsAvailable ? _convHead.Status : "unavailable: " + _convHead.Status;
@@ -212,7 +212,7 @@ namespace OdySee.HubApp
         {
 #if HAS_ONNX
             if (_conv != null) { ConvStop(); return; }
-            if (!CheckOdysseyUsb("2D → 3D")) return;
+            if (!CheckOdysseyUsb("3D Conversion")) return;
             bool sbsInput = ChkConvSbsInput.IsChecked == true;
             int mi = CmbDepthModel.SelectedIndex;
             bool haveModel = mi >= 0 && mi < _depthModels.Count && _depthModels[mi].Available;
@@ -236,7 +236,7 @@ namespace OdySee.HubApp
                 Log("2D→3D: only the Odyssey is connected, showing the desktop in 3D full screen (click-through)");
             }
             // side-by-side output on an Odyssey 3D: weave it ourselves (glasses-free 3D in the window or full screen)
-            bool ownWeave = CmbConvFormat.SelectedIndex == 0 && PrepareOwnWeave(opt, "2D → 3D");
+            bool ownWeave = CmbConvFormat.SelectedIndex == 0 && PrepareOwnWeave(opt, "3D Conversion");
             var conv = new OdySee.Convert.StereoConverter(opt);
             conv.Failed += ex => Dispatcher.BeginInvoke(new Action(() => { Log("2D→3D: " + ex.Message); TxtConvStats.Text = Lang.T("Error: ") + ex.Message; }));
             conv.Stopped += () => Dispatcher.BeginInvoke(new Action(() => { if (_conv == conv) ConvStop(); }));
@@ -270,10 +270,10 @@ namespace OdySee.HubApp
             var s = c.Stats;
             string nl = Environment.NewLine;
             TxtPipeIn.Text = $"{s.SourceWidth}×{s.SourceHeight}{nl}{s.CaptureFps:0} fps";
-            TxtPipeDepth.Text = s.ModelWidth == 0 ? (c.Player != null && s.Backend != null ? "not needed" + nl + "(stereo video)" : "starting …") : $"{s.DepthMs:0} ms · {s.DepthFps:0} fps{nl}{s.ModelWidth}×{s.ModelHeight}";
+            TxtPipeDepth.Text = s.ModelWidth == 0 ? (c.Player != null && s.Backend != null ? Lang.T("not needed") + nl + Lang.T("(stereo video)") : Lang.T("starting …")) : $"{s.DepthMs:0} ms · {s.DepthFps:0} fps{nl}{s.ModelWidth}×{s.ModelHeight}";
             TxtPipeOut.Text = $"{s.OutputFps:0} fps{nl}{c.Settings.Output}";
             if (c != _conv) return;
-            TxtConvStats.Text = s.ModelWidth == 0 ? "Starting …" : $"{s}\n{s.Adapter} · source {s.SourceWidth}×{s.SourceHeight}";
+            TxtConvStats.Text = s.ModelWidth == 0 ? Lang.T("Starting …") : $"{s}\n{s.Adapter} · source {s.SourceWidth}×{s.SourceHeight}";
             if (ChkConvHead.IsChecked == true && _convHead != null)
                 TxtConvHeadState.Text = !_convHead.IsAvailable ? "unavailable: " + _convHead.Status : s.HeadActive ? $"head {s.HeadX:+0.00;-0.00} / {s.HeadY:+0.00;-0.00}" : "no head detected";
 #endif

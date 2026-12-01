@@ -268,6 +268,17 @@ namespace OdySee.Convert
             _player.Play();
         }
 
+        /// <summary>The video's shown size changed (see <see cref="MediaFilePlayer.RefreshSize"/>): the frame textures are made again.</summary>
+        private void PlayerSizeChanged()
+        {
+            Stats.SourceWidth = _player.Width; Stats.SourceHeight = _player.Height;
+            D3D.Release(_deskSrv); D3D.Release(_desk);
+            _desk = D3D.CreateTexture2D(_dev, new D3D.TEXTURE2D_DESC { Width = (uint)_player.Width, Height = (uint)_player.Height, MipLevels = 1, ArraySize = 1, Format = D3D.DXGI_FORMAT_B8G8R8A8_UNORM, SampleCount = 1, Usage = D3D.D3D11_USAGE_DEFAULT, BindFlags = D3D.BIND_RENDER_TARGET | D3D.BIND_SHADER_RESOURCE });
+            _deskSrv = D3D.CreateSRV(_dev, _desk);
+            DropAheadTexture();   // the read-ahead copy has the old size: made again on its next frame
+            _eyeAspect = EyeAspectFor(_input);
+        }
+
         /// <summary>Display aspect of one eye: full SBS (e.g. 3840x1080) carries two 16:9 eyes; half SBS (1920x1080) is stretched back to 16:9.</summary>
         private float EyeAspectFor(StereoInput input)
         {
@@ -669,6 +680,7 @@ float4 PSStereo(V i) : SV_Target
                 if (_player != null)
                 {
                     // 1. video frame from the media engine
+                    if (_player.RefreshSize()) PlayerSizeChanged();
                     if (_player.TransferFrame(_desk, Stats.SourceWidth, Stats.SourceHeight)) { caps++; fresh = true; }
                     PlayerKeys();
                     aheadFresh = AheadTick();
@@ -704,6 +716,7 @@ float4 PSStereo(V i) : SV_Target
                 haveFrame:
                 if (_player != null)
                 {
+                    if (_pendingMode is string pm && _player != null) { _pendingMode = null; ApplyMode(pm); }
                     if (_detecting) DetectStep(fresh);
                     if (_pendingEngine != null && _pendingEngine.IsCompleted) AdoptEngine();
                 }

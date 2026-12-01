@@ -21,7 +21,7 @@ namespace OdySee.HubApp
         private static (byte[] bgra, int w, int h)? GamePoster(GameRow r)
         {
             string f = null;
-            try { f = SteamInfo.CoverAsync(r.ArtKey).GetAwaiter().GetResult(); } catch { }
+            try { f = SteamInfo.CoverAsync(r.ArtKey, r.Title).GetAwaiter().GetResult(); } catch { }
             return f != null && File.Exists(f) ? DecodeBgra(f, 342) : null;
         }
 
@@ -38,8 +38,8 @@ namespace OdySee.HubApp
                 Title = r.Title, Meta = string.Join("   ·   ", meta), Overview = GameOverview(r), Tag = r,
                 Poster = poster?.bgra, PosterW = poster?.w ?? 0, PosterH = poster?.h ?? 0,
                 // Steam key art behind the focused game (turned into 3D by the depth AI when that option is on)
-                LoadBackdrop = () => DecodeFull(SteamInfo.HeroFile(r.ArtKey)),   // the chosen picture first, in its full size
-                LoadLogo = () => { var logo = SteamInfo.LogoFile(r.ArtKey); return logo == null ? null : DecodeBgra(logo, 800); },
+                LoadBackdrop = () => DecodeFull(SteamInfo.HeroFile(r.ArtKey, r.Title)),   // the chosen picture first, in its full size
+                LoadLogo = () => { var logo = SteamInfo.LogoFile(r.ArtKey, r.Title); return logo == null ? null : DecodeBgra(logo, 800); },
             };
         }
 
@@ -65,10 +65,10 @@ namespace OdySee.HubApp
             string line = s.Layer switch
             {
                 OdySee.Games.Compatibility.SupportLayer.Native => Lang.T("3D: Samsung supports this game natively in the Odyssey 3D Hub."),
-                OdySee.Games.Compatibility.SupportLayer.BuiltIn => Lang.T("3D: built into the game. It draws a picture for each eye and weaves them for the Odyssey itself."),
+                OdySee.Games.Compatibility.SupportLayer.BuiltIn => Lang.T("3D: built into the game. It draws a picture for each eye and shows them in 3D on the Odyssey itself."),
                 OdySee.Games.Compatibility.SupportLayer.Wiz3D => Lang.T("3D: true stereo with wiz3D. The game draws its own picture for each eye."),
                 OdySee.Games.Compatibility.SupportLayer.Geo11 => Lang.T("3D: true stereo with geo-11 (3Dmigoto). The game draws its own picture for each eye."),
-                OdySee.Games.Compatibility.SupportLayer.SbsMod => Lang.T("3D: true stereo with the StereoCraft mod. Minecraft draws a picture for each eye, OdySee weaves them."),
+                OdySee.Games.Compatibility.SupportLayer.SbsMod => Lang.T("3D: true stereo with the StereoCraft mod. Minecraft draws a picture for each eye, OdySee shows them in 3D."),
                 OdySee.Games.Compatibility.SupportLayer.Vk3d or OdySee.Games.Compatibility.SupportLayer.Ogl3d or OdySee.Games.Compatibility.SupportLayer.Dx12_3d
                     => Lang.T("3D: true stereo through the {0} wrapper. Generic, without a fix made for this game.").Replace("{0}", r.LayerLabel),
                 _ when s.AntiCheat => Lang.T("3D: depth from the 2D picture by AI. Safe with anti-cheat: nothing is placed in the game folder."),
@@ -128,7 +128,7 @@ namespace OdySee.HubApp
         /// <summary>Shared by every 3D library view: 3D backdrops (depth AI), the remembered 3D / flat state, the lens.</summary>
         private void PrepareLibrary(OdySee.Convert.LibraryOptions opt, string what)
         {
-            if (_cfg.LibraryBackdrop3D) { _backDepth ??= OdySee.Convert.BackdropDepth.TryCreate(); if (_backDepth != null) opt.BackdropDepth = _backDepth.Run; else Log("3D backgrounds: no depth model installed (Settings → 2D → 3D)"); }
+            if (_cfg.LibraryBackdrop3D) { _backDepth ??= OdySee.Convert.BackdropDepth.TryCreate(); if (_backDepth != null) opt.BackdropDepth = _backDepth.Run; else Log("3D backgrounds: no depth model installed (Settings → 3D Conversion)"); }
             opt.Flat = !_fullIn3D; _fullIn3D = false;                 // the libraries start in 2D (in 3D when the window view's 3D switch opened them)
             opt.Sections = LibrarySections();
             opt.BackgroundClips = _cfg.LibraryAutoplay;
@@ -149,7 +149,17 @@ namespace OdySee.HubApp
             }));
             view.SectionRequested += id => Dispatcher.BeginInvoke(new Action(() => SwitchFromLibraryView(id)));
             view.ReportBugRequested += () => Dispatcher.BeginInvoke(new Action(OpenBugReport));
+            view.DepthPanelRequested += () => Dispatcher.BeginInvoke(new Action(ToggleGamePanel));   // right click on the 3D switch
+            WireCorner(view);
         }
+
+        /// <summary>Settings pages opened from another page (its "Open …" button), not listed themselves.</summary>
+        private static string SubPageParent(string page) => page switch
+        {
+            "PageLog" => "PageAdvanced",
+            "PageHub" => "Sub.SamsungHub",
+            _ => SettingSubPages.FirstOrDefault(s => s.id == page).parent,
+        };
 
         /// <summary>The window's sidebar as the 3D view's menu: same order, names and icons; Home, Movies and Games are 3D views.</summary>
         private List<OdySee.Convert.LibrarySection> LibrarySections()
@@ -157,11 +167,15 @@ namespace OdySee.HubApp
             var list = new List<OdySee.Convert.LibrarySection>();
             foreach (var rb in NavButtons())
             {
-                if (rb.GroupName != "nav" || rb.Visibility != Visibility.Visible || rb.Tag is not string page) continue;
+                if (rb.GroupName != "nav" || rb.Tag is not string page) continue;
+                bool sub = rb.Visibility != Visibility.Visible && SubPageParent(page) != null;   // hidden in the menu, opened from its parent page
+                if (rb.Visibility != Visibility.Visible && !sub) continue;
                 string glyph = (rb.Content as StackPanel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text;
                 string label = System.Windows.Automation.AutomationProperties.GetName(rb);
-                list.Add(new OdySee.Convert.LibrarySection { Id = page, Label = label, Glyph = glyph, InWindow = page is not ("PageDashboard" or "PageLibrary" or "PageGames"), HasPage = page is not ("PageDashboard" or "PageLibrary" or "PageGames"), IsSetting = IsInside(rb, NavSettings) });
+                list.Add(new OdySee.Convert.LibrarySection { Id = page, Label = label, Glyph = glyph, InWindow = page is not ("PageDashboard" or "PageLibrary" or "PageGames"), HasPage = page is not ("PageDashboard" or "PageLibrary" or "PageGames"), IsSetting = IsInside(rb, NavSettings), Hidden = sub, ParentId = sub ? SubPageParent(page) : null });
             }
+            foreach (var (id, parent, label, glyph) in SettingSubPages)
+                list.Add(new OdySee.Convert.LibrarySection { Id = id, Label = Lang.T(label), Glyph = glyph, InWindow = true, HasPage = true, IsSetting = true, Hidden = true, ParentId = parent });
             return list;                                              // the window's order: apps, then the settings (behind one "Settings" entry)
         }
 
@@ -194,6 +208,8 @@ namespace OdySee.HubApp
 
         private void SwitchFromLibraryView(string id)
         {
+            while (id != null && id.StartsWith("Sub.")) id = SubPageParent(id);   // a sub-page of the 3D settings: its page in the window
+            if (id == null) return;
             if ((_gamesView != null || _libView != null) && SwitchSectionInPlace(_v3, id)) return;   // full screen: switch the rows, keep the view
             var g = _gamesView; var l = _libView;
             if (l != null) { _cfg.LibraryFocusRow = l.FocusRow; _cfg.LibraryFocusIndex = l.FocusIndex; _cfg.Save(); }

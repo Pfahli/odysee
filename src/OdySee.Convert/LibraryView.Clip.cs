@@ -23,7 +23,15 @@ namespace OdySee.Convert
 
         private void UpdateClip(LibraryItem f, double t, float dt)
         {
-            if (!_opt.BackgroundClips) { if (_clip != null || _clipItem != null) StopClip(); _clipFade = 0; return; }   // autoplay off
+            // autoplay off, or the library is covered (a settings page or the menu): no video plays behind it
+            bool covered = (PageOpen && _pageItem == null) || _menuOpen;
+            if (!_opt.BackgroundClips || covered)
+            {
+                if (_clip != null || _clipItem != null) StopClip();
+                if (_clipTask != null && _clipTask.IsCompleted) { if (_clipTask.IsCompletedSuccessfully) DisposeLater(_clipTask.Result.p); _clipTask = null; }   // one that was still opening
+                _clipFade = 0; _clipFocus = null;   // back on the library: the focus rests again before a clip starts
+                return;
+            }
             if (f != _clipFocus) { _clipFocus = f; _clipFocusSince = t; if (_clipItem != null && _clipItem != f) StopClip(); }
             // start the clip once the focus rests
             if (_clipItem == null && _clipTask == null && f?.Clip != null && t - _clipFocusSince > ClipDelay && !_clipFailed.Contains(f.Clip) && File.Exists(f.Clip))
@@ -61,6 +69,12 @@ namespace OdySee.Convert
             if (_clip != null)
             {
                 // a frame from after the seek point counts (the engine may hand out the first frame of the file before it)
+                if (_clip.RefreshSize())   // the shown size settled (e.g. a full side-by-side file): the texture takes its shape
+                {
+                    D3D.Release(_clipSrv); D3D.Release(_clipTex);
+                    _clipW = Math.Min(1920, _clip.Width); _clipH = Math.Max(1, _clip.Height * _clipW / Math.Max(1, _clip.Width));
+                    _clipTex = Tex((uint)_clipW, (uint)_clipH, null, rt: true); _clipSrv = D3D.CreateSRV(_dev, _clipTex);
+                }
                 if (_clip.TransferFrame(_clipTex, _clipW, _clipH, out double pos) && pos >= _clipStart - 1) _clipFrame = true;
                 if (_clip.IsEnded) { _clip.Seek(_clipStart); _clip.Play(); }
             }

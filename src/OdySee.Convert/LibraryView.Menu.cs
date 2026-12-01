@@ -3,7 +3,7 @@ using OdySee.Convert.Native;
 namespace OdySee.Convert
 {
     /// <summary>A section of the app, as in the window's sidebar; <see cref="InWindow"/>: opening it leaves the 3D view for the window.</summary>
-    public sealed class LibrarySection { public string Id, Label, Glyph; public bool InWindow; /** <summary>The page can be shown inside the 3D view.</summary> */ public bool HasPage; /** <summary>A settings page: listed behind the menu's one "Settings" entry (as in the window).</summary> */ public bool IsSetting; }
+    public sealed class LibrarySection { public string Id, Label, Glyph; public bool InWindow; /** <summary>The page can be shown inside the 3D view.</summary> */ public bool HasPage; /** <summary>A settings page: listed behind the menu's one "Settings" entry (as in the window).</summary> */ public bool IsSetting; /** <summary>A sub-page: not listed in the menu or the settings list; opened from its parent page (<see cref="ParentId"/> stays marked).</summary> */ public bool Hidden; public string ParentId; }
 
     /// <summary>
     /// The sections menu (top left, ≡): the same sections as the window's sidebar. The 3D views (Home, Movies, Games) switch in
@@ -32,10 +32,10 @@ namespace OdySee.Convert
         {
             int n = _opt.Sections.Count;
             var rows = new List<int>();
-            if (!_opt.Sections.Any(x => x.IsSetting)) { for (int i = 0; i < n; i++) rows.Add(i); return rows; }
-            if (SectionTabs.Count > 0) { for (int i = 0; i < n; i++) if (_opt.Sections[i].IsSetting) rows.Add(i); return rows; }   // the sections are tabs: the panel is the settings
-            if (_menuSettings) { rows.Add(n + 1); for (int i = 0; i < n; i++) if (_opt.Sections[i].IsSetting) rows.Add(i); }
-            else { for (int i = 0; i < n; i++) if (!_opt.Sections[i].IsSetting) rows.Add(i); rows.Add(n); }
+            if (!_opt.Sections.Any(x => x.IsSetting)) { for (int i = 0; i < n; i++) if (!_opt.Sections[i].Hidden) rows.Add(i); return rows; }
+            if (SectionTabs.Count > 0) { for (int i = 0; i < n; i++) if (_opt.Sections[i].IsSetting && !_opt.Sections[i].Hidden) rows.Add(i); return rows; }   // the sections are tabs: the panel is the settings
+            if (_menuSettings) { rows.Add(n + 1); for (int i = 0; i < n; i++) if (_opt.Sections[i].IsSetting && !_opt.Sections[i].Hidden) rows.Add(i); }
+            else { for (int i = 0; i < n; i++) if (!_opt.Sections[i].IsSetting && !_opt.Sections[i].Hidden) rows.Add(i); rows.Add(n); }
             return rows;
         }
 
@@ -72,7 +72,7 @@ namespace OdySee.Convert
             _menuOpen = false;
             if (i < 0 || i >= _opt.Sections.Count) return;
             var s = _opt.Sections[i];
-            if (s.InWindow && s.HasPage && _opt.LoadPage != null) { OpenPage(s); return; }   // settings pages open inside the view
+            if (s.InWindow && s.HasPage && _opt.LoadPage != null) { _pageNav = false; OpenPage(s); return; }   // settings pages open inside the view
             if (s.Id == _opt.Section) { ClosePage(); return; }
             ClosePage();
             try { SectionRequested?.Invoke(s.Id); } catch { }
@@ -220,11 +220,12 @@ namespace OdySee.Convert
                 var s = i < n ? _opt.Sections[i] : null;
                 bool sel = pos == _menuSel, cur = s != null && (PageOpen ? s.Id == _pageId : s.Id == _opt.Section);
                 float x0 = px0 + padX, x1 = px0 + pw - padX;
-                if (cur) Quad(IntPtr.Zero, 1, x0, y, x1, y + rh, sel ? 0.001f : 0, open, 0.014f, 0f, 0.9f, 0.94f, 1);
-                else if (sel) Quad(IntPtr.Zero, 1, x0, y, x1, y + rh, 0.001f, 0.12f * open, 0.014f, 1, 1, 1, 1);
-                if (sel && cur) Quad(IntPtr.Zero, 4, x0, y, x1, y + rh, 0.001f, open, 0.014f, 1, 1, 1, 0.9f, g1: 0.003f);
-                float ty = y + (rh - th) / 2, c = cur ? 0.04f : 1;
-                Quad(_menuSrv, 2, x0 + 0.004f, ty, x0 + 0.004f + tw, ty + th, sel ? 0.001f : 0, (sel || cur ? 1 : 0.85f) * open, 0, c, cur ? 0.05f : 1, cur ? 0.06f : 1, 1, 0, i / (float)(n + 2), 1, (i + 1) / (float)(n + 2));
+                // the convention (LibraryView.Controls.cs): the focused row white with dark type; the page on show a dark glass button
+                float c = 1;
+                if (sel) c = Btn(x0, y, x1, y + rh, 0.014f, true, open, ring: cur, disp: 0.001f);
+                else if (cur) Btn(x0, y, x1, y + rh, 0.014f, false, open);
+                float ty = y + (rh - th) / 2;
+                Quad(_menuSrv, 2, x0 + 0.004f, ty, x0 + 0.004f + tw, ty + th, sel ? 0.001f : 0, (sel || cur ? 1 : 0.85f) * open, 0, c, c, c, 1, 0, i / (float)(n + 2), 1, (i + 1) / (float)(n + 2));
                 _menuHits.Add((pos, x0, y, x1, y + rh));
                 y += rh + 0.004f;
             }

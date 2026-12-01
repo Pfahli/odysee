@@ -74,12 +74,12 @@ namespace OdySee.HubApp
         private readonly Border _art;
 
         /// <summary>The cover once it is there (not loaded yet when the game was started right away): from the art cache or Steam.</summary>
-        public async void LoadCover(string artKey)
+        public async void LoadCover(string artKey, string title = null)
         {
             if (artKey == null || _art.Background is ImageBrush) return;
             try
             {
-                string file = await SteamInfo.CoverAsync(artKey);
+                string file = await SteamInfo.CoverAsync(artKey, title);
                 if (file == null || !IsLoaded && _done) return;
                 var bmp = new System.Windows.Media.Imaging.BitmapImage();
                 bmp.BeginInit(); bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; bmp.DecodePixelWidth = 180; bmp.UriSource = new Uri(file); bmp.EndInit(); bmp.Freeze();

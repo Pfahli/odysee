@@ -24,12 +24,12 @@ namespace OdySee.HubApp
 
         internal static readonly string[] AllPages =
         {
-            "PageDashboard", "Page3D", "PageConvert", "PageConvertSettings", "PagePlayer", "PageLibrary", "PagePicture", "PageTracking", "PageCamera",
-            "PageGestures", "PageGestureSettings", "PageGlasses", "PageAutomation", "PageGames", "PageTools", "PageHub", "PageLog",
+            "PageDashboard", "PageGeneral", "PageAdvanced", "Page3D", "PageConvert", "PageConvertSettings", "PagePlayer", "PageLibrary", "PagePicture", "PageTracking", "PageCamera",
+            "PageGestures", "PageGestureSettings", "PageGlasses", "PageAutomation", "PageGames", "PageGameSetup", "PageAccounts", "PageTools", "PageHub", "PageLog",
         };
         private static readonly HashSet<string> SettingsPages = new HashSet<string>
         {
-            "PageLibrarySetup", "PageConvert", "Page3D", "PagePicture", "PageTracking", "PageGlasses", "PageConvertSettings", "PageGestureSettings", "PageAutomation", "PageTools", "PageHub", "PageLog",
+            "PageGeneral", "PageAdvanced", "PageLibrarySetup", "PageGameSetup", "PageConvert", "Page3D", "PagePicture", "PageTracking", "PageGlasses", "PageConvertSettings", "PageGestureSettings", "PageAutomation", "PageAccounts", "PageTools", "PageHub", "PageLog",
         };
 
         private void InitHome()
@@ -37,25 +37,25 @@ namespace OdySee.HubApp
             _apps.Clear();
             _apps.Add(new AppEntry
             {
-                Page = "PagePlayer", Icon = "", Title = "3D Player", Subtitle = "Play 3D videos, or 2D videos in 3D",
+                Page = "PagePlayer", Icon = "", Title = Lang.T("3D Player"), Subtitle = Lang.T("Play 3D videos, or 2D videos in 3D"),
 #if HAS_ONNX
-                Status = () => _playerConv != null ? ("Playing", true) : ("Ready", false),
+                Status = () => _playerConv != null ? (Lang.T("Playing"), true) : (Lang.T("Ready"), false),
 #endif
             });
             // Gestures, Camera and 2D -> 3D are off the start page for now (2D -> 3D: Settings, and offered by the 3D panel)
-            _apps.Add(new AppEntry { Page = "PageLibrary", Icon = "", Title = "Movies", Subtitle = "Your 3D and 2D videos" });
-            _apps.Add(new AppEntry { Page = "PageGames", Icon = "", Title = "Games", Subtitle = "Play in 3D", Status = () => _sessionRunning ? ("Playing", true) : ("Ready", false) });
+            _apps.Add(new AppEntry { Page = "PageLibrary", Icon = "", Title = Lang.T("Movies"), Subtitle = Lang.T("Your 3D and 2D videos") });
+            _apps.Add(new AppEntry { Page = "PageGames", Icon = "", Title = Lang.T("Games"), Subtitle = Lang.T("Play in 3D"), Status = () => _sessionRunning ? (Lang.T("Playing"), true) : (Lang.T("Ready"), false) });
             _apps.Add(new AppEntry
             {
-                Page = "PageGlasses", Icon = "", Title = "AR glasses", Subtitle = "XREAL, RayNeo, VITURE, Rokid",
+                Page = "PageGlasses", Icon = "", Title = Lang.T("Devices"), Subtitle = Lang.T("Odyssey 3D, XR glasses, monitors"),
                 Status = GlassesStatus,
             });
             _apps.Add(new AppEntry
             {
-                Page = "Page3D", Icon = "", Title = "3D Display", Subtitle = "Odyssey 3D mode and hotkey",
-                Status = () => RunHero3D.Text is "ON" or "on" or "On" ? ("3D on", true) : (RunHero3D.Text == "—" ? "Monitor not answering" : "3D " + RunHero3D.Text.ToLowerInvariant(), false),
+                Page = "Page3D", Icon = "", Title = Lang.T("3D Display"), Subtitle = Lang.T("Odyssey 3D mode and hotkey"),
+                Status = () => RunHero3D.Text is "ON" or "on" or "On" ? (Lang.T("3D on"), true) : (RunHero3D.Text == "—" ? Lang.T("Monitor not answering") : "3D " + RunHero3D.Text.ToLowerInvariant(), false),
             });
-            _apps.Add(new AppEntry { Page = "Settings", Icon = "", Title = "Settings", Subtitle = "Display, tracking, models, profiles" });
+            _apps.Add(new AppEntry { Page = "Settings", Icon = "", Title = "Settings", Subtitle = Lang.T("Display, tracking, models, profiles") });
 
             CardNeedSamsungHub.Visibility = OdySee.Proxy.HubInstallation.HubDir == null || !OdySee.Proxy.HubInstallation.SrPlatformInstalled ? Visibility.Visible : Visibility.Collapsed;
             AppGrid.Children.Clear();
@@ -73,7 +73,7 @@ namespace OdySee.HubApp
         {
             if ((DateTime.UtcNow - _glassesChecked).TotalSeconds < 5) return _glassesStatus;
             _glassesChecked = DateTime.UtcNow;
-            try { _glassesStatus = OdySee.Glasses.XrealAir.IsPresent(out var n) ? (n + " connected", true) : ("Not connected", false); }
+            try { _glassesStatus = OdySee.Glasses.XrealAir.IsPresent(out var n) ? (n + Lang.T(" connected"), true) : (Lang.T("Not connected"), false); }
             catch { _glassesStatus = ("—", false); }
             return _glassesStatus;
         }
@@ -95,7 +95,7 @@ namespace OdySee.HubApp
             var card = new Border
             {
                 Style = (Style)FindResource("CardStyle"), Margin = new Thickness(6, 0, 6, 12), Cursor = Cursors.Hand, Child = grid, MinHeight = 120,
-                ToolTip = a.Page == "Settings" ? "Open the settings" : "Open " + a.Title,
+                ToolTip = a.Page == "Settings" ? Lang.T("Open the settings") : Lang.T("Open ") + a.Title,
             };
             System.Windows.Automation.AutomationProperties.SetName(card, a.Title);
             var normal = card.BorderBrush;
@@ -219,8 +219,8 @@ namespace OdySee.HubApp
             if (TxtManageSamsung == null) return;
             if (!OdySee.Hub.SamsungHubSettings.Exists) { TxtManageSamsung.Text = Lang.T("Samsung's Odyssey 3D Hub settings not found (is the Hub installed and was it started once?)"); return; }
             var diff = OdySee.Hub.SamsungHubSettings.Differences(OdySee.Hub.SamsungHubSettings.OdySeeDefaults);
-            TxtManageSamsung.Text = diff.Count == 0 ? "Samsung's Hub: full-screen auto detection off, auto convert off, video type Standard." + (_samsungPendingRestart ? " Takes effect after the Samsung Hub restarts: press Apply now (administrator prompt)." : "")
-                : "Differs from OdySee's settings: " + string.Join(", ", diff) + (_cfg.ManageSamsungHub ? "" : " (not managed)");
+            TxtManageSamsung.Text = diff.Count == 0 ? Lang.T("Samsung's Hub: full-screen auto detection off, auto convert off, video type Standard.") + (_samsungPendingRestart ? Lang.T(" Takes effect after the Samsung Hub restarts: press Apply now (administrator prompt).") : "")
+                : Lang.T("Differs from OdySee's settings: ") + string.Join(", ", diff) + (_cfg.ManageSamsungHub ? "" : Lang.T(" (not managed)"));
         }
 
         private void ManageSamsung_Changed(object sender, RoutedEventArgs e)
@@ -240,7 +240,7 @@ namespace OdySee.HubApp
             NavApps.Visibility = settings ? Visibility.Collapsed : Visibility.Visible;
             NavSettings.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
             BtnNavMode.Visibility = Visibility.Visible;
-            TxtNavMode.Text = settings ? "Back to apps" : "Settings";
+            TxtNavMode.Text = settings ? Lang.T("Back to apps") : Lang.T("Settings");
             TxtNavModeIcon.Text = settings ? "" : "";
             System.Windows.Automation.AutomationProperties.SetName(BtnNavMode, TxtNavMode.Text);
             if (!openFirst) return;

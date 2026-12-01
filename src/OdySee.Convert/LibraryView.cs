@@ -486,13 +486,14 @@ float4 PS(V i) : SV_Target
                     if (_mouseX >= 0 && (mx != _mouseX || my != _mouseY)) { _padMode = false; _inputSeen = true; }   // a real move (not the message Windows sends when the window appears)
                     _mouseX = mx; _mouseY = my; _lastMouseMove = _clock.Elapsed.TotalSeconds;
                     if (_menuOpen) { MenuHover(_mouseX, _mouseY); break; }
-                    if (PageOpen) { PageHover(_mouseX, _mouseY); break; }
+                    if (PageOpen) { if (_sliderDrag != null && PageDrag(_mouseX, (wp.ToInt64() & 1) != 0)) break; PageHover(_mouseX, _mouseY); break; }
                     var h = Hit(_mouseX, _mouseY); if (h != null && h.Value.row == _fr) _fi = h.Value.idx;   // the pointer moves along the row; rows change with the wheel (or a click)
                     break;
                 }
+                case 0x202: { if (_sliderDrag != null) { long l = lp.ToInt64(); PageDrag((short)(l & 0xFFFF), false); } break; }   // left button up: a slider drag ends
                 case 0x203: { long l = lp.ToInt64(); if (WindowBarClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF), true)) break; break; }
-                case 0x201: { long l = lp.ToInt64(); _padMode = false; if (Embedded) SetFocus(_hwnd); if (EdgeClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) break; if (!_menuOpen && TopBarClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) break; if (WindowBarClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF), false)) break; if (!_menuOpen && HitInfo((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) { ToggleHints(); break; } if (MenuClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) break; if (!HitToggle((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF)) && PageClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) break; if (HitToggle((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) { Toggle3D(); break; } var h = Hit((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF)); if (h != null) { _fr = h.Value.row; _fi = h.Value.idx; Play(); } break; }
-                case 0x204: { long l = lp.ToInt64(); _padMode = false; if (_menuOpen) break; if (PageOpen) { PageBack(); break; } var h = Hit((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF)); if (h != null) { _fr = h.Value.row; _fi = h.Value.idx; OpenItemPage(); } break; }   // right click: the title's page
+                case 0x201: { long l = lp.ToInt64(); _padMode = false; if (Embedded) SetFocus(_hwnd); if (EdgeClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) break; if (!_menuOpen && TopBarClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) break; if (CornerClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) break; if (WindowBarClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF), false)) break; if (!_menuOpen && HitInfo((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) { ToggleHints(); break; } if (MenuClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) break; if (!HitToggle((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF)) && PageClick((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) break; if (HitToggle((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) { Toggle3D(); break; } var h = Hit((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF)); if (h != null) { _fr = h.Value.row; _fi = h.Value.idx; Play(); } break; }
+                case 0x204: { long l = lp.ToInt64(); _padMode = false; if (_menuOpen) break; if (HitToggle((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF))) { try { DepthPanelRequested?.Invoke(); } catch { } break; }   /* right click on the 3D switch: depth and convergence */ if (PageOpen) { PageBack(); break; } var h = Hit((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF)); if (h != null) { _fr = h.Value.row; _fi = h.Value.idx; OpenItemPage(); } break; }   // right click: the title's page
                 case 0x20A: { int delta = (short)((wp.ToInt64() >> 16) & 0xFFFF); if (PageOpen) { PageWheel(delta); break; } bool shift = (wp.ToInt64() & 0x4) != 0; if (shift) Nav(0, delta > 0 ? -1 : 1); else Nav(delta > 0 ? -1 : 1, 0); break; }
                 case 0x20E: { int delta = (short)((wp.ToInt64() >> 16) & 0xFFFF); Move(0, delta > 0 ? 1 : -1); break; } // horizontal wheel / tilt
             }
@@ -562,7 +563,7 @@ float4 PS(V i) : SV_Target
 
         private void Update()
         {
-            double t = _clock.Elapsed.TotalSeconds; float dt = (float)Math.Clamp(t - _lastT, 0, 0.1); _lastT = t;
+            double t = _clock.Elapsed.TotalSeconds; float dt = (float)Math.Clamp(t - _lastT, 0, 0.1); _lastT = t; _animDt = dt;
             ApplyChanges();
             _scrollRow = Approach(_scrollRow, _fr, 9, dt);
             float A = Aspect();
@@ -651,38 +652,26 @@ float4 PS(V i) : SV_Target
             foreach (var i in loaded.Skip(16)) { if (i == _heroItem || i == _heroPrev) continue; D3D.Release(i.BackSrv); i.BackSrv = IntPtr.Zero; D3D.Release(i.DepthSrv); i.DepthSrv = IntPtr.Zero; i.BackState = 0; }
         }
 
+        /// <summary>The focused title's tags (its meta line split at "·").</summary>
+        private List<string> _heroTags = new();
+        private static List<string> MetaTags(LibraryItem it) =>
+            (it?.Meta ?? "").Split('·', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(p => p.Length > 0).ToList();
+
         private void RenderHeroText(LibraryItem it)
         {
             var px = Gdi.Render(HeroW, HeroH, dc =>
             {
                 var title = Gdi.Font(118, 700, Gdi.Display); var body = Gdi.Font(40, 400, Gdi.Body);
                 Gdi.Select(dc, title); Gdi.Tracking(dc, -2); Gdi.Text(dc, it.Title ?? "", 0, 0, HeroW, 150, 0x24 | 0x8000);
-                // the meta line as tags: each part in its own soft pill, as written; smaller until the row fits
-                var parts = (it.Meta ?? "").Split('·', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(p => p.Length > 0).ToList();
-                int mpx = 32; IntPtr meta; int padX = 0, gap = 0, tagH = 0; var widths = new List<int>();
-                while (true)
-                {
-                    meta = Gdi.Font(mpx, 500, Gdi.Label); Gdi.Select(dc, meta); Gdi.Tracking(dc, 0);
-                    padX = mpx * 3 / 4; gap = mpx / 3; tagH = mpx * 3 / 2 + 8;
-                    widths = parts.Select(p => Gdi.Measure(dc, p) + 2 * padX).ToList();
-                    if (mpx <= 22 || widths.Sum() + gap * Math.Max(0, parts.Count - 1) <= HeroW - 8) break;
-                    Gdi.Select(dc, title); Gdi.Delete(meta); mpx -= 2;
-                }
-                int tx = 0, ty = 162 + Math.Max(0, (60 - tagH) / 2);
-                for (int k = 0; k < parts.Count && tx < HeroW; k++)
-                {
-                    int tw = Math.Min(widths[k], HeroW - tx);
-                    Gdi.Pill(dc, tx, ty, tw, tagH, 0x2A2A2A, 0x2A2A2A);   // a soft fill, no outline
-                    Gdi.Text(dc, parts[k], tx, ty, tw, tagH, 0x1 | 0x4 | 0x20 | 0x8000);   // centred in the pill
-                    tx += tw + gap;
-                }
-                Gdi.Tracking(dc, 0);
+                // the meta line's tags (162..222 px) are drawn over this picture with icons (DrawTags, the same look everywhere)
+                var meta = Gdi.Font(32, 500, Gdi.Label);
                 // the rows leave room for about two lines above the first row: whole lines only, the last one ends in "…" when cut
                 int bodyH = _opt.Style == LibraryStyle.Rows ? 116 : HeroH - 250;
                 Gdi.Select(dc, body); Gdi.Text(dc, it.Details ? "" : it.Overview ?? "", 0, 240, (int)(HeroW * 0.92), bodyH, 0x10 | 0x2000 | 0x8000);
                 Gdi.Delete(title); Gdi.Delete(meta); Gdi.Delete(body);
             });
             fixed (byte* p = px) D3D.UpdateSubresource(_ctx, _heroText, p, HeroW * 4);
+            _heroTags = MetaTags(it);
             RenderShowcaseText(it);
         }
 
@@ -820,7 +809,7 @@ float4 PS(V i) : SV_Target
         {
             if (PageOpen)
             {
-                ShowBack(_heroItem, 1);                                // the focused title's art stays behind the page
+                if (!PanelPage) ShowBack(_heroItem, 1);                // the focused title's art stays behind a title's page; settings get a neutral background
                 DrawPage();
                 DrawOverlay();
                 return;
@@ -961,6 +950,7 @@ float4 PS(V i) : SV_Target
                 else Quad(_labelsSrv, 2, 1 - Margin - lw, 0.04f, 1 - Margin, 0.04f + lh, 0, 0.6f, 0, 1, 1, 1, 1, 0, n * LabelH / (float)(LabelH * (n + 1)), 1, 1);
                 DrawButtonGlass();
                 DrawTopBar();
+                DrawCorner();
                 DrawMenu();
                 DrawWindowBar();
                 DrawStatus();
@@ -983,6 +973,7 @@ float4 PS(V i) : SV_Target
             ReleaseShowcase();
             StopClip();
             ReleaseTextCache();
+            ReleaseStoreIcons();
             D3D.Release(_grabSrv); D3D.Release(_grabTex); _grabSrv = _grabTex = IntPtr.Zero;
             ReleaseHint(); D3D.Release(_toggleSrv); _toggleSrv = IntPtr.Zero; ReleaseMenu(); ReleaseImages();
             foreach (var p in new[] { _sbsSrv, _sbsRtv, _sbs, _heroSrv, _heroText, _labelsSrv, _labels, _whiteSrv, _blend, _sampler, _cb, _ps, _vs, _backRtv, _back, _swap, _ctx, _dev, _adapter, _factory }) D3D.Release(p);

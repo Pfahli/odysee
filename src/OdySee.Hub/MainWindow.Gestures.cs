@@ -66,9 +66,9 @@ namespace OdySee.HubApp
             Task.Run(() => new WindowsInkRecognizer()).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
             {
                 _ink = t.Result;
-                CmbInkRecognizer.ItemsSource = new[] { "Windows default (input language)" }.Concat(_ink.Recognizers).ToList();
+                CmbInkRecognizer.ItemsSource = new[] { Lang.T("Windows default (input language)") }.Concat(_ink.Recognizers).ToList();
                 CmbInkRecognizer.SelectedIndex = 0;
-                TxtInkStatus.Text = _ink.IsAvailable ? "Handwriting recognizers: " + _ink.Status : "Handwriting recognition unavailable: " + _ink.Status;
+                TxtInkStatus.Text = _ink.IsAvailable ? Lang.T("Handwriting recognizers: ") + _ink.Status : Lang.T("Handwriting recognition unavailable: ") + _ink.Status;
             })));
         }
 
@@ -98,7 +98,7 @@ namespace OdySee.HubApp
         {
             _profileUiBusy = true;
             int sel = _editProfile != null ? _profiles.IndexOf(_editProfile) : 0;
-            CmbGestureProfile.ItemsSource = _profiles.Select(p => p.Name + (p.Processes.Count > 0 ? "  ·  " + string.Join(", ", p.Processes) : "  ·  default")).ToList();
+            CmbGestureProfile.ItemsSource = _profiles.Select(p => p.Name + (p.Processes.Count > 0 ? "  ·  " + string.Join(", ", p.Processes) : Lang.T("  ·  default"))).ToList();
             CmbGestureProfile.SelectedIndex = Math.Max(0, sel);
             _profileUiBusy = false;
         }
@@ -135,7 +135,7 @@ namespace OdySee.HubApp
 
         private void ProfileNew_Click(object sender, RoutedEventArgs e)
         {
-            var p = new GestureProfile { Name = "New profile", Bindings = (_editProfile?.Bindings ?? new GestureBindings()).Clone() };
+            var p = new GestureProfile { Name = Lang.T("New profile"), Bindings = (_editProfile?.Bindings ?? new GestureBindings()).Clone() };
             _profiles.Add(p); _editProfile = p; SaveProfiles(); RefreshProfileList(); ShowProfile(p);
             TxtProfileName.Focus(); TxtProfileName.SelectAll();
         }
@@ -184,7 +184,7 @@ namespace OdySee.HubApp
             var p = _cfg.GestureAutoSwitch ? GestureProfile.Select(_profiles, process) : (_editProfile ?? _profiles[0]);
             if (p != _activeProfile && p != null) Log($"gestures: profile '{p.Name}'{(process != null ? " (" + process + " in front)" : "")}");
             _activeProfile = p;
-            TxtProfileActive.Text = $"Active: {p?.Name}" + (_cfg.GestureAutoSwitch ? (p != null && p.Processes.Count > 0 ? $"  ·  {process} is in front" : "  ·  default (no linked app in front)") : "  ·  auto-switch off (uses the profile shown below)");
+            TxtProfileActive.Text = Lang.T("Active: ") + p?.Name + (_cfg.GestureAutoSwitch ? (p != null && p.Processes.Count > 0 ? "  ·  " + string.Format(Lang.T("{0} is in front"), process) : Lang.T("  ·  default (no linked app in front)")) : Lang.T("  ·  auto-switch off (uses the profile shown below)"));
         }
 
         // ================================================================ binding rows
@@ -199,7 +199,7 @@ namespace OdySee.HubApp
                 var lbl = new TextBlock { Text = GestureBindings.Describe(k), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12, 0, 8, 0) };
                 Grid.SetRow(lbl, row); Grid.SetColumn(lbl, 1); GridGestureBindings.Children.Add(lbl);
                 var cb = new ComboBox { Margin = new Thickness(0, 4, 8, 4), ItemsSource = _actions.Select(ActionLabel).ToList(), Tag = k, VerticalAlignment = VerticalAlignment.Center };
-                var arg = new TextBox { Margin = new Thickness(0, 4, 0, 4), Tag = k, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Key combination (e.g. Ctrl+Shift+S, Alt+F4, Win+Shift+S) or the text to type" };
+                var arg = new TextBox { Margin = new Thickness(0, 4, 0, 4), Tag = k, VerticalAlignment = VerticalAlignment.Center, ToolTip = Lang.T("Key combination (e.g. Ctrl+Shift+S, Alt+F4, Win+Shift+S) or the text to type") };
                 cb.SelectionChanged += (s, e) => BindingEdited(k);
                 arg.LostFocus += (s, e) => BindingEdited(k);
                 arg.KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Enter) BindingEdited(k); };
@@ -207,7 +207,7 @@ namespace OdySee.HubApp
                 Grid.SetRow(arg, row); Grid.SetColumn(arg, 4); GridGestureBindings.Children.Add(arg);
                 if (GestureRecognizerSettings.IsHold(k))
                 {
-                    var hb = new TextBox { Margin = new Thickness(0, 4, 8, 4), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Hold time for this gesture in seconds (empty = the general hold time)", Text = _cfg.GestureHoldTimes.TryGetValue(k.ToString(), out var hs) ? hs.ToString("0.0#") : "" };
+                    var hb = new TextBox { Margin = new Thickness(0, 4, 8, 4), VerticalAlignment = VerticalAlignment.Center, ToolTip = Lang.T("Hold time for this gesture in seconds (empty = the general hold time)"), Text = _cfg.GestureHoldTimes.TryGetValue(k.ToString(), out var hs) ? hs.ToString("0.0#") : "" };
                     hb.LostFocus += (s2, e2) => HoldBoxEdited(k);
                     hb.KeyDown += (s2, e2) => { if (e2.Key == System.Windows.Input.Key.Enter) HoldBoxEdited(k); };
                     Grid.SetRow(hb, row); Grid.SetColumn(hb, 2); GridGestureBindings.Children.Add(hb);
@@ -269,8 +269,8 @@ namespace OdySee.HubApp
             {
                 if (profile == null) return "";
                 var a = profile.Bindings[k]; var arg = profile.Bindings.Argument(k);
-                string what = a == GestureAction.KeyCombo ? arg : a == GestureAction.TypeText ? "type “" + arg + "”" : ActionLabel(a);
-                return a == GestureAction.None ? "not bound" : "→ " + what + (ChkGestures.IsChecked == true ? "" : "  (actions off)");
+                string what = a == GestureAction.KeyCombo ? arg : a == GestureAction.TypeText ? Lang.T("type") + " “" + arg + "”" : ActionLabel(a);
+                return a == GestureAction.None ? Lang.T("not bound") : "→ " + what + (ChkGestures.IsChecked == true ? "" : Lang.T("  (actions off)"));
             }
             if (events.Count > 0)
             {
@@ -295,22 +295,22 @@ namespace OdySee.HubApp
         private static string ActionLabel(GestureAction a) => a switch
         {
             GestureAction.None => "—",
-            GestureAction.NextArrow => "Next (→ key)",
-            GestureAction.PreviousArrow => "Previous (← key)",
-            GestureAction.PlayPause => "Play / pause (media key)",
-            GestureAction.NextTrack => "Next track",
-            GestureAction.PreviousTrack => "Previous track",
-            GestureAction.ZoomIn => "Zoom in (Ctrl + wheel)",
-            GestureAction.ZoomOut => "Zoom out (Ctrl + wheel)",
-            GestureAction.AltTab => "Switch app (Alt+Tab)",
-            GestureAction.ShowDesktop => "Show desktop (Win+D)",
-            GestureAction.TaskView => "Task view (Win+Tab)",
-            GestureAction.Toggle3D => "OdySee: 3D on/off",
-            GestureAction.Toggle2Dto3D => "OdySee: 2D→3D conversion on/off",
-            GestureAction.ToggleHandCursor => "OdySee: hand cursor on/off",
-            GestureAction.ToggleAirWriting => "OdySee: air writing on/off",
-            GestureAction.KeyCombo => "Key combination …",
-            GestureAction.TypeText => "Type text …",
+            GestureAction.NextArrow => Lang.T("Next (→ key)"),
+            GestureAction.PreviousArrow => Lang.T("Previous (← key)"),
+            GestureAction.PlayPause => Lang.T("Play / pause (media key)"),
+            GestureAction.NextTrack => Lang.T("Next track"),
+            GestureAction.PreviousTrack => Lang.T("Previous track"),
+            GestureAction.ZoomIn => Lang.T("Zoom in (Ctrl + wheel)"),
+            GestureAction.ZoomOut => Lang.T("Zoom out (Ctrl + wheel)"),
+            GestureAction.AltTab => Lang.T("Switch app (Alt+Tab)"),
+            GestureAction.ShowDesktop => Lang.T("Show desktop (Win+D)"),
+            GestureAction.TaskView => Lang.T("Task view (Win+Tab)"),
+            GestureAction.Toggle3D => Lang.T("OdySee: 3D on/off"),
+            GestureAction.Toggle2Dto3D => Lang.T("OdySee: 3D Conversion on/off"),
+            GestureAction.ToggleHandCursor => Lang.T("OdySee: hand cursor on/off"),
+            GestureAction.ToggleAirWriting => Lang.T("OdySee: air writing on/off"),
+            GestureAction.KeyCombo => Lang.T("Key combination …"),
+            GestureAction.TypeText => Lang.T("Type text …"),
             _ => System.Text.RegularExpressions.Regex.Replace(a.ToString(), "(?<=[a-z])([A-Z])", " $1"),
         };
 
@@ -384,7 +384,7 @@ namespace OdySee.HubApp
         {
             if (!_gesturesInit) return;
             _cfg.GesturesEnabled = ChkGestures.IsChecked == true; _cfg.Save();
-            TxtGestureLast.Text = _cfg.GesturesEnabled ? "Waiting for a gesture …" : "Gestures are off (poses are still shown).";
+            TxtGestureLast.Text = _cfg.GesturesEnabled ? Lang.T("Waiting for a gesture …") : Lang.T("Gestures are off (poses are still shown).");
         }
 
         /// <summary>Simulator hands: the chosen pose under the mouse, optionally a mirrored second hand (for two-hand gestures).</summary>
@@ -413,7 +413,7 @@ namespace OdySee.HubApp
             var events = _gestures.Process(hands, t, (float)(SldPinch?.Value ?? 0.28));
             _gestures.Settings.Mirror = Mirror;
             var poses = _gestures.Poses;
-            TxtGesturePoses.Text = hands.Count == 0 ? "No hand." : string.Join("  ·  ", poses.Select((p, i) => $"hand {i + 1}: {p}")) + (_gestures.TwoHandActive ? "  ·  two-hand mode" : "") + (AirWritingOn ? "  ·  ✍ writing" : "");
+            TxtGesturePoses.Text = hands.Count == 0 ? Lang.T("No hand.") : string.Join("  ·  ", poses.Select((p, i) => Lang.T("hand") + $" {i + 1}: {p}")) + (_gestures.TwoHandActive ? Lang.T("  ·  two-hand mode") : "") + (AirWritingOn ? Lang.T("  ·  ✍ writing") : "");
             var profile = _activeProfile ?? _profiles.FirstOrDefault();
             if (!AirWritingOn) UpdateIndicator(events, profile);
             foreach (var ev in events)
@@ -422,7 +422,7 @@ namespace OdySee.HubApp
                 var action = profile.Bindings[ev.Kind]; var arg = profile.Bindings.Argument(ev.Kind);
                 bool run = ChkGestures.IsChecked == true && (!AirWritingOn || action == GestureAction.ToggleAirWriting);
                 string what = action == GestureAction.KeyCombo ? "keys " + arg : action == GestureAction.TypeText ? $"type \"{arg}\"" : ActionLabel(action);
-                TxtGestureLast.Text = $"{GestureBindings.Describe(ev.Kind)} → {what}  [{profile.Name}]{(run ? "" : AirWritingOn ? "  (writing: actions paused)" : "  (gestures off: not executed)")}";
+                TxtGestureLast.Text = $"{GestureBindings.Describe(ev.Kind)} → {what}  [{profile.Name}]{(run ? "" : AirWritingOn ? Lang.T("  (writing: actions paused)") : Lang.T("  (gestures off: not executed)"))}";
                 if (run && action != GestureAction.None)
                 {
                     _gestureExec.Execute(action, arg);
@@ -443,7 +443,7 @@ namespace OdySee.HubApp
         private void AirWriting_Changed(object sender, RoutedEventArgs e)
         {
             _airWriter.Clear(); DrawInk();
-            TxtInkResult.Text = AirWritingOn ? "Write with your index finger (only the index finger stretched out = pen down; open hand = pen up). Pause 1 s to finish a word." : "Air writing is off.";
+            TxtInkResult.Text = AirWritingOn ? Lang.T("Write with your index finger (only the index finger stretched out = pen down; open hand = pen up). Pause 1 s to finish a word.") : Lang.T("Air writing is off.");
             Log("air writing " + (AirWritingOn ? "ON" : "off"));
         }
 
@@ -460,12 +460,12 @@ namespace OdySee.HubApp
             PnlInkAlternates.Children.Clear();
             if (alts.Count == 0) { TxtInkResult.Text = Lang.T("Not recognised. Try bigger, slower letters."); return; }
             string word = alts[0] + (ChkInkSpace.IsChecked == true ? " " : "");
-            TxtInkResult.Text = $"Recognised: \"{alts[0]}\"" + (ChkGestures.IsChecked == true ? "  → typed" : "  (enable gesture actions to type it)");
+            TxtInkResult.Text = Lang.T("Recognised: ") + $"\"{alts[0]}\"" + (ChkGestures.IsChecked == true ? Lang.T("  → typed") : Lang.T("  (enable gesture actions to type it)"));
             if (ChkGestures.IsChecked == true) _gestureExec.TypeText(word);
             Log("air writing: " + alts[0]);
             foreach (var a in alts.Skip(1).Take(4))
             {
-                var b = new Button { Content = a, Style = (Style)FindResource("GhostButton"), Margin = new Thickness(0, 0, 8, 0), ToolTip = "Replace the typed word with this one" };
+                var b = new Button { Content = a, Style = (Style)FindResource("GhostButton"), Margin = new Thickness(0, 0, 8, 0), ToolTip = Lang.T("Replace the typed word with this one") };
                 string typed = word;
                 b.Click += (s, e) =>
                 {

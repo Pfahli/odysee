@@ -135,18 +135,22 @@ namespace OdySee.Convert
                 }
         }
 
-        /// <summary>The focused title's text block (title, meta line, summary); with a logo the logo replaces the title, in front of the art.</summary>
+        /// <summary>The focused title's text block (title, meta line, summary); with a logo the logo replaces the title, on the screen
+        /// plane (in front of the art it ghosted on the Odyssey).</summary>
         private void HeroText(float x, float y, float w, float alpha)
         {
             float h = w * _A * HeroH / HeroW;
             var it = _heroItem;
+            float spx = h / HeroH;
+            DrawTags(_heroTags, x, y + 165 * spx, 52 * spx, _heroFade * alpha, w);   // the tags line (162..222 px of the text picture)
             if (it != null && it.LogoSrv != IntPtr.Zero && it.LogoH > 0)
             {
                 const float TitlePx = 150, RestPx = 156;                 // the texture: title 0..150 px, meta line and summary below
                 float th = h * TitlePx / HeroH, la = it.LogoW / (float)it.LogoH;
                 float lh = th * 1.25f, lw = lh * la / _A;
                 if (lw > w * 0.75f) { lw = w * 0.75f; lh = lw * _A / la; }
-                Quad(it.LogoSrv, 7, x, y + th - lh, x + lw, y + th, 0.006f, _heroFade * alpha);
+                float gap = 14 * spx;   // room between the logo and the tags under it
+                Quad(it.LogoSrv, 7, x, y + th - lh - gap, x + lw, y + th - gap, 0, _heroFade * alpha);
                 float ry = y + h * RestPx / HeroH, v0 = RestPx / HeroH;
                 SoftShadow(x, ry, x + w, y + h, _heroFade * alpha, v0);
                 Quad(_heroSrv, 2, x, ry, x + w, y + h, 0, _heroFade * alpha, 0, 0.96f, 0.96f, 0.96f, 1, 0, v0, 1, 1);

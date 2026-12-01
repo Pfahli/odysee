@@ -239,5 +239,8 @@ namespace OdySee.Convert
             Stats.DepthInfo = (best >= 0 ? $"depth for {t:0.00} s from frame {_ringPts[best]:0.00} s" : $"no depth near {t:0.00} s") + $", ring {n} maps {(n > 0 ? $"{lo:0.0}..{hi:0.0} s" : "")}, read-ahead at {_aheadPts:0.00} s";
             return best >= 0 ? _ringSrv[best] : IntPtr.Zero;
         }
+
+        /// <summary>The read-ahead frame texture goes (it is made again with the current source size on its next frame).</summary>
+        private void DropAheadTexture() { D3D.Release(_aheadSrv); D3D.Release(_aheadTex); _aheadSrv = _aheadTex = IntPtr.Zero; }
     }
 }

@@ -175,8 +175,8 @@ namespace OdySee.HubApp
                 Log("hands: " + _handModel.Name + (_handModel.IsReady ? "" : " – " + _handModel.NotReadyReason));
             }
             TxtHandInfo.Text = !_handModel.IsReady ? _handModel.NotReadyReason
-                : _cam == null ? _handModel.Name + " ready. Start the camera above, then point with index finger and thumb; pinch to click."
-                : _handModel.Name + " running. Point with index finger and thumb toward the camera; pinch to click, hold to drag.";
+                : _cam == null ? _handModel.Name + Lang.T(" ready. Start the camera above, then point with index finger and thumb; pinch to click.")
+                : _handModel.Name + Lang.T(" running. Point with index finger and thumb toward the camera; pinch to click, hold to drag.");
 #else
             TxtHandInfo.Text = Lang.T("This build has no hand model (ONNX Runtime + MediaPipe models not downloaded; see docs/10-hand-tracking.md).");
             await Task.CompletedTask;
@@ -228,9 +228,9 @@ namespace OdySee.HubApp
             _lastGesture = g;
             TxtHandState.Text = g.State switch
             {
-                PointerState.NoHand => "no hand",
-                PointerState.Arming => "hand found",
-                PointerState.Pointing => "pointing",
+                PointerState.NoHand => Lang.T("no hand"),
+                PointerState.Arming => Lang.T("hand found"),
+                PointerState.Pointing => Lang.T("pointing"),
                 PointerState.Pinching => "PINCH",
                 _ => g.State.ToString(),
             };

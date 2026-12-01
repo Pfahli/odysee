@@ -33,6 +33,8 @@ namespace OdySee.HubApp
             public double Seconds { get; set; }
             public string FormatSource { get; set; }
             public DateTime Probed { get; set; }
+            /// <summary>How the 3D layout was looked at: 2 = a picture 20 % into the film (older entries are looked at again).</summary>
+            public int ProbeVersion { get; set; }
             /// <summary>Added by hand (a web video link or a file outside the folders): a scan keeps it.</summary>
             public bool Pinned { get; set; }
             public DateTime Matched { get; set; }
@@ -259,7 +261,7 @@ namespace OdySee.HubApp
         /// </summary>
         public static async Task<List<ArtOption>> ImageOptionsAsync(string key, string kind, int tmdbId, ArtKind art)
         {
-            if (string.IsNullOrWhiteSpace(key)) throw new InvalidOperationException("No TMDB API key: add yours under Tools → Online services to choose other pictures.");
+            if (string.IsNullOrWhiteSpace(key)) throw new InvalidOperationException("No TMDB API key: add yours under Settings → Online services to choose other pictures.");
             if (tmdbId <= 0) throw new InvalidOperationException("This title is not matched on TMDB (Scan and match with a TMDB key first).");
             key = key.Trim();
             using var http = Client(key);

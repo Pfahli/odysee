@@ -89,7 +89,7 @@ namespace OdySee.HubApp
         public static OdySee.Games.Compatibility.SupportInfo Support(InstalledGame g)
         {
             if (AntiCheat.Contains(g.StoreId))
-                return new OdySee.Games.Compatibility.SupportInfo { Layer = OdySee.Games.Compatibility.SupportLayer.Ai, AntiCheat = true, AntiCheatName = "anti-cheat", Reason = "online game with anti-cheat: no in-game layer, the 2D → 3D converter is safe" };
+                return new OdySee.Games.Compatibility.SupportInfo { Layer = OdySee.Games.Compatibility.SupportLayer.Ai, AntiCheat = true, AntiCheatName = "anti-cheat", Reason = "online game with anti-cheat: no in-game layer, 3D Conversion is safe" };
             var sup = OdySee.Games.Compatibility.LayerAdvisor.FromList(g);
             // wiz3D first, as for real games: a game its compatibility list rates working / mostly working
             var wz = OdySee.Games.Pipelines.Wiz3d.IsDownloaded ? OdySee.Games.Pipelines.Wiz3d.Find(g, null) : null;
@@ -97,7 +97,7 @@ namespace OdySee.HubApp
             {
                 var alts = sup == null ? new List<OdySee.Games.Compatibility.SupportLayer>() : new[] { sup.Layer }.Concat(sup.Alternatives).ToList();
                 alts.Remove(OdySee.Games.Compatibility.SupportLayer.Wiz3D); if (!alts.Contains(OdySee.Games.Compatibility.SupportLayer.Ai)) alts.Add(OdySee.Games.Compatibility.SupportLayer.Ai);
-                return new OdySee.Games.Compatibility.SupportInfo { Layer = OdySee.Games.Compatibility.SupportLayer.Wiz3D, Alternatives = alts, Api = sup?.Api ?? wz.Api, Source = "wiz3D list", Wiz3dStatus = wz.Status, Reason = "wiz3D (listed as " + wz.Status + "): renders both eyes and weaves for the Odyssey" };
+                return new OdySee.Games.Compatibility.SupportInfo { Layer = OdySee.Games.Compatibility.SupportLayer.Wiz3D, Alternatives = alts, Api = sup?.Api ?? wz.Api, Source = "wiz3D list", Wiz3dStatus = wz.Status, Reason = "wiz3D (listed as " + wz.Status + "): draws a picture for each eye, shown in 3D on the Odyssey" };
             }
             return sup ?? new OdySee.Games.Compatibility.SupportInfo { Layer = OdySee.Games.Compatibility.SupportLayer.Ai, Reason = "not on the community list" };
         }

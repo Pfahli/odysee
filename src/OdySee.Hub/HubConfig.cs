@@ -81,6 +81,8 @@ namespace OdySee.HubApp
         public string YtCookiesBrowser { get; set; } = "";
         /// <summary>The user's own TMDB API key (v3 key or v4 read access token) for the media library.</summary>
         public string TmdbApiKey { get; set; }
+        /// <summary>The user's own SteamGridDB API key: covers, backgrounds and logos, also for games that are not on Steam.</summary>
+        public string SteamGridDbApiKey { get; set; }
         /// <summary>UI language: "auto" (Windows' language when translated), "en", "de".</summary>
         public string Language { get; set; } = "auto";
         /// <summary>After a 3D game session: ask for a rating (and on a crash, what happened).</summary>
@@ -134,7 +136,7 @@ namespace OdySee.HubApp
             try { if (File.Exists(FilePath)) c = JsonSerializer.Deserialize<HubConfig>(File.ReadAllText(FilePath)); }
             catch { }
             c ??= new HubConfig();
-            if (Demo.On) { c.RecentlyPlayed = Demo.Recent(); c.PlayerRecent = new List<string>(); }   // demo: placeholders, no own history
+            if (Demo.On) { c.RecentlyPlayed = Demo.Recent(); c.PlayerRecent = new List<string>(); c.LibraryFolders = new List<string> { @"D:\Movies", @"D:\Series" }; }   // demo: placeholders, no own history or folders
             return c;
         }
 

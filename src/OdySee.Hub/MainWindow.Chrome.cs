@@ -86,6 +86,7 @@ namespace OdySee.HubApp
         private void SyncTopTabsCore(string page)
         {
             if (page is "PagePlayer" or "PageLibrarySetup") page = "PageLibrary";   // the 3D Player and the library set-up belong to Movies
+            if (page == "PageGameSetup") page = "PageGames";
             bool found = false;
             foreach (var t in TopTabs.Children.OfType<RadioButton>())
                 if (t != TabOther && (t.Tag as string) == page) { t.IsChecked = true; found = true; }

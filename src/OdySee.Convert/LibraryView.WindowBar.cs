@@ -66,8 +66,9 @@ namespace OdySee.Convert
             if (WinButtonAt(x, y) >= 0 || In(_menuBtn, u, v)) return true;
             if (_menuOpen) { foreach (var h in _menuHits) if (In((h.x0, h.y0, h.x1, h.y1), u, v)) return true; return false; }
             foreach (var h in _topHits) if (In((h.x0, h.y0, h.x1, h.y1), u, v)) return true;
+            if (OverCorner(u, v)) return true;
             if (In(_playerRect, u, v) || In(_gearRect, u, v) || In(_bugRect, u, v) || HitInfo(x, y) || HitToggle(x, y)) return true;
-            if (PageOpen) { if (In(_pageBack, u, v)) return true; foreach (var h in _pageHits) if (In((h.x0, h.y0, h.x1, h.y1), u, v)) return true; return false; }
+            if (PageOpen) { if (In(_pageBack, u, v) || In(_pageClose, u, v)) return true; foreach (var n in _navHits) if (In((n.x0, n.y0, n.x1, n.y1), u, v)) return true; foreach (var h in _pageHits) if (In((h.x0, h.y0, h.x1, h.y1), u, v)) return true; return false; }
             return Hit(x, y) != null;
         }
 

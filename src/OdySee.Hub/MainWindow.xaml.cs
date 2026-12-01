@@ -33,6 +33,8 @@ namespace OdySee.HubApp
             Lang.Apply(this);
             SelectLanguage();
             ChkAskAfterGames.IsChecked = _cfg.AskAfterGames;
+            InitAccounts();
+            InitPanelChord();
             OdySee.Convert.UiSounds.Enabled = _cfg.UiSounds;
             Loaded += OnLoaded;
             Loaded += (_, _) => InitChrome();
@@ -97,6 +99,8 @@ namespace OdySee.HubApp
 #endif
             }
             if (argv.Contains("--library-3d")) _ = Dispatcher.BeginInvoke(new Action(() => { _lib = MediaLibrary.Load(); if (argv.Contains("--library-scan")) { _lib.Scan(_cfg.LibraryFolders); _lib.Save(); } LibOpen3D_Click(null, null); if (argv.Contains("--snapshot-after")) _ = Task.Delay(4000).ContinueWith(_ => _libView?.RequestSnapshot(OdySee.Convert.StereoConverter.PlayerSnapshotPath().Replace("player-", "library-"))); }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            int set3dArg = Array.IndexOf(argv, "--settings3d");   // screenshots: a settings page in the 3D view (e.g. --settings3d PageGeneral)
+            if (set3dArg >= 0 && set3dArg + 1 < argv.Length) { string sp3 = argv[set3dArg + 1]; _ = Task.Delay(7000).ContinueWith(_ => Dispatcher.BeginInvoke(new Action(() => _embed?.ShowPage(sp3)))); }
             int pageArg = Array.IndexOf(argv, "--page");
             string startPage = pageArg >= 0 && pageArg + 1 < argv.Length ? "Page" + argv[pageArg + 1] : argv.Contains("--convert-demo") ? "PageConvert" : null;
             if (startPage != null)
@@ -147,8 +151,8 @@ namespace OdySee.HubApp
             }
 
             TxtSr.Text = SrPlatform.IsAvailable
-                ? "LeiaSR platform found at " + SrPlatform.InstallDir
-                : "LeiaSR platform not installed (" + SrPlatform.LoadError + "). The 3D flag path still works without it.";
+                ? Lang.T("LeiaSR platform found at ") + SrPlatform.InstallDir
+                : Lang.T("LeiaSR platform not installed (") + SrPlatform.LoadError + Lang.T("). The 3D flag path still works without it.");
 
             if (_cfg.StartProxyIfMissing && !HubInstallation.ProxyRunning && HubInstallation.ProxyExe != null)
             {
@@ -234,11 +238,11 @@ namespace OdySee.HubApp
 
             if (s.ProxyResponding.HasValue) RunProxy.Text = F(s.ProxyResponding, "ready", "down");
             bool connected = s.DeviceResponding == true;
-            TxtDevice.Text = connected ? "Connected" : s.DeviceResponding == false ? "No USB link" : TxtDevice.Text; TxtDevice.Foreground = connected ? (System.Windows.Media.Brush)FindResource("AccentText") : warn;
-            TxtSrc3D.Text = s.Source3DCapable == null ? "?" : s.Source3DCapable.Value ? "3D-capable" : "Not 3D";
+            TxtDevice.Text = connected ? Lang.T("Connected") : s.DeviceResponding == false ? Lang.T("No USB link") : TxtDevice.Text; TxtDevice.Foreground = connected ? (System.Windows.Media.Brush)FindResource("AccentText") : warn;
+            TxtSrc3D.Text = s.Source3DCapable == null ? "?" : s.Source3DCapable.Value ? Lang.T("3D-capable") : Lang.T("Not 3D");
             RunPip.Text = F(s.Pip, "on", "off");
             RunPivot.Text = F(s.Pivot, "portrait", "landscape");
-            TxtFw.Text = s.FirmwareUpdatePending == true ? "Update pending" : s.FirmwareUpdatePending == false ? "Up to date" : "?";
+            TxtFw.Text = s.FirmwareUpdatePending == true ? Lang.T("Update pending") : s.FirmwareUpdatePending == false ? Lang.T("Up to date") : "?";
             _last3D = s.ThreeD;
 
             RunHero3D.Text = s.ThreeD == true ? "ON" : s.ThreeD == false ? "OFF" : "—";
@@ -246,10 +250,10 @@ namespace OdySee.HubApp
             HeroFront.Opacity = s.ThreeD == true ? 1 : 0.35;
             Btn3D.Content = s.ThreeD == true ? "Switch to 2D" : "Switch to 3D";
             TxtHeroSub.Text = !connected
-                ? "The monitor's USB link is not answering. Connect the USB upstream cable and wake the monitor."
-                : s.ThreeD == true ? "Lens active. " + (_cfg.WatchdogKeepAlive ? "The watchdog drops back to 2D if OdySee Hub stops." : "Turn on the watchdog to fall back to 2D automatically if the hub stops.")
-                : "Panel is in 2D. Switch on, use the hotkey, or let automation do it per app.";
-            TxtConn.Text = connected ? "Connected · USB" : s.ProxyResponding == true ? "Proxy ready · monitor not answering" : "Proxy not running";
+                ? Lang.T("The monitor's USB link is not answering. Connect the USB upstream cable and wake the monitor.")
+                : s.ThreeD == true ? Lang.T("Lens active. ") + (_cfg.WatchdogKeepAlive ? Lang.T("The watchdog drops back to 2D if OdySee Hub stops.") : Lang.T("Turn on the watchdog to fall back to 2D automatically if the hub stops."))
+                : Lang.T("Panel is in 2D. Switch on, use the hotkey, or let automation do it per app.");
+            TxtConn.Text = connected ? Lang.T("Connected · USB") : s.ProxyResponding == true ? Lang.T("Proxy ready · monitor not answering") : Lang.T("Proxy not running");
             DotConn.Fill = connected ? accent : s.ProxyResponding == true ? warn : muted;
 
             var items = new List<ReadinessItem>();
@@ -258,12 +262,12 @@ namespace OdySee.HubApp
                 if (good == null) items.Add(new ReadinessItem { Icon = "?", Brush = muted, Text = okText + " (unknown)" });
                 else items.Add(new ReadinessItem { Icon = good.Value ? "✓" : "!", Brush = good.Value ? ok : warn, Text = good.Value ? okText : badText });
             }
-            Add(s.DeviceResponding, "Monitor USB link answering", "USB upstream cable missing or monitor in standby");
-            Add(s.Source3DCapable, "Current input supports 3D", "Switch to the 3D input at 3840×2160 with FreeSync on and HDR off");
-            Add(s.Pip.HasValue ? !s.Pip : null, "PIP / PBP off", "PIP/PBP is on: 3D is blocked");
-            Add(s.Pivot.HasValue ? !s.Pivot : null, "Landscape orientation", "Portrait (pivot) blocks 3D");
-            Add(s.FirmwareUpdatePending.HasValue ? !s.FirmwareUpdatePending : null, "No firmware update pending", "Firmware update pending: 3D unavailable during updates");
-            Add(PrimaryIsUhd(), "Primary display at 3840×2160", "Set the Odyssey as primary display at 3840×2160");
+            Add(s.DeviceResponding, Lang.T("Monitor USB link answering"), Lang.T("USB upstream cable missing or monitor in standby"));
+            Add(s.Source3DCapable, Lang.T("Current input supports 3D"), Lang.T("Switch to the 3D input at 3840×2160 with FreeSync on and HDR off"));
+            Add(s.Pip.HasValue ? !s.Pip : null, Lang.T("PIP / PBP off"), Lang.T("PIP/PBP is on: 3D is blocked"));
+            Add(s.Pivot.HasValue ? !s.Pivot : null, Lang.T("Landscape orientation"), Lang.T("Portrait (pivot) blocks 3D"));
+            Add(s.FirmwareUpdatePending.HasValue ? !s.FirmwareUpdatePending : null, Lang.T("No firmware update pending"), Lang.T("Firmware update pending: 3D unavailable during updates"));
+            Add(PrimaryIsUhd(), Lang.T("Primary display at 3840×2160"), Lang.T("Set the Odyssey as primary display at 3840×2160"));
             LstReadiness.ItemsSource = items;
             UpdateTray(s);
             if (_flyout?.IsVisible == true) _flyout.Refresh();
@@ -294,12 +298,12 @@ namespace OdySee.HubApp
         private void ShowEnvironment()
         {
             var m = PrimaryMode();
-            TxtMode.Text = m.w == 0 ? "display mode ?" : $"{m.w} × {m.h} · {m.hz} Hz";
+            TxtMode.Text = m.w == 0 ? Lang.T("display mode ?") : $"{m.w} × {m.h} · {m.hz} Hz";
             var mons = OdySee.Displays.MonitorIdentity.Enumerate();
             var odyssey = mons.FirstOrDefault(x => x.ManufacturerId == "SAM" && (x.FriendlyName ?? "").IndexOf("Odyssey", StringComparison.OrdinalIgnoreCase) >= 0);
             TxtDisplayName.Text = odyssey != null ? odyssey.FriendlyName : "Samsung Odyssey 3D";
             var rt = OdySee.Displays.SrRuntimeLocator.Find();
-            TxtRuntimeShort.Text = (rt != null ? "LeiaSR " + (rt.Version ?? "?") : "LeiaSR not installed") + Environment.NewLine +
+            TxtRuntimeShort.Text = (rt != null ? "LeiaSR " + (rt.Version ?? "?") : Lang.T("LeiaSR not installed")) + Environment.NewLine +
                                    "OdySee " + typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
             BtnHotkeyHint.Content = Lang.T("Hotkey  ") + (string.IsNullOrWhiteSpace(_cfg.Toggle3DHotkey) ? "none" : _cfg.Toggle3DHotkey.Replace("+", " + "));
         }
@@ -311,7 +315,7 @@ namespace OdySee.HubApp
         {
             Application.Current.Resources["ExplainVisibility"] = _cfg.ShowExplanations ? Visibility.Visible : Visibility.Collapsed;
             BtnHelp.Foreground = _cfg.ShowExplanations ? (System.Windows.Media.Brush)FindResource("Accent") : (System.Windows.Media.Brush)FindResource("Sub");
-            BtnHelp.ToolTip = _cfg.ShowExplanations ? "Hide explanations" : "Show explanations";
+            BtnHelp.ToolTip = _cfg.ShowExplanations ? Lang.T("Hide explanations") : Lang.T("Show explanations");
         }
 
         // ---------------------------------------------------------------- navigation
@@ -326,14 +330,16 @@ namespace OdySee.HubApp
             if (settings != (NavSettings.Visibility == Visibility.Visible)) SetNavMode(settings);
             foreach (var name in AllPages)
                 if (FindName(name) is FrameworkElement fe) fe.Visibility = name == (page == "PageLibrarySetup" ? "PageLibrary" : page) ? Visibility.Visible : Visibility.Collapsed;   // the movie library's set-up is the classic Movies page
-            if (page == "PageTracking") TuneReload_Click(null, null);
+            if (page == "PageGlasses") TuneReload_Click(null, null);
             if (page == "PageCamera" && _cams.Count == 0) CamRescan_Click(null, null);
             if (page == "PageConvert" || page == "PageConvertSettings") ConvRefresh();
             OnPageShown(page);
             if (page == "PageDashboard") RefreshHome();
-            if (page == "PageGlasses") GlassesRefresh();
+            if (page == "PageGlasses") { GlassesRefresh(); UpdateOdysseyDevice(); }
             if (page == "PagePlayer") PlayerRefresh();
             if (page == "PageLibrary" || page == "PageLibrarySetup") LibraryRefresh();
+            if (page == "PageGameSetup") UpdateGameLibState();
+            if (page == "PageAccounts") UpdateKeyStates();
         }
 
         private void Method_Checked(object sender, RoutedEventArgs e)
@@ -456,7 +462,7 @@ namespace OdySee.HubApp
         {
             _cfg.Toggle3DHotkey = TxtHotkey.Text.Trim();
             bool ok = _hooks.SetHotkey(_cfg.Toggle3DHotkey);
-            TxtHotkeyState.Text = ok ? "registered" : "could not register (taken or invalid)";
+            TxtHotkeyState.Text = ok ? Lang.T("registered") : Lang.T("could not register (taken or invalid)");
             SaveCfg();
         }
 
@@ -480,8 +486,8 @@ namespace OdySee.HubApp
         // ---------------------------------------------------------------- DDC/CI
         private static readonly (byte code, string label)[] DdcControls =
         {
-            (Vcp.Contrast, "Contrast"), (Vcp.RedGain, "Red gain"),
-            (Vcp.GreenGain, "Green gain"), (Vcp.BlueGain, "Blue gain"),
+            (Vcp.Contrast, Lang.T("Contrast")), (Vcp.RedGain, Lang.T("Red gain")),
+            (Vcp.GreenGain, Lang.T("Green gain")), (Vcp.BlueGain, Lang.T("Blue gain")),
         };
 
         private void RescanDdc_Click(object sender, RoutedEventArgs e)
@@ -506,7 +512,7 @@ namespace OdySee.HubApp
             if (_mon == null) return;
             Capabilities caps = null;
             try { caps = _mon.GetCapabilities(); TxtCaps.Text = caps.Raw; }
-            catch (Exception ex) { TxtCaps.Text = Lang.T("capabilities unavailable: ") + ex.Message + " (enable DDC/CI in the monitor OSD)"; }
+            catch (Exception ex) { TxtCaps.Text = Lang.T("capabilities unavailable: ") + ex.Message + Lang.T(" (enable DDC/CI in the monitor OSD)"); }
 
             foreach (var (code, label) in DdcControls)
             {
@@ -524,13 +530,13 @@ namespace OdySee.HubApp
                 DdcPanel.Children.Add(row);
             }
 
-            AddDiscrete(caps, Vcp.InputSource, "Input source", new Dictionary<byte, string> { { 0x0F, "DisplayPort 1" }, { 0x10, "DisplayPort 2" }, { 0x11, "HDMI 1" }, { 0x12, "HDMI 2" }, { 0x1B, "USB-C" } });
-            AddDiscrete(caps, Vcp.ColorPreset, "Color preset", new Dictionary<byte, string> { { 0x05, "6500K" }, { 0x08, "9300K" }, { 0x0B, "User 1" }, { 0x0C, "User 2" } });
-            AddDiscrete(caps, Vcp.PowerMode, "Power", new Dictionary<byte, string> { { 0x01, "On" }, { 0x04, "Off (DPM)" }, { 0x05, "Off (hard)" } });
+            AddDiscrete(caps, Vcp.InputSource, Lang.T("Input source"), new Dictionary<byte, string> { { 0x0F, "DisplayPort 1" }, { 0x10, "DisplayPort 2" }, { 0x11, "HDMI 1" }, { 0x12, "HDMI 2" }, { 0x1B, "USB-C" } });
+            AddDiscrete(caps, Vcp.ColorPreset, Lang.T("Color preset"), new Dictionary<byte, string> { { 0x05, "6500K" }, { 0x08, "9300K" }, { 0x0B, Lang.T("User 1") }, { 0x0C, Lang.T("User 2") } });
+            AddDiscrete(caps, Vcp.PowerMode, Lang.T("Power"), new Dictionary<byte, string> { { 0x01, Lang.T("On") }, { 0x04, Lang.T("Off (DPM)") }, { 0x05, Lang.T("Off (hard)") } });
             if (DdcPanel.Children.Count == 0)
                 DdcPanel.Children.Add(new TextBlock
                 {
-                    Text = "This monitor does not answer DDC/CI. On the Odyssey 3D, enable DDC/CI in the OSD (System menu). Other TVs and monitors may not support it at all.",
+                    Text = Lang.T("This monitor does not answer DDC/CI. On the Odyssey 3D, enable DDC/CI in the OSD (System menu). Other TVs and monitors may not support it at all."),
                     TextWrapping = TextWrapping.Wrap, Foreground = (System.Windows.Media.Brush)FindResource("Muted"), FontSize = 15,
                 });
         }
@@ -553,7 +559,7 @@ namespace OdySee.HubApp
             {
                 if (cb.SelectedItem is ComboBoxItem it)
                 {
-                    if (code == Vcp.PowerMode && (byte)it.Tag != 1 && MessageBox.Show("Turn the monitor off via DDC/CI?", "OdySee", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+                    if (code == Vcp.PowerMode && (byte)it.Tag != 1 && MessageBox.Show(Lang.T("Turn the monitor off via DDC/CI?"), "OdySee", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
                     try { mon.Set(code, (byte)it.Tag); Log($"DDC 0x{code:X2} = 0x{(byte)it.Tag:X2}"); } catch (Exception ex) { Log(ex.Message); }
                 }
             };

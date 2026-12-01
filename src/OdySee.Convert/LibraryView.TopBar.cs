@@ -50,7 +50,7 @@ namespace OdySee.Convert
             float u = x / (float)_outW, v = y / (float)_outH;
             foreach (var h in _topHits) if (u >= h.x0 && u <= h.x1 && v >= h.y0 && v <= h.y1) { RequestSection(h.id); return true; }
             var p = _playerRect; if (u >= p.x0 && u <= p.x1 && v >= p.y0 && v <= p.y1) { OpenPlayer(); return true; }
-            var g = _gearRect; if (u >= g.x0 && u <= g.x1 && v >= g.y0 && v <= g.y1) { ToggleMenu(); return true; }
+            var g = _gearRect; if (u >= g.x0 && u <= g.x1 && v >= g.y0 && v <= g.y1) { ToggleSettings(); return true; }
             var bg = _bugRect; if (u >= bg.x0 && u <= bg.x1 && v >= bg.y0 && v <= bg.y1) { try { ReportBugRequested?.Invoke(); } catch { } return true; }
             return false;
         }
@@ -58,14 +58,39 @@ namespace OdySee.Convert
         private bool Over((float x0, float y0, float x1, float y1) r) =>
             _inside && _mouseX / (float)_outW >= r.x0 && _mouseX / (float)_outW <= r.x1 && _mouseY / (float)_outH >= r.y0 && _mouseY / (float)_outH <= r.y1;
 
+        /// <summary>The app's mark, centred on <paramref name="cy"/>: the screen with two eyes, "OdySee" with "Hub" in cyan, a BETA badge. Returns its width.</summary>
+        private float DrawBrand(float x, float cy)
+        {
+            float px = Dpi / Math.Max(1, _outW), py = Dpi / Math.Max(1, _outH);   // one pixel across / down
+            var (ar, ag, ab) = (0f, 0.898f, 0.941f);
+            // the screen: a rounded outline 24 × 16 px, a stand, two eyes (the right one fainter)
+            float sx = x + 3 * px, sy = cy - 12 * py;
+            Quad(IntPtr.Zero, 4, sx, sy, sx + 24 * px, sy + 16 * py, 0, 1, 4 * py, ar, ag, ab, 1, g1: 2 * py);
+            Quad(IntPtr.Zero, 1, x + 10 * px, sy + 19 * py, x + 20 * px, sy + 21 * py, 0, 1, py, ar, ag, ab, 1);
+            Quad(IntPtr.Zero, 1, x + 9.8f * px, sy + 5.8f * py, x + 14.2f * px, sy + 10.2f * py, 0, 1, 2.2f * py, ar, ag, ab, 1);
+            Quad(IntPtr.Zero, 1, x + 15.8f * px, sy + 5.8f * py, x + 20.2f * px, sy + 10.2f * py, 0, 0.55f, 2.2f * py, ar, ag, ab, 1);
+            float tx = x + 40 * px, th = 30 * py, ty = cy - th / 2;
+            // the text textures carry 8 px of room on the right (Ts.Title: 96 px high): "OdySee" and "Hub" join without a gap
+            float trail = th * 10f / 96f / _A;
+            tx += Txt("OdySee", Ts.Title, tx, ty, th, 1) - trail;
+            tx += Txt("Hub", Ts.Title, tx, ty, th, 1, 0, ar, ag, ab) - trail;
+            // BETA: a small outlined badge, fully round ends, the same room on both sides (Ts.Header: 48 px high, 8 px + tracking after the text)
+            var bt = TextTex("BETA", Ts.Header); float bh = 9 * py, bw = bh * bt.w / bt.h / _A, ink = bw - bh * 12f / 48f / _A;
+            float bx = tx + 6 * px, by = ty + 2 * py, padX = 5 * px, padY = 2.5f * py, b0 = by - padY, b1 = by + bh + padY;
+            Quad(IntPtr.Zero, 4, bx - padX, b0, bx + ink + padX, b1, 0, 0.9f, (b1 - b0) / 2, ar, ag, ab, 1, g1: 1.2f * py);
+            Txt("BETA", Ts.Header, bx, by, bh, 1, 0, ar, ag, ab);
+            return bx + ink + padX - x;
+        }
+
         private void DrawTopBar()
         {
             _topHits.Clear(); _playerRect = default; _gearRect = default; _bugRect = default;
             var tabs = SectionTabs;
             if (tabs.Count == 0) return;
             var (by, bh) = TopBarBox;
-            float tb = by + (Embedded ? 12f * Dpi : 12f) / _outH;    // the tabs sit 12 px lower than the window's buttons
-            float th = bh * (Embedded ? 0.62f : 0.5f), x = Embedded ? 24f * Dpi / _outW : 0.03f, ty = tb + (bh - th) / 2;
+            float tb = by + (Embedded ? 24f * Dpi : 24f) / _outH;    // the tabs sit 24 px lower than the window's buttons
+            float th = bh * (Embedded ? 0.62f : 0.5f), x = Embedded ? 36f * Dpi / _outW : 0.03f + 12f * Dpi / _outW, ty = tb + (bh - th) / 2;
+            x += DrawBrand(x, tb + bh / 2) + 28f * Dpi / _outW;
             foreach (var s in tabs)
             {
                 string label = (s.Label ?? s.Id).ToUpperInvariant();
@@ -85,10 +110,9 @@ namespace OdySee.Convert
                 float ph = bh * 0.72f, oh = ph * 0.52f, ow = oh * t.w / t.h / _A, gw = oh / _A * 1.4f, pw = ow + gw + 0.03f, py = tb + (bh - ph) / 2;
                 var r = (x, py, x + pw, py + ph);
                 bool hover = Over(r);
-                Quad(IntPtr.Zero, 1, r.x, r.py, r.Item3, r.Item4, 0.001f, hover ? 1 : 0.85f, ph / 2, hover ? 0.2f : 1, hover ? 0.62f : 1, hover ? 1 : 1, hover ? 1 : 0.14f);
-                Quad(IntPtr.Zero, 4, r.x, r.py, r.Item3, r.Item4, 0.001f, 0.6f, ph / 2, 1, 1, 1, 0.3f, g1: 0.0015f);
-                Txt("", Ts.Icon, r.x + 0.012f, py + (ph - oh) / 2, oh, 1, 0.001f);
-                Txt("3D Player", Ts.Option, r.x + 0.012f + gw, py + (ph - oh) / 2, oh, 1, 0.001f);
+                float ink = Btn(r.x, r.py, r.Item3, r.Item4, ph / 2, hover, 1);   // the convention (LibraryView.Controls.cs)
+                Txt("", Ts.Icon, r.x + 0.012f, py + (ph - oh) / 2, oh, 1, 0, ink, ink, ink);
+                Txt("3D Player", Ts.Option, r.x + 0.012f + gw, py + (ph - oh) / 2, oh, 1, 0, ink, ink, ink);
                 _playerRect = (r.x, r.py, r.Item3, r.Item4);
             }
             // the settings gear, top right (left of the window's buttons when embedded)
@@ -98,10 +122,9 @@ namespace OdySee.Convert
                 var r = (gx, gy, gx + gw, gy + gh);
                 bool hover = Over(r) || _menuOpen;
                 if (Embedded) { if (hover) Quad(IntPtr.Zero, 1, gx, gy, gx + gw, gy + gh, 0, 1, 0, 1, 1, 1, 0.14f); }
-                else Glass(gx, gy, gx + gw, gy + gh, gh / 2);
-                if (!Embedded) Quad(IntPtr.Zero, 1, gx, gy, gx + gw, gy + gh, 0.001f, hover ? 1 : 0.5f, gh / 2, hover ? 0.2f : 0.1f, hover ? 0.62f : 0.11f, hover ? 1 : 0.14f, 1);
+                float gink = Embedded ? 1 : Btn(gx, gy, gx + gw, gy + gh, gh / 2, hover, 1);   // full screen: a round button by the convention
                 var t = TextTex("", Ts.Icon); float ih = gh * (Embedded ? 0.5f : 0.55f), iw = ih * t.w / t.h / _A;
-                Txt("", Ts.Icon, gx + (gw - iw) / 2, gy + (gh - ih) / 2, ih, 1);
+                Txt("", Ts.Icon, gx + (gw - iw) / 2, gy + (gh - ih) / 2, ih, 1, 0, gink, gink, gink);
                 _gearRect = r;
                 // "Report a bug" beside the gear (only when the host handles it)
                 if (ReportBugRequested != null)
@@ -110,10 +133,9 @@ namespace OdySee.Convert
                     var br = (bx, gy, bx + gw, gy + gh);
                     bool bugHover = Over(br);
                     if (Embedded) { if (bugHover) Quad(IntPtr.Zero, 1, bx, gy, bx + gw, gy + gh, 0, 1, 0, 1, 1, 1, 0.14f); }
-                    else Glass(bx, gy, bx + gw, gy + gh, gh / 2);
-                    if (!Embedded) Quad(IntPtr.Zero, 1, bx, gy, bx + gw, gy + gh, 0.001f, bugHover ? 1 : 0.5f, gh / 2, bugHover ? 0.2f : 0.1f, bugHover ? 0.62f : 0.11f, bugHover ? 1 : 0.14f, 1);
-                    var bt = TextTex("\uEBE8", Ts.Icon); float bih = gh * (Embedded ? 0.5f : 0.55f), biw = bih * bt.w / bt.h / _A;
-                    Txt("\uEBE8", Ts.Icon, bx + (gw - biw) / 2, gy + (gh - bih) / 2, bih, 1);
+                    float bink = Embedded ? 1 : Btn(bx, gy, bx + gw, gy + gh, gh / 2, bugHover, 1);
+                    var bt = TextTex("", Ts.Icon); float bih = gh * (Embedded ? 0.5f : 0.55f), biw = bih * bt.w / bt.h / _A;
+                    Txt("", Ts.Icon, bx + (gw - biw) / 2, gy + (gh - bih) / 2, bih, 1, 0, bink, bink, bink);
                     _bugRect = br;
                 }
             }

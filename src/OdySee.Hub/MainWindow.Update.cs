@@ -50,7 +50,7 @@ namespace OdySee.HubApp
                 TxtUpdateSub.Text = Updater.IsDevBuild
                     ? $"You have {Updater.Current}. This is a developer build: update with git, or download the release."
                     : $"You have {Updater.Current}. “Update now” downloads it ({r.Size / 1048576.0:0} MB), checks it and restarts OdySee; your settings stay.";
-                BtnUpdateNow.Content = Updater.IsDevBuild ? "Download page" : "Update now";
+                BtnUpdateNow.Content = Updater.IsDevBuild ? Lang.T("Download page") : Lang.T("Update now");
                 BannerUpdate.Visibility = Visibility.Visible;
                 Log($"update: OdySee {r.Version} is available ({r.Tag})");
             }
@@ -80,7 +80,7 @@ namespace OdySee.HubApp
             if (Updater.IsDevBuild || !Updater.CanWriteInstallDir()) { UpdateNotes_Click(sender, e); return; }
             if (_sessionRunning)
             {
-                System.Windows.MessageBox.Show(this, "A game is running in 3D. Close it first: OdySee puts the game folder back when the game ends.", "OdySee update", MessageBoxButton.OK, MessageBoxImage.Information);
+                System.Windows.MessageBox.Show(this, Lang.T("A game is running in 3D. Close it first: OdySee puts the game folder back when the game ends."), Lang.T("OdySee update"), MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             _updating = true; BtnUpdateNow.IsEnabled = false;

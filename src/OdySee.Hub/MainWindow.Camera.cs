@@ -28,13 +28,13 @@ namespace OdySee.HubApp
             bool sharedExists = SrTrackerCamera.IsAvailable(out string sharedWhy);
             bool shared = sharedExists && SrTrackerCamera.IsLive();
             if (shared) _cams.Insert(0, SrTrackerCamera.Info);
-            else if (sharedExists) { _cams.Add(SrTrackerCamera.Info); sharedWhy = "eye tracker idle: its frames flow only while 3D runs"; }
+            else if (sharedExists) { _cams.Add(SrTrackerCamera.Info); sharedWhy = Lang.T("eye tracker idle: its frames flow only while 3D runs"); }
             CmbCamera.ItemsSource = _cams.Select(c => c.ToString()).ToList();
             CmbCamera.SelectedIndex = _cams.Count > 0 ? 0 : -1;
-            TxtCamInfo.Text = _cams.Count == 0 ? "no cameras found"
-                : shared ? "Eye tracker frames available: the camera works while 3D and eye tracking stay on"
-                : _cams.Any(c => c.IsOdysseyTracker) ? "Odyssey tracking camera found (" + sharedWhy + ")"
-                : "Odyssey camera not found (monitor USB not connected?)";
+            TxtCamInfo.Text = _cams.Count == 0 ? Lang.T("no cameras found")
+                : shared ? Lang.T("Eye tracker frames available: the camera works while 3D and eye tracking stay on")
+                : _cams.Any(c => c.IsOdysseyTracker) ? Lang.T("Odyssey tracking camera found (") + sharedWhy + ")"
+                : Lang.T("Odyssey camera not found (monitor USB not connected?)");
         }
 
         private async void CamStart_Click(object sender, RoutedEventArgs e)

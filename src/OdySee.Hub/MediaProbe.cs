@@ -38,7 +38,8 @@ namespace OdySee.HubApp
                 Marshal.ReleaseComObject(ps);
             }
             catch { }
-            var f = VideoFrame.Grab(file, 640, null, cropBars: false);   // the whole frame: both halves as they are
+            // a picture a fifth into the film (its first frames are often black, a logo or the titles), else the shell's thumbnail
+            var f = OdySee.Media.VideoFrameAt.Grab(file, 0.2, 640) ?? VideoFrame.Grab(file, 640, null, cropBars: false);   // the whole frame: both halves as they are
             if (f != null) r.Format3D = Detect3D(f.Value.bgra, f.Value.w, f.Value.h, r.Width > 0 && r.Height > 0 ? r.Width / (double)r.Height : 0);
             return r;
         }

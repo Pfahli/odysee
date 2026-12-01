@@ -54,21 +54,21 @@ namespace OdySee.HubApp
         {
             var l = new List<(bool?, string, string)>();
             bool ody = OdysseyConnected();
-            l.Add((ody, "Samsung Odyssey 3D monitor", ody ? "Connected over DisplayPort / HDMI" : "Not found: connect the Odyssey 3D (G90XF) over DisplayPort or HDMI"));
+            l.Add((ody, Lang.T("Samsung Odyssey 3D monitor"), ody ? Lang.T("Connected over DisplayPort / HDMI") : Lang.T("Not found: connect the Odyssey 3D (G90XF) over DisplayPort or HDMI")));
             var usb = OdySee.Displays.OdysseyUsb.Connected();
-            l.Add((usb, "USB cable (eye tracking and 3D switch)", usb == true ? "Connected: the tracking camera is ready" : usb == false ? "Not connected: plug the monitor's USB-B port into the PC (no eye tracking, no 3D without it)" : "Unknown"));
+            l.Add((usb, Lang.T("USB cable (eye tracking and 3D switch)"), usb == true ? Lang.T("Connected: the tracking camera is ready") : usb == false ? Lang.T("Not connected: plug the monitor's USB-B port into the PC (no eye tracking, no 3D without it)") : Lang.T("Unknown")));
             bool hub = OdySee.Proxy.HubInstallation.HubDir != null, sr = OdySee.Proxy.HubInstallation.SrPlatformInstalled;
-            l.Add((hub && sr, "Samsung Odyssey 3D Hub (LeiaSR runtime)", hub && sr ? "Installed" : "Missing: install Samsung's free Odyssey 3D Hub from the Microsoft Store, then restart"));
+            l.Add((hub && sr, Lang.T("Samsung Odyssey 3D Hub (LeiaSR runtime)"), hub && sr ? Lang.T("Installed") : Lang.T("Missing: install Samsung's free Odyssey 3D Hub from the Microsoft Store, then restart")));
             string gpu = GraphicsCardName();
-            l.Add((gpu != null, "Graphics card", gpu ?? "Unknown"));
+            l.Add((gpu != null, Lang.T("Graphics card"), gpu ?? Lang.T("Unknown")));
             bool uhd = PrimaryIsUhd() == true;
-            l.Add((uhd, "Display mode", uhd ? "3840 × 2160 on the primary display" : "Set the Odyssey to 3840 × 2160 (primary display) for 3D"));
+            l.Add((uhd, Lang.T("Display mode"), uhd ? Lang.T("3840 × 2160 on the primary display") : Lang.T("Set the Odyssey to 3840 × 2160 (primary display) for 3D")));
             var pad = new OdySee.Convert.Gamepad(); pad.Poll();
-            l.Add((pad.Connected ? true : null, "Game controller", pad.Connected ? "Connected (use it in the 3D libraries)" : "None (optional: an Xbox controller works in the 3D libraries)"));
+            l.Add((pad.Connected ? true : null, Lang.T("Game controller"), pad.Connected ? Lang.T("Connected (use it in the 3D libraries)") : Lang.T("None (optional: an Xbox controller works in the 3D libraries)")));
             bool glasses = false; string gname = null; try { glasses = OdySee.Glasses.XrealAir.IsPresent(out gname); } catch { }
-            l.Add((glasses ? true : null, "AR glasses", glasses ? gname + " connected" : "None (optional)"));
+            l.Add((glasses ? true : null, Lang.T("AR glasses"), glasses ? gname + Lang.T(" connected") : Lang.T("None (optional)")));
             bool disc = DriveInfo.GetDrives().Any(d => d.DriveType == DriveType.CDRom);
-            l.Add((disc ? true : null, "Disc drive", disc ? "Found: Blu-rays and DVDs show on the start page" : "None (optional)"));
+            l.Add((disc ? true : null, Lang.T("Disc drive"), disc ? Lang.T("Found: Blu-rays and DVDs show on the start page") : Lang.T("None (optional)")));
             return l;
         }
 
@@ -143,7 +143,7 @@ namespace OdySee.HubApp
             await Dispatcher.InvokeAsync(async () => await ShowWorldPreviewAsync(w)).Task.Unwrap();
             report(null, 1, true);
             await Dispatcher.InvokeAsync(SetupFinished);
-            Log("setup done: " + string.Join(", ", new[] { c.Movies ? "movies" : null, c.Games ? "games" : null, c.Convert ? "2D → 3D" : null, c.Glasses ? "AR glasses" : null }.Where(x => x != null)));
+            Log("setup done: " + string.Join(", ", new[] { c.Movies ? "movies" : null, c.Games ? "games" : null, c.Convert ? "3D Conversion" : null, c.Glasses ? "AR glasses" : null }.Where(x => x != null)));
         }
     }
 }

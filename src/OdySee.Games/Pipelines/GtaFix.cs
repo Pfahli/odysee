@@ -40,7 +40,7 @@ namespace OdySee.Games.Pipelines
             ini = Regex.Replace(ini, @"(?m)^(\s*)launch\s*=", "$1;launch =");
             ini = Regex.Replace(ini, @"(?m)^(\s*)calls\s*=\s*0", "${1}calls=1");   // Geo-11's log (d3d11_log.txt): what loaded, what asked for Direct3D 12
             j.WriteText(Path.Combine(gameDir, "d3dx.ini"), ini);
-            log("GTA V: 3DJ's fix with Acer's SpatialLabs geo-11 (it weaves for the SR display itself), loaded by the 3DMigoto Loader");
+            log("GTA V: 3DJ's fix with Acer's SpatialLabs geo-11 (it shows 3D on the Odyssey itself), loaded by the 3DMigoto Loader");
             return Path.Combine(gameDir, "3DMigoto Loader.exe");
         }
 

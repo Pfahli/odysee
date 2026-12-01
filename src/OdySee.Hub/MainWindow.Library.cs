@@ -28,7 +28,7 @@ namespace OdySee.HubApp
 
         private void LibAddFolder_Click(object sender, RoutedEventArgs e)
         {
-            var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Add a folder with films or series" };
+            var dlg = new Microsoft.Win32.OpenFolderDialog { Title = Lang.T("Add a folder with films or series") };
             if (dlg.ShowDialog(this) != true) return;
             if (!_cfg.LibraryFolders.Contains(dlg.FolderName, StringComparer.OrdinalIgnoreCase)) { _cfg.LibraryFolders.Add(dlg.FolderName); _cfg.Save(); }
             LibraryRefresh();
@@ -41,6 +41,14 @@ namespace OdySee.HubApp
         }
 
         private void TmdbKey_Changed(object sender, RoutedEventArgs e) { _cfg.TmdbApiKey = TxtTmdbKey.Password.Trim(); _cfg.Save(); }
+
+        private void SgdbKey_Changed(object sender, RoutedEventArgs e)
+        {
+            string k = TxtSgdbKey.Password.Trim();
+            if (k == (_cfg.SteamGridDbApiKey ?? "")) return;
+            _cfg.SteamGridDbApiKey = k; _cfg.Save(); SteamGridDb.ApiKey = k;
+            if (k.Length > 0) Dispatcher.BeginInvoke(new Action(ReloadGameArt));   // games without pictures may get some now
+        }
 
         // ---------------------------------------------------------------- UI language (Tools page; applies after a restart)
         private bool _langInit;
@@ -73,7 +81,7 @@ namespace OdySee.HubApp
             {
                 var folders = _cfg.LibraryFolders.ToList();
                 int n = await Task.Run(() => _lib.Scan(folders));
-                TxtLibStatus.Text = n + " videos found";
+                TxtLibStatus.Text = n + Lang.T(" videos found");
                 ShowLibraryGrid();
                 if (!string.IsNullOrWhiteSpace(_cfg.TmdbApiKey))
                 {
@@ -81,7 +89,7 @@ namespace OdySee.HubApp
                     await Task.Run(() => _lib.MatchAsync(_cfg.TmdbApiKey, prog, _libCts.Token, detail));
                     TxtLibStatus.Text = $"{_lib.Entries.Count} videos · {_lib.Entries.Count(x => x.TmdbId != 0)} matched on TMDB";
                 }
-                else { _lib.Save(); TxtLibStatus.Text = n + " videos · add a TMDB API key under Tools → Online services for posters and summaries"; }
+                else { _lib.Save(); TxtLibStatus.Text = n + Lang.T(" videos · add a TMDB API key under Settings → Online services for posters and summaries"); }
                 Log("library: " + TxtLibStatus.Text);
             }
             catch (OperationCanceledException) { TxtLibStatus.Text = Lang.T("Stopped"); _lib.Save(); }
@@ -142,16 +150,19 @@ namespace OdySee.HubApp
         }
 
         private volatile bool _libProbed;
+        /// <summary>2: the 3D layout is read from a picture 20 % into the film (1: the shell thumbnail, often from the first seconds).</summary>
+        private const int ProbeVersion = 2;
 
         /// <summary>Size, length and 3D layout of a file, once (kept in the library); the 3D layout from the name wins over the picture.</summary>
         private void ProbeEntry(MediaLibrary.Entry e)
         {
-            if (e.Probed != default || e.File == null || !File.Exists(e.File)) return;
+            if (e.Probed != default && e.ProbeVersion >= ProbeVersion || e.File == null || !File.Exists(e.File)) return;
+            if (e.FormatSource == "picture") { e.Format = null; e.FormatSource = null; }   // looked at again with the new picture (a name still wins)
             var p = MediaProbe.Probe(e.File);
             e.Width = p.Width; e.Height = p.Height; e.Seconds = p.Seconds;
             if (e.Format == null && !string.IsNullOrEmpty(p.Format3D)) { e.Format = p.Format3D; e.FormatSource = "picture"; }
             else if (e.Format != null && e.FormatSource == null) e.FormatSource = "name";
-            e.Probed = DateTime.Now;
+            e.Probed = DateTime.Now; e.ProbeVersion = ProbeVersion;
             _libProbed = true;
         }
 
@@ -159,7 +170,7 @@ namespace OdySee.HubApp
         private static List<string> Tags(MediaLibrary.Entry e)
         {
             var t = new List<string>();
-            if (WebVideo.IsLink(e.File)) t.Add("Web video · " + WebVideo.HostName(e.File));
+            if (WebVideo.IsLink(e.File)) t.Add(Lang.T("Web video") + " · " + WebVideo.HostName(e.File));
             bool fullSbs = e.Format == "SBS" && e.Height > 0 && e.Width / (double)e.Height > 3, fullTb = e.Format == "TB" && e.Width > 0 && e.Height / (double)e.Width > 0.9;
             if (e.Format != null) t.Add(e.Format == "SBS" ? (fullSbs ? "3D Full SBS" : "3D Half SBS") : (fullTb ? "3D Full TB" : "3D Half TB"));
             int eyeW = fullSbs ? e.Width / 2 : e.Width, eyeH = fullTb ? e.Height / 2 : e.Height, m = Math.Max(eyeW, eyeH);
@@ -237,7 +248,7 @@ namespace OdySee.HubApp
             _libView = view;
             view.Start();
             HandMediaStart(opt.Monitor, "library");
-            TxtLibStatus.Text = Lang.T("Library open on ") + (opt.Monitor ?? "the main screen") + (opt.SrWeave ? " (3D)" : "");
+            TxtLibStatus.Text = Lang.T("Library open on ") + (opt.Monitor ?? Lang.T("the main screen")) + (opt.SrWeave ? " (3D)" : "");
             Log("library: open, " + opt.Rows.Sum(r => r.Items.Count) + " tiles in " + opt.Rows.Count + " rows");
         }
 
@@ -260,6 +271,12 @@ namespace OdySee.HubApp
         /// <summary>Called when playback ends: back to the 3D library if the film was started there.</summary>
         private void ReturnToLibrary()
         {
+            if (_embedReturnPage is string page)
+            {
+                // started from the window view (home, Movies, Games): back to that page, unless another film has started meanwhile
+                _embedReturnPage = null;
+                Dispatcher.BeginInvoke(new Action(() => { if (_playerConv == null && _libView == null && CurrentNavPage() == "PagePlayer") NavigateTo(page); /* not after going to another page meanwhile */ }), System.Windows.Threading.DispatcherPriority.Background);
+            }
             if (!_libReturn) return;
             _libReturn = false;
             Dispatcher.BeginInvoke(new Action(() => LibOpen3D_Click(null, null)), System.Windows.Threading.DispatcherPriority.Background);

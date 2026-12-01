@@ -59,6 +59,42 @@ namespace OdySee.Games.Pipelines
             catch { return new(); }
         }
 
+        /// <summary>
+        /// The Sodium version (Modrinth version_number) a StereoCraft release works with, where the newest Sodium does not.
+        /// StereoCraft 0.3.0 hooks UniformBufferManager.update(ChunkRenderMatrices, FogParameters); Sodium 0.9.3-beta.2 and later
+        /// added a CameraTransform parameter, and entering a world then crashes (mixin apply fails, then a NullPointerException).
+        /// </summary>
+        public static string SodiumFor(string stereoCraft, string mc) => (stereoCraft, mc) switch
+        {
+            ("0.3.0", "26.3") => "mc26.3-0.9.3-beta.1-fabric",
+            _ => null,
+        };
+
+        /// <summary>The installed StereoCraft version from its jar name (stereoscopic-fabric-26.3-0.3.0.jar → 0.3.0), or null.</summary>
+        public static string InstalledStereoVersion()
+        {
+            try
+            {
+                if (!Directory.Exists(ModsDir)) return null;
+                var jar = Directory.GetFiles(ModsDir, "stereoscopic-*.jar").Select(Path.GetFileNameWithoutExtension).FirstOrDefault();
+                return jar?[(jar.LastIndexOf('-') + 1)..];
+            }
+            catch { return null; }
+        }
+
+        /// <summary>True when the mods folder holds a Sodium newer than the one the installed StereoCraft works with.</summary>
+        public static bool SodiumMismatch(string mc)
+        {
+            try
+            {
+                string want = SodiumFor(InstalledStereoVersion(), mc);
+                if (want == null || !Directory.Exists(ModsDir)) return false;
+                string core = want.Replace("mc" + mc + "-", "").Replace("-fabric", "");   // 0.9.3-beta.1
+                return Directory.GetFiles(ModsDir, "sodium-*.jar").Any(f => !Path.GetFileName(f).Contains(core + "+", StringComparison.OrdinalIgnoreCase));
+            }
+            catch { return false; }
+        }
+
         /// <summary>The Minecraft version of a Fabric Loader version id (fabric-loader-0.20.1-26.3 → 26.3).</summary>
         public static string GameVersionOf(string fabricId) => fabricId?[(fabricId.LastIndexOf('-') + 1)..];
 
@@ -75,11 +111,20 @@ namespace OdySee.Games.Pipelines
             http.DefaultRequestHeaders.UserAgent.ParseAdd("OdySee-Hub");
             Directory.CreateDirectory(ModsDir);
             var got = new List<string>();
+            string stereoVersion = null;
             foreach (var (slug, prefix) in new[] { ("stereocraft-stereoscopic-3d", "stereoscopic-"), ("sodium", "sodium-") })
             {
                 string q = "https://api.modrinth.com/v2/project/" + slug + "/version?loaders=" + Uri.EscapeDataString("[\"fabric\"]") + "&game_versions=" + Uri.EscapeDataString("[\"" + mc + "\"]");
                 using var doc = System.Text.Json.JsonDocument.Parse(await http.GetStringAsync(q));
-                var ver = doc.RootElement.EnumerateArray().FirstOrDefault();
+                var all = doc.RootElement.EnumerateArray().ToList();
+                static string Num(System.Text.Json.JsonElement v) => v.TryGetProperty("version_number", out var n) ? n.GetString() : null;
+                static bool Release(System.Text.Json.JsonElement v) => v.TryGetProperty("version_type", out var t) && t.GetString() == "release";
+                System.Text.Json.JsonElement ver;
+                if (slug == "sodium" && SodiumFor(stereoVersion, mc) is string pin && all.FirstOrDefault(v => Num(v) == pin) is { ValueKind: System.Text.Json.JsonValueKind.Object } pinned)
+                    ver = pinned;   // the Sodium this StereoCraft was built against (a newer one breaks its mixins)
+                else
+                    ver = all.FirstOrDefault(Release) is { ValueKind: System.Text.Json.JsonValueKind.Object } rel ? rel : all.FirstOrDefault();   // a release before betas
+                if (slug == "stereocraft-stereoscopic-3d" && ver.ValueKind == System.Text.Json.JsonValueKind.Object) stereoVersion = Num(ver);
                 if (ver.ValueKind == System.Text.Json.JsonValueKind.Undefined) return slug + " has no version for Minecraft " + mc + " yet.";
                 var file = ver.GetProperty("files").EnumerateArray().OrderByDescending(f => f.TryGetProperty("primary", out var p) && p.GetBoolean()).First();
                 string name = file.GetProperty("filename").GetString(), url = file.GetProperty("url").GetString();
@@ -200,13 +245,15 @@ namespace OdySee.Games.Pipelines
     public sealed class NativeSbsPipeline : IStereoPipeline
     {
         public StereoModeType Type => StereoModeType.NativeSbs;
-        public string Description => "The game renders side by side itself (Minecraft: StereoCraft); OdySee weaves it for the SR display";
+        public string Description => "The game draws left | right itself (Minecraft: StereoCraft); OdySee shows it in 3D on the Odyssey";
 
         public List<string> Check(PipelineContext c)
         {
             var p = new List<string>();
             if (!MinecraftStereo.IsMinecraftJava(c.Game, c.GameExe)) p.Add("Side by side from the game itself is set up for Minecraft: Java Edition only");
             else if (!MinecraftStereo.IsSetUp) p.Add("The \"" + MinecraftStereo.ProfileName + "\" Minecraft profile with StereoCraft is not set up");
+            else if (MinecraftStereo.SodiumMismatch(MinecraftStereo.GameVersionOf(MinecraftStereo.FabricVersions().FirstOrDefault())))
+                p.Add("The Sodium mod is too new for StereoCraft: Minecraft crashes when a world loads. Open the setup guide and download the mods again");
             if (c.SrRuntime == null) p.Add("No LeiaSR runtime found (install Samsung's Odyssey 3D Hub)");
             return p;
         }
@@ -214,7 +261,7 @@ namespace OdySee.Games.Pipelines
         public InstallJournal Prepare(PipelineContext c)
         {
             MinecraftStereo.EnsureSbsHalf(c.Log);
-            c.Log("Minecraft: in the launcher choose \"" + MinecraftStereo.ProfileName + "\" (Installationen) and Spielen; OdySee weaves the side-by-side picture as soon as it is up");
+            c.Log("Minecraft: in the launcher choose \"" + MinecraftStereo.ProfileName + "\" (Installationen) and Spielen; OdySee shows it in 3D as soon as it is up");
             return null;   // nothing goes into a game folder
         }
 

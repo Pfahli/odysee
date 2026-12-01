@@ -39,7 +39,7 @@ namespace OdySee.HubApp
             root.Children.Add(head);
             root.Children.Add(new TextBlock
             {
-                Text = Lang.T("Without the monitor's USB upstream cable there is no eye tracking: the picture is not woven and the screen does not switch to 3D (you would only see two pictures side by side)."),
+                Text = Lang.T("Without the monitor's USB upstream cable there is no eye tracking: the screen cannot show 3D (you would only see two pictures side by side)."),
                 Style = Res("Hint") as Style, TextWrapping = TextWrapping.Wrap,
             });
             root.Children.Add(new TextBlock

@@ -21,7 +21,7 @@ namespace OdySee.HubApp
 
         private void SubLoad_Click(object sender, RoutedEventArgs e)
         {
-            var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Subtitles|*.srt;*.vtt|All files|*.*", Title = "Open a subtitle file" };
+            var dlg = new Microsoft.Win32.OpenFileDialog { Filter = Lang.T("Subtitles|*.srt;*.vtt|All files|*.*"), Title = Lang.T("Open a subtitle file") };
             if (_playerFile != null && File.Exists(_playerFile)) dlg.InitialDirectory = Path.GetDirectoryName(_playerFile);
             if (dlg.ShowDialog(this) == true) UseSubtitles(dlg.FileName, "loaded");
         }
@@ -103,7 +103,7 @@ namespace OdySee.HubApp
         private async void SubDownload_Click(object sender, RoutedEventArgs e)
         {
             if (_playerFile == null) { TxtSubStatus.Text = Lang.T("Play a video first, then download its subtitles."); return; }
-            if (string.IsNullOrWhiteSpace(_cfg.OpenSubtitlesApiKey)) { TxtSubStatus.Text = Lang.T("Enter your OpenSubtitles API key under Tools → Online services (free at opensubtitles.com)."); return; }
+            if (string.IsNullOrWhiteSpace(_cfg.OpenSubtitlesApiKey)) { TxtSubStatus.Text = Lang.T("Enter your OpenSubtitles API key under Settings → Online services (free at opensubtitles.com)."); return; }
             BtnSubDownload.IsEnabled = false; TxtSubStatus.Text = Lang.T("Searching OpenSubtitles …");
             try
             {
@@ -137,14 +137,14 @@ namespace OdySee.HubApp
                 _playerTimer.Tick += (_, __) => PlayerTick();
                 _playerTimer.Start();
                 SldPlayerVolume.Value = _cfg.PlayerVolume;
-                ShowPlayerDepth();
                 ChkHandMedia.IsChecked = _cfg.HandControlMedia;
                 TxtSubLangs.Text = _cfg.SubtitleLanguages ?? "en"; ChkSubAuto.IsChecked = _cfg.SubtitlesAuto; TxtOpenSubsKey.Password = _cfg.OpenSubtitlesApiKey ?? "";
                 foreach (System.Windows.Controls.ComboBoxItem it in CmbYtCookies.Items) if ((it.Tag as string ?? "") == (_cfg.YtCookiesBrowser ?? "")) CmbYtCookies.SelectedItem = it;
             }
             ConvRefresh(); // model list, monitors (shared with 2D → 3D)
-            var outs = new List<string> { "Window (full screen: button, F or double-click)" };
-            outs.AddRange(_convMonitors.Select(m => "Full screen · " + m.Replace(@"\\.\", "")));
+            ShowPlayerDepth();   // after ConvRefresh: the model list is only known now (it was empty on the first open)
+            var outs = new List<string> { Lang.T("Window (full screen: button, F or double-click)") };
+            outs.AddRange(_convMonitors.Select(m => Lang.T("Full screen · ") + m.Replace(@"\\.\", "")));
             int keep = Math.Max(0, CmbPlayerOutput.SelectedIndex);
             CmbPlayerOutput.ItemsSource = outs; CmbPlayerOutput.SelectedIndex = Math.Min(keep, outs.Count - 1);
 #if HAS_ONNX
@@ -167,7 +167,7 @@ namespace OdySee.HubApp
                 b.Content = sp;
                 b.Click += (s, e) => PlaySource((string)((Button)s).Tag);
                 // trash can: removes the entry from the history (the file itself is not touched)
-                var del = new Button { Style = (Style)FindResource("IconButton"), Content = "", ToolTip = "Remove from the history", Tag = f, Margin = new Thickness(6, 3, 0, 3), VerticalAlignment = VerticalAlignment.Center };
+                var del = new Button { Style = (Style)FindResource("IconButton"), Content = "", ToolTip = Lang.T("Remove from the history"), Tag = f, Margin = new Thickness(6, 3, 0, 3), VerticalAlignment = VerticalAlignment.Center };
                 del.Click += (s, e) =>
                 {
                     string key = (string)((Button)s).Tag;
@@ -184,7 +184,7 @@ namespace OdySee.HubApp
 
         private void PlayerOpen_Click(object sender, RoutedEventArgs e)
         {
-            var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Videos|*.mp4;*.mkv;*.avi;*.mov;*.wmv;*.m4v;*.webm;*.ts;*.m2ts|All files|*.*", Title = "Open a video" };
+            var dlg = new Microsoft.Win32.OpenFileDialog { Filter = Lang.T("Videos|*.mp4;*.mkv;*.avi;*.mov;*.wmv;*.m4v;*.webm;*.ts;*.m2ts|All files|*.*"), Title = Lang.T("Open a video") };
             if (dlg.ShowDialog(this) == true) PlaySource(dlg.FileName);
         }
 
@@ -223,9 +223,9 @@ namespace OdySee.HubApp
             if (!WebVideo.IsInstalled)
             {
                 var ask = MessageBox.Show(this,
-                    "YouTube and Vimeo links need yt-dlp, the open-source video link tool (Unlicense, " + WebVideo.ProjectUrl + ").\n\n" +
-                    "OdySee will download yt-dlp.exe (about 18 MB, the latest release) from\n" + WebVideo.DownloadUrl + "\ninto " + WebVideo.ToolDir + ".\n\nDownload now?",
-                    "Play web videos", MessageBoxButton.OKCancel, MessageBoxImage.Information);
+                    Lang.T("YouTube and Vimeo links need yt-dlp, the open-source video link tool (Unlicense, ") + WebVideo.ProjectUrl + ").\n\n" +
+                    Lang.T("OdySee will download yt-dlp.exe (about 18 MB, the latest release) from\n") + WebVideo.DownloadUrl + Lang.T("\ninto ") + WebVideo.ToolDir + Lang.T(".\n\nDownload now?"),
+                    Lang.T("Play web videos"), MessageBoxButton.OKCancel, MessageBoxImage.Information);
                 if (ask != MessageBoxResult.OK) return;
                 TxtPlayerInfo.Text = Lang.T("Downloading yt-dlp …");
                 try { await WebVideo.DownloadAsync(null); Log("player: yt-dlp downloaded to " + WebVideo.ToolDir); }
@@ -261,6 +261,7 @@ namespace OdySee.HubApp
             // subtitles: given (web), picked by hand before, or a file next to the video (name.srt, name.de.srt …)
             subs ??= _pendingSubs ?? (_cfg.SubtitlesAuto ? OdySee.Convert.SubtitleTrack.FindSidecar(file, SubLanguages) : null);
             _pendingSubs = null;
+            if (subs == "") subs = null;   // "" = subtitles off (chosen on the film's page)
             string name = title ?? Path.GetFileName(file);
             bool auto = RbFmtAuto.IsChecked == true;
             var input = RbFmt2D.IsChecked == true ? OdySee.Convert.StereoInput.Mono2D : RbFmtSbs.IsChecked == true ? OdySee.Convert.StereoInput.SideBySide
@@ -297,6 +298,7 @@ namespace OdySee.HubApp
             }));
             // the player's 3D button switches the Odyssey itself between 3D and 2D
             conv.ThreeDChanged += on => Dispatcher.BeginInvoke(new Action(() => { if (_playerConv == conv && ownWeave) PlayerPanel3D(on); }));
+            conv.ModeMenuRequested += () => Dispatcher.BeginInvoke(new Action(() => ShowPlayerModeMenu(conv)));
             // a file dropped onto the player window replaces the video (and keeps full screen)
             conv.MediaDropped += f => Dispatcher.BeginInvoke(new Action(() => { _playerNextFull = conv.IsFullScreen; PlaySource(f); }));
             bool woven = ownWeave || PrepareOdysseyWeave(conv, opt.OutputMonitor); // Samsung's full-screen weaver only as a fallback
@@ -322,7 +324,7 @@ namespace OdySee.HubApp
             NoteRecentlyPlayed("media:" + key);
             _cfg.Save(); RefreshRecent();
             TxtPlayerTitle.Text = name;
-            TxtPlayerInfo.Text = (detect ? "Finding out the 3D format from the picture …" : FormatText(input, model)) + WeaveText(ownWeave, woven);
+            TxtPlayerInfo.Text = (detect ? Lang.T("Finding out the 3D format from the picture …") : FormatText(input, model)) + WeaveText(ownWeave, woven);
             TxtPlayerBigIcon.Text = input == OdySee.Convert.StereoInput.Mono2D && !detect ? "\uF158" : "\uE714";
             Log($"player: {name} ({(detect ? "auto-detect" : input.ToString())})");
 #endif
@@ -331,12 +333,12 @@ namespace OdySee.HubApp
 #if HAS_ONNX
         private static string FormatText(OdySee.Convert.StereoInput input, OdySee.Convert.DepthModelInfo model) => input switch
         {
-            OdySee.Convert.StereoInput.SideBySide => "Side-by-side 3D video",
-            OdySee.Convert.StereoInput.TopBottom => "Top / bottom 3D video",
-            _ => model != null ? "2D video → 3D with " + model.Name : "2D video (no depth model)",
+            OdySee.Convert.StereoInput.SideBySide => Lang.T("Side-by-side 3D video"),
+            OdySee.Convert.StereoInput.TopBottom => Lang.T("Top / bottom 3D video"),
+            _ => model != null ? Lang.T("2D video → 3D with ") + model.Name : Lang.T("2D video (no depth model)"),
         };
 #endif
-        private static string WeaveText(bool own, bool samsung) => own ? " · glasses-free 3D (LeiaSR weaver)" : samsung ? " · glasses-free 3D (Samsung weaver)" : "";
+        private static string WeaveText(bool own, bool samsung) => own ? Lang.T(" · glasses-free 3D") : samsung ? Lang.T(" · glasses-free 3D (Samsung)") : "";
 
         private void ApplyPlayerView()
         {

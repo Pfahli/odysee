@@ -266,7 +266,7 @@ namespace OdySee.Games.Compatibility
             {
                 // Leia SR built in (OpenCiM): the game weaves itself, a wrapper would only get in its way
                 r.Layer = SupportLayer.BuiltIn; r.Source = "built in"; r.Api = "Vulkan / OpenGL";
-                r.Reason = "Leia SR built into the game: it renders both eyes and weaves for the Odyssey itself (Stereo 3D in its graphics settings)";
+                r.Reason = "Leia SR built into the game: it draws a picture for each eye and shows them in 3D on the Odyssey itself (Stereo 3D in its graphics settings)";
                 r.Alternatives.Add(SupportLayer.Ai);
                 return r;
             }
@@ -274,7 +274,7 @@ namespace OdySee.Games.Compatibility
             {
                 // no layer can be placed there anyway; reading these exes (several GB for Flight Simulator) made the scan take a minute
                 r.Layer = SupportLayer.Ai; r.Source = "detected";
-                r.Reason = "installed in the protected Xbox app folder: no in-game 3D layer can be placed next to it, the 2D → 3D converter works";
+                r.Reason = "installed in the protected Xbox app folder: no in-game 3D layer can be placed next to it, 3D Conversion works";
                 return r;
             }
 
@@ -344,7 +344,7 @@ namespace OdySee.Games.Compatibility
                 r.Alternatives.Insert(0, SupportLayer.Wiz3D);   // listed, not confirmed: the player can pick it
             r.Reason = r.Layer switch
             {
-                SupportLayer.Wiz3D => "wiz3D (" + (r.Wiz3dStatus == "profile" ? "profile for this game" : "listed as " + r.Wiz3dStatus) + "): renders both eyes and weaves for the Odyssey"
+                SupportLayer.Wiz3D => "wiz3D (" + (r.Wiz3dStatus == "profile" ? "profile for this game" : "listed as " + r.Wiz3dStatus) + "): draws a picture for each eye, shown in 3D on the Odyssey"
                     + (string.IsNullOrEmpty(r.Wiz3dNotes) ? "" : " — " + r.Wiz3dNotes.Replace("`", "")),
                 SupportLayer.Geo11 => kind switch
                 {
@@ -355,11 +355,11 @@ namespace OdySee.Games.Compatibility
                 } + (r.StoryModeOnly ? " — Story Mode only: OdySee starts it without BattlEye (GTA Online needs BattlEye)" : r.AntiCheat ? $" — {r.AntiCheatName} found: risk for online accounts" : ""),
                 SupportLayer.Ogl3d => r.Api == "OpenGL (Java)" ? "OpenGL: OGL3D wrapper (Minecraft 26: the picture stays on the loading screen, not working yet)" : "OpenGL: OGL3D wrapper",
                 SupportLayer.Vk3d => "Vulkan: VK3D wrapper (generic stereo without a game fix)",
-                SupportLayer.SbsMod => "Minecraft: the StereoCraft mod renders both eyes side by side (launcher profile \"OdySee 3D\"), OdySee weaves them for the Odyssey",
+                SupportLayer.SbsMod => "Minecraft: the StereoCraft mod renders both eyes side by side (launcher profile \"OdySee 3D\"), OdySee shows them in 3D on the Odyssey",
                 SupportLayer.Dx12_3d => "DirectX 12: DX12_3D wrapper (DLSS reaches only one eye: use FSR/XeSS)",
-                _ when sealedDir => "installed in the protected Xbox app folder: no in-game 3D layer can be placed next to it, the 2D → 3D converter works",
-                _ => r.AntiCheat && AntiCheat.BlocksDlls(r.AntiCheatName) ? $"{r.AntiCheatName} blocks DLLs in the game folder: no in-game 3D layer, the 2D → 3D converter is safe"
-                   : r.AntiCheat ? $"{r.AntiCheatName} found: no DLL wrappers, the 2D → 3D converter is safe" : "no stereo layer fits this game: the 2D → 3D converter (AI depth) works with anything",
+                _ when sealedDir => "installed in the protected Xbox app folder: no in-game 3D layer can be placed next to it, 3D Conversion works",
+                _ => r.AntiCheat && AntiCheat.BlocksDlls(r.AntiCheatName) ? $"{r.AntiCheatName} blocks DLLs in the game folder: no in-game 3D layer, 3D Conversion is safe"
+                   : r.AntiCheat ? $"{r.AntiCheatName} found: no DLL wrappers, 3D Conversion is safe" : "no stereo layer fits this game: 3D Conversion (AI depth) works with anything",
             };
             return r;
         }
@@ -382,7 +382,7 @@ namespace OdySee.Games.Compatibility
             var c = CandidateList.Find(g);
             if (c?.Method == null) return null;
             var l = FromMethod(c.Method, Geo11Setup.Kind.Unknown);
-            return new SupportInfo { Layer = l == SupportLayer.Unknown ? SupportLayer.Ai : l, Source = "community list", Api = c.Api, CommunityStatus = c.Status, Reason = l is SupportLayer.Unknown or SupportLayer.Ai ? "community list: no stereo layer named, the 2D → 3D converter works" : "community list: " + SupportInfo.Label(l) + " should give true stereo (" + (c.Api ?? c.Method) + ")" };
+            return new SupportInfo { Layer = l == SupportLayer.Unknown ? SupportLayer.Ai : l, Source = "community list", Api = c.Api, CommunityStatus = c.Status, Reason = l is SupportLayer.Unknown or SupportLayer.Ai ? "community list: no stereo layer named, 3D Conversion works" : "community list: " + SupportInfo.Label(l) + " should give true stereo (" + (c.Api ?? c.Method) + ")" };
         }
 
         private static SupportLayer FromMethod(string m, Geo11Setup.Kind kind) => (m ?? "").ToLowerInvariant() switch

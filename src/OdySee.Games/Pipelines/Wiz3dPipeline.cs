@@ -87,10 +87,16 @@ namespace OdySee.Games.Pipelines
             {
                 string before = File.ReadAllText(sx);
                 string after = GtaSettings.ForWiz3d(before, w > 0 ? w : -1, h > 0 ? h : -1, hz, a, o);
-                if (after != before) { j.WriteText(sx, after); c.Log($"GTA V: Stereo 3D option on, DirectX 11, TXAA off, full screen requested (wiz3D makes a window of it; GTA's own borderless window crashes beside wiz3D){(w > 0 ? $", {w}×{h} {hz} Hz" : "")} for this session (put back afterwards)"); }
+                if (after != before) { j.WriteText(sx, after); c.Log($"GTA V: Stereo 3D option on, DirectX 11, TXAA off, full screen requested (wiz3D makes a window of it, which OdySee makes frameless at the screen's size; GTA's own borderless window crashes beside wiz3D){(w > 0 ? $", {w}×{h} {hz} Hz" : "")} for this session (put back afterwards)"); }
             }
         }
 
-        public Process Launch(PipelineContext c) => GameRunner.StartWithSrPath(c);
+        public Process Launch(PipelineContext c)
+        {
+            var p = GameRunner.StartWithSrPath(c);
+            // wiz3D makes a framed window of GTA V's full screen, which shrinks the woven picture: frameless at the screen's size
+            if (GtaSettings.IsGtaV(c.GameExe)) WindowFit.Watch(Path.GetFileNameWithoutExtension(c.GameExe), c.Log);
+            return p;
+        }
     }
 }

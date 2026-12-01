@@ -25,7 +25,7 @@ namespace OdySee.HubApp
                 CmbPoseSource.SelectedIndex = Math.Clamp(_cfg.GlassesPoseSource, 0, 3);
                 ScreenSlider_Changed(null, null);
                 _poseTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-                _poseTimer.Tick += (_, __) => { var s = _glassPose; TxtPoseLive.Text = s == null ? "—" : s.Current.HasOrientation || s.Current.HasPosition ? s.Current.ToString() : "no data yet"; if (s != null) TxtPoseStatus.Text = s.Name + ": " + s.Status; };
+                _poseTimer.Tick += (_, __) => { var s = _glassPose; TxtPoseLive.Text = s == null ? "—" : s.Current.HasOrientation || s.Current.HasPosition ? s.Current.ToString() : Lang.T("no data yet"); if (s != null) TxtPoseStatus.Text = s.Name + ": " + s.Status; };
                 _poseTimer.Start();
             }
             GlassesRescan_Click(null, null);
@@ -34,8 +34,8 @@ namespace OdySee.HubApp
         private void GlassesRescan_Click(object sender, RoutedEventArgs e)
         {
             _glasses = GlassesCatalog.Detect();
-            TxtGlassesList.Text = _glasses.Count == 0 ? "No glasses detected. Plug them in (USB-C with DisplayPort); any SBS display can also be chosen as 2D → 3D output." : string.Join("\n", _glasses.Select(g => "● " + g + "   (" + g.Evidence + ")"));
-            TxtGlassesHint.Text = _glasses.Count == 0 ? "Supported: " + string.Join(" · ", GlassesCatalog.Models.Select(m => m.ToString())) : "3D mode: " + string.Join(" · ", _glasses.Select(g => g.Model.Vendor + ": " + g.Model.ThreeDHint).Distinct());
+            TxtGlassesList.Text = _glasses.Count == 0 ? Lang.T("No glasses detected. Plug them in (USB-C with DisplayPort); any SBS display can also be chosen as 3D Conversion output.") : string.Join("\n", _glasses.Select(g => "● " + g + "   (" + g.Evidence + ")"));
+            TxtGlassesHint.Text = _glasses.Count == 0 ? Lang.T("Supported: ") + string.Join(" · ", GlassesCatalog.Models.Select(m => m.ToString())) : Lang.T("3D mode: ") + string.Join(" · ", _glasses.Select(g => g.Model.Vendor + ": " + g.Model.ThreeDHint).Distinct());
             bool xreal = _glasses.Any(g => g.UsbImuPresent);
             BtnXreal3D.IsEnabled = BtnXreal2D.IsEnabled = xreal;
             var withFov = _glasses.FirstOrDefault()?.Model; if (withFov != null && sender != null) SldGlassesFov.Value = withFov.DiagonalFov;
@@ -85,7 +85,7 @@ namespace OdySee.HubApp
                 3 => new MouseHeadPose(),
                 _ => null,
             };
-            TxtPoseStatus.Text = _glassPose == null ? "Head sensors off." : _glassPose.Name + ": " + _glassPose.Status;
+            TxtPoseStatus.Text = _glassPose == null ? Lang.T("Head sensors off.") : _glassPose.Name + ": " + _glassPose.Status;
             ConvApplyLive();
         }
 

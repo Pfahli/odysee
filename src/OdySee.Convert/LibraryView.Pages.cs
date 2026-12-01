@@ -2,7 +2,7 @@ using OdySee.Convert.Native;
 
 namespace OdySee.Convert
 {
-    public enum PageItemKind { Header, Note, Info, Paragraph, Choice, Toggle, Slider, Buttons, Images }
+    public enum PageItemKind { Header, Note, Info, Paragraph, Choice, Toggle, Slider, Buttons, Images, Hero, Link }
 
     /// <summary>One row of a settings page in the 3D view. <see cref="Id"/> is the host's handle for the control behind it.</summary>
     public sealed class PageItem
@@ -12,6 +12,10 @@ namespace OdySee.Convert
         public string[] Options = Array.Empty<string>();
         /// <summary>Buttons with icons (Segoe Fluent Icons, one per option) are drawn as tiles: the icon above the label.</summary>
         public string[] Glyphs;
+        /// <summary>An icon (Segoe Fluent Icons) in front of the row's name or a heading; null: one is picked from the name.</summary>
+        public string Icon;
+        /// <summary>One or two sentences on what the row does, shown at the bottom of a settings page while the row is chosen.</summary>
+        public string Help;
         public int Selected = -1, Id;
         public bool On;
         public double Value, Min, Max = 1, Step;
@@ -20,7 +24,12 @@ namespace OdySee.Convert
         public string[] ImageKeys = Array.Empty<string>();
         public Func<int, (byte[] bgra, int w, int h)?> LoadImage;
         public float ImageAspect = 2f / 3;
-        internal bool Focusable => Kind is PageItemKind.Choice or PageItemKind.Toggle or PageItemKind.Slider or PageItemKind.Buttons or PageItemKind.Images;
+        /// <summary>Hero (a film's page head, see LibraryView.Hero.cs): small badges under the info line (3D, 1080p, TMDB 7.2, CC …).</summary>
+        public string[] Chips;
+        /// <summary>Hero: the line under the progress bar ("1 h 8 min left"); <see cref="Value"/> is the watched share 0..1.</summary>
+        public string Caption;
+        internal bool Focusable => Kind is PageItemKind.Choice or PageItemKind.Toggle or PageItemKind.Slider or PageItemKind.Buttons or PageItemKind.Images or PageItemKind.Hero or PageItemKind.Link;
+        internal bool HasButtons => Kind is PageItemKind.Buttons or PageItemKind.Hero;
     }
 
     /// <summary>A settings page for the 3D view: the window's page, described row by row by the host.</summary>
@@ -31,6 +40,8 @@ namespace OdySee.Convert
         public int? BackId;
         /// <summary>The row to focus when the page opens (-1: the first one that can be focused).</summary>
         public int FocusRow = -1;
+        /// <summary>Set by the host after an action: open this section's page instead (a sub-page such as Diagnostics).</summary>
+        public string OpenSection;
     }
 
     /// <summary>
@@ -56,6 +67,8 @@ namespace OdySee.Convert
         {
             if (_opt.LoadPage == null) { try { SectionRequested?.Invoke(s.Id); } catch { } return; }
             _pageItem = null; ReleaseImages();
+            if (s.IsSetting) _lastSetting = s.Id;   // the gear opens this one next time
+            _pageFollow = true; _sliderDrag = null;
             _pageId = s.Id; _page = null; _pageRow = -1; _pageSub = 0; _pageScroll = _pageScrollTarget = 0;
             string id = s.Id;
             _pageTask = Task.Run(() => _opt.LoadPage(id));
@@ -64,7 +77,7 @@ namespace OdySee.Convert
         /// <summary>Opens a section's page in the view (the host or a test; the user opens it from the menu).</summary>
         public void ShowPage(string sectionId) { var s = _opt.Sections.FirstOrDefault(x => x.Id == sectionId); if (s != null) OpenPage(s); }
 
-        private void ClosePage() { _page = null; _pageId = null; _pageTask = null; _pageItem = null; ReleaseTextCache(); ReleaseImages(); }
+        private void ClosePage() { _pageNav = false; _panelWasOpen = false; _panelLastPage = null; _page = null; _pageId = null; _pageTask = null; _pageItem = null; ReleaseTextCache(); ReleaseImages(); }
 
         private bool PageOpen => _pageId != null;
 
@@ -73,6 +86,10 @@ namespace OdySee.Convert
             if (_pageId == null) return;
             if (_pageTask != null && _pageTask.IsCompleted)
             {
+                if (_pageTask.IsCompletedSuccessfully && _pageTask.Result?.OpenSection is string go && _opt.Sections.FirstOrDefault(s => s.Id == go) is { } target)
+                {
+                    _pageTask = null; bool nav = _pageNav; OpenPage(target); _pageNav = nav; return;   // the host asked for another page
+                }
                 if (_pageTask.IsCompletedSuccessfully && _pageTask.Result != null)
                 {
                     var prev = _page;
@@ -95,11 +112,18 @@ namespace OdySee.Convert
             if (_page == null || _pageRow < 0) return;
             var it = _page.Items[_pageRow];
             if (it.Kind is PageItemKind.Choice or PageItemKind.Images) _pageSub = Math.Clamp(_pageSub < 0 ? Math.Max(0, it.Selected) : _pageSub, 0, Math.Max(0, it.Options.Length - 1));
-            else if (it.Kind == PageItemKind.Buttons) _pageSub = Math.Clamp(_pageSub, 0, Math.Max(0, it.Options.Length - 1));
+            else if (it.HasButtons) _pageSub = Math.Clamp(_pageSub, 0, Math.Max(0, it.Options.Length - 1));
         }
+
+        /// <summary>The page scrolls to keep the focused row in view (keys, controller); off after the wheel or a click.</summary>
+        private bool _pageFollow = true;
+        /// <summary>A slider being dragged with the mouse: its row and the track's ends.</summary>
+        private (int row, float x0, float x1)? _sliderDrag;
+        private double _sliderSentAt;
 
         private void PageMoveRow(int d)
         {
+            _pageFollow = true;
             if (_page == null) return;
             int i = _pageRow;
             do { i += d; } while (i >= 0 && i < _page.Items.Count && !_page.Items[i].Focusable);
@@ -115,9 +139,9 @@ namespace OdySee.Convert
             var it = _page.Items[_pageRow];
             switch (it.Kind)
             {
-                case PageItemKind.Choice when it.Options.Length > 5:    // long lists cycle in place: the value changes at once
+                case PageItemKind.Choice when CycleChoice(it):    // long lists (and, in settings, long option texts) cycle in place
                     PageApply(it, (Math.Max(0, it.Selected) + d + it.Options.Length) % it.Options.Length); break;
-                case PageItemKind.Choice: case PageItemKind.Buttons: case PageItemKind.Images:
+                case PageItemKind.Choice: case PageItemKind.Buttons: case PageItemKind.Images: case PageItemKind.Hero:
                     _pageSub = Math.Clamp(_pageSub + d, 0, Math.Max(0, it.Options.Length - 1)); break;
                 case PageItemKind.Slider:
                     double step = it.Step > 0 ? it.Step : (it.Max - it.Min) / 50;
@@ -133,18 +157,24 @@ namespace OdySee.Convert
             var it = _page.Items[_pageRow];
             switch (it.Kind)
             {
-                case PageItemKind.Choice: PageApply(it, it.Options.Length > 5 ? (Math.Max(0, it.Selected) + 1) % it.Options.Length : _pageSub); break;
+                case PageItemKind.Choice: PageApply(it, CycleChoice(it) ? (Math.Max(0, it.Selected) + 1) % it.Options.Length : _pageSub); break;
                 case PageItemKind.Toggle: PageApply(it, it.On ? 0 : 1); break;
-                case PageItemKind.Buttons: PageApply(it, _pageSub); break;
+                case PageItemKind.Buttons: case PageItemKind.Hero: PageApply(it, _pageSub); break;
                 case PageItemKind.Images: if (it.Options.Length > 0) PageApply(it, _pageSub); break;
+                case PageItemKind.Link: PageApply(it, 0); break;
             }
         }
 
-        /// <summary>Esc / B / right click: a page inside a title's page goes back, any other page closes.</summary>
+        /// <summary>
+        /// Esc / B / right click / the back arrow: a page inside a title's page goes back; a settings page returns to the settings
+        /// menu it was opened from (with that page marked); any other page closes.
+        /// </summary>
         private void PageBack()
         {
-            if (_page?.BackId is int back && _pageItem != null) PageApply(new PageItem { Kind = PageItemKind.Buttons, Id = back }, 0);
-            else ClosePage();
+            if (_page?.BackId is int back && (_pageItem != null || PanelPage && !_pageNav)) { PageApply(new PageItem { Kind = PageItemKind.Buttons, Id = back }, 0); return; }
+            if (PanelPage && !_pageNav && _opt.Sections.FirstOrDefault(s => s.Id == _pageId) is { Hidden: true, ParentId: string parent } && _opt.Sections.FirstOrDefault(s => s.Id == parent) is { } up) { OpenPage(up); return; }   // a sub-page: back to its parent
+            if (PanelPage && PanelNav && !_pageNav) { _pageNav = true; return; }   // settings: back to the list on the left
+            ClosePage();
         }
 
         /// <summary>Reads the open page again: a section's page from the window, or the title's own page.</summary>
@@ -181,11 +211,23 @@ namespace OdySee.Convert
         private bool PageKey(int vk)
         {
             if (!PageOpen) return false;
+            if (PanelPage && _pageNav)
+            {
+                switch (vk)
+                {
+                    case 0x26: NavMove(-1); break;
+                    case 0x28: NavMove(1); break;
+                    case 0x27: case 0x0D: case 0x20: _pageNav = false; break;
+                    case 0x1B: case 0x08: case 0x25: ClosePage(); break;
+                    case 0x44: case 0x4D: return false;
+                }
+                return true;
+            }
             switch (vk)
             {
                 case 0x26: PageMoveRow(-1); break;
                 case 0x28: PageMoveRow(1); break;
-                case 0x25: PageMoveSub(-1); break;
+                case 0x25: if (PanelPage && PanelNav && !LeftMovesInRow()) _pageNav = true; else PageMoveSub(-1); break;
                 case 0x27: PageMoveSub(1); break;
                 case 0x0D: case 0x20: PageActivate(); break;
                 case 0x1B: case 0x08: PageBack(); break;
@@ -201,11 +243,23 @@ namespace OdySee.Convert
         private bool PagePad(Gamepad.Action a)
         {
             if (!PageOpen) return false;
+            if (PanelPage && _pageNav)
+            {
+                switch (a)
+                {
+                    case Gamepad.Action.Up: NavMove(-1); break;
+                    case Gamepad.Action.Down: NavMove(1); break;
+                    case Gamepad.Action.Right: case Gamepad.Action.Accept: _pageNav = false; break;
+                    case Gamepad.Action.Back: case Gamepad.Action.Left: ClosePage(); break;
+                    case Gamepad.Action.Toggle3D: case Gamepad.Action.OpenMenu: return false;
+                }
+                return true;
+            }
             switch (a)
             {
                 case Gamepad.Action.Up: PageMoveRow(-1); break;
                 case Gamepad.Action.Down: PageMoveRow(1); break;
-                case Gamepad.Action.Left: PageMoveSub(-1); break;
+                case Gamepad.Action.Left: if (PanelPage && PanelNav && !LeftMovesInRow()) _pageNav = true; else PageMoveSub(-1); break;
                 case Gamepad.Action.Right: PageMoveSub(1); break;
                 case Gamepad.Action.Accept: PageActivate(); break;
                 case Gamepad.Action.Back: PageBack(); break;
@@ -224,11 +278,18 @@ namespace OdySee.Convert
             if (!PageOpen) return false;
             float u = x / (float)_outW, v = y / (float)_outH;
             if (u >= _pageBack.x0 && u <= _pageBack.x1 && v >= _pageBack.y0 && v <= _pageBack.y1) { PageBack(); return true; }
+            if (PanelPage)
+            {
+                if (u >= _pageClose.x0 && u <= _pageClose.x1 && v >= _pageClose.y0 && v <= _pageClose.y1) { ClosePage(); return true; }
+                foreach (var n in _navHits)
+                    if (u >= n.x0 && u <= n.x1 && v >= n.y0 && v <= n.y1) { _pageNav = false; if (_opt.Sections[n.idx].Id != _pageId) OpenPage(_opt.Sections[n.idx]); return true; }
+            }
             foreach (var h in _pageHits)
             {
                 if (u < h.x0 || u > h.x1 || v < h.y0 || v > h.y1) continue;
+                _pageNav = false; _pageFollow = false;
                 _pageRow = h.row; var it = _page.Items[h.row];
-                if (it.Kind == PageItemKind.Slider) PageApply(it, it.Min + (it.Max - it.Min) * Math.Clamp((u - h.x0) / (h.x1 - h.x0), 0, 1));
+                if (it.Kind == PageItemKind.Slider) { _sliderDrag = (h.row, h.x0, h.x1); _sliderSentAt = _clock.Elapsed.TotalSeconds; PageApply(it, it.Min + (it.Max - it.Min) * Math.Clamp((u - h.x0) / (h.x1 - h.x0), 0, 1)); }
                 else { _pageSub = h.sub; PageActivate(); }
                 return true;
             }
@@ -237,15 +298,29 @@ namespace OdySee.Convert
 
         private void PageHover(int x, int y)
         {
-            if (!PageOpen) return;
+            if (!PageOpen || PanelPage) return;   // settings: hover is drawn by the rows and pills themselves; the keyboard focus stays put
             float u = x / (float)_outW, v = y / (float)_outH;
-            foreach (var h in _pageHits) if (u >= h.x0 && u <= h.x1 && v >= h.y0 && v <= h.y1) { _pageRow = h.row; if (_page.Items[h.row].Kind is PageItemKind.Choice or PageItemKind.Buttons or PageItemKind.Images) _pageSub = h.sub; }
+            foreach (var h in _pageHits) if (u >= h.x0 && u <= h.x1 && v >= h.y0 && v <= h.y1) { _pageRow = h.row; if (_page.Items[h.row].Kind is PageItemKind.Choice or PageItemKind.Buttons or PageItemKind.Images or PageItemKind.Hero) _pageSub = h.sub; }
         }
 
-        private void PageWheel(int delta) { _pageScrollTarget = Math.Max(0, _pageScrollTarget - delta / 120f * 0.08f); }
+        private void PageWheel(int delta) { _pageFollow = false; _pageScrollTarget = Math.Max(0, _pageScrollTarget - delta / 120f * 0.08f); }
+
+        /// <summary>The pointer moves with the left button held on a slider: its value follows (the host hears it ~15 times a second).</summary>
+        private bool PageDrag(int x, bool down)
+        {
+            if (_sliderDrag is not { } d || _page == null || d.row >= _page.Items.Count) { _sliderDrag = null; return false; }
+            var it = _page.Items[d.row];
+            if (it.Kind != PageItemKind.Slider) { _sliderDrag = null; return false; }
+            double v = it.Min + (it.Max - it.Min) * Math.Clamp((x / (float)_outW - d.x0) / Math.Max(1e-6f, d.x1 - d.x0), 0, 1);
+            double now = _clock.Elapsed.TotalSeconds;
+            if (!down) { _sliderDrag = null; PageApply(it, v); return true; }   // let go: the last value
+            if (now - _sliderSentAt > 0.066) { _sliderSentAt = now; PageApply(it, v); }
+            else { it.Value = v; it.ValueText = null; }   // shown at once; sent with the next step
+            return true;
+        }
 
         // ---------------------------------------------------------------- text
-        private enum Ts { Title, Label, Note, Header, Option, Value, Icon, IconBig, Tab, Para }
+        private enum Ts { Title, Label, Note, Header, Option, Value, Icon, IconBig, Tab, Para, Tag }
 
         /// <summary>A cached text texture (coverage); notes wrap to two lines at <c>wrapPx</c>.</summary>
         private (IntPtr srv, int w, int h) TextTex(string s, Ts st)
@@ -264,6 +339,7 @@ namespace OdySee.Convert
                 Ts.IconBig => (60, 400, "Segoe Fluent Icons", 0, 84),
                 Ts.Tab => (36, 600, Gdi.Label, 3, 52),
                 Ts.Para => (34, 400, Gdi.Body, 0, 230),
+                Ts.Tag => (32, 500, Gdi.Label, 0, 48),
                 _ => (34, 600, Gdi.Label, 1, 52),
             };
             string text = st == Ts.Header ? s.ToUpperInvariant() : s;
@@ -299,21 +375,28 @@ namespace OdySee.Convert
         // ---------------------------------------------------------------- drawing
         private void DrawPage()
         {
+            if (PanelPage) { DrawPanelPage(); return; }
             _pageHits.Clear();
-            Quad(IntPtr.Zero, 1, -0.01f, 0, 1.01f, 1, 0, 0.78f, 0, 0.015f, 0.018f, 0.03f, 1);   // the backdrop stays faintly visible
-            Quad(IntPtr.Zero, 3, 0, 0, 0.7f, 1, 0, 0.5f, 0, 0.0f, 0.0f, 0.02f, 1, g0: 0, g1: 0.2f, g2: 1);
+            bool hero = _page != null && _page.Items.Count > 0 && _page.Items[0].Kind == PageItemKind.Hero;
+            if (hero) HeroBackground();   // a film's page: its backdrop large and bright, dark only where the text sits
+            else
+            {
+                Quad(IntPtr.Zero, 1, -0.01f, 0, 1.01f, 1, 0, 0.78f, 0, 0.015f, 0.018f, 0.03f, 1);   // the backdrop stays faintly visible
+                Quad(IntPtr.Zero, 3, 0, 0, 0.7f, 1, 0, 0.5f, 0, 0.0f, 0.0f, 0.02f, 1, g0: 0, g1: 0.2f, g2: 1);
+            }
             float x0 = TabsLeft, colW = 0.62f;
             var sec = _opt.Sections.FirstOrDefault(s => s.Id == _pageId);
             // a round back button left of the title (B / Esc do the same): one step back, or back to the library
             float bs = 0.05f, bw = bs / _A, by = 0.077f + TopInset * 0.5f;
             bool overBack = _inside && _mouseX / (float)_outW >= x0 && _mouseX / (float)_outW <= x0 + bw && _mouseY / (float)_outH >= by && _mouseY / (float)_outH <= by + bs;
-            Quad(IntPtr.Zero, 1, x0, by, x0 + bw, by + bs, 0.002f, overBack ? 1 : 0.5f, bs / 2, overBack ? 0.2f : 0.1f, overBack ? 0.62f : 0.11f, overBack ? 1 : 0.14f, 1);
-            Quad(IntPtr.Zero, 4, x0, by, x0 + bw, by + bs, 0.002f, 0.6f, bs / 2, 1, 1, 1, 0.3f, g1: 0.0015f);
-            { var at = TextTex("", Ts.Icon); float ah = bs * 0.55f, aw = ah * at.w / at.h / _A; Txt("", Ts.Icon, x0 + (bw - aw) / 2, by + (bs - ah) / 2, ah, 1, 0.002f); }
+            RoundBtn(x0, by, bs, "", overBack, 1);   // back arrow, by the convention (LibraryView.Controls.cs)
             _pageBack = (x0, by, x0 + bw, by + bs);
             float tx = x0 + bw + 0.012f;
-            if (_page?.Overline is { Length: > 0 } ov) Txt(ov, Ts.Header, tx, 0.048f + TopInset * 0.5f, 0.022f, 0.6f);
-            Txt(_page?.Title ?? sec?.Label ?? "", Ts.Title, tx, 0.072f + TopInset * 0.5f, 0.06f, 1, 0.002f);
+            if (!hero)   // the hero shows the title itself (logo or big type)
+            {
+                if (_page?.Overline is { Length: > 0 } ov) Txt(ov, Ts.Header, tx, 0.048f + TopInset * 0.5f, 0.022f, 0.6f);
+                Txt(_page?.Title ?? sec?.Label ?? "", Ts.Title, tx, 0.072f + TopInset * 0.5f, 0.06f, 1, 0.002f);
+            }
             float top0 = PageTop + TopInset * 0.5f;   // the rows start below the title, which moves down with the window bar (embedded view)
             if (_page == null) { Txt("Loading …", Ts.Note, x0, top0 + 0.02f, 0.05f, 0.6f); return; }
 
@@ -342,7 +425,7 @@ namespace OdySee.Convert
                 y += h;
             }
             // scroll hint
-            if (total > view)
+            if (total > view && !hero)
             {
                 float k = view / total, sy = top0 + (_pageScroll / total) * view;
                 Quad(IntPtr.Zero, 1, x0 + colW + 0.02f, sy, x0 + colW + 0.024f, sy + view * k, 0, 0.35f, 0.002f, 1, 1, 1, 1);
@@ -360,6 +443,7 @@ namespace OdySee.Convert
             PageItemKind.Slider => 0.11f,
             PageItemKind.Buttons => it.Glyphs != null ? 0.15f : 0.095f,
             PageItemKind.Images => ImageTileH(it) + 0.085f,
+            PageItemKind.Hero => HeroRowH,
             _ => 0.06f,
         };
 
@@ -367,7 +451,8 @@ namespace OdySee.Convert
         {
             bool focus = i == _pageRow;
             float pop = focus ? 0.003f : 0;
-            if (focus) Quad(IntPtr.Zero, 1, x0 - 0.012f, y + 0.004f, x0 + colW + 0.012f, y + h - 0.004f, 0, 0.07f * fade, 0.018f, 1, 1, 1, 1);
+            bool ownFocus = it.Kind is PageItemKind.Hero or PageItemKind.Buttons or PageItemKind.Choice;   // buttons show the focus themselves
+            if (focus && !ownFocus) Quad(IntPtr.Zero, 1, x0 - 0.012f, y + 0.004f, x0 + colW + 0.012f, y + h - 0.004f, 0, 0.07f * fade, 0.018f, 1, 1, 1, 1);   // the hero's buttons show the focus themselves
             float lx = x0, lh = 0.032f;
             switch (it.Kind)
             {
@@ -407,13 +492,20 @@ namespace OdySee.Convert
                 case PageItemKind.Images:
                     DrawImageRow(i, it, x0, y, colW, h, fade, focus);
                     break;
+                case PageItemKind.Hero:
+                    DrawHero(i, it, x0, y, h, fade, focus);
+                    break;
                 case PageItemKind.Choice when it.Options.Length > 5:
                 {
                     Txt(it.Label, Ts.Label, lx, y + 0.012f, lh, fade, pop, maxW: colW);
                     string val = it.Selected >= 0 && it.Selected < it.Options.Length ? it.Options[it.Selected] : "—";
-                    float ty = y + 0.05f;
-                    float w = Txt("‹   " + val + "   ›", Ts.Option, lx + 0.01f, ty, 0.034f, fade, pop, focus ? 0.55f : 1, focus ? 0.8f : 1, 1, colW);
-                    _pageHits.Add((i, 0, x0, ty, x0 + Math.Max(w, 0.2f), ty + 0.034f));
+                    // the value as a button by the convention (white when focused); left / right change it
+                    string vtx = "‹   " + val + "   ›";
+                    var vtt = TextTex(vtx, Ts.Option); float voh = 0.03f, vow = voh * vtt.w / vtt.h / _A, vph = 0.052f, vpy = y + 0.043f;
+                    float vpw = Math.Min(Math.Max(vow + 0.04f, 0.2f), colW);
+                    float vink = Btn(lx, vpy, lx + vpw, vpy + vph, vph / 2, focus, fade, disp: focus ? 0.002f : 0);
+                    Txt(vtx, Ts.Option, lx + (vpw - Math.Min(vow, vpw - 0.04f)) / 2, vpy + (vph - voh) / 2, voh, fade, focus ? 0.002f : 0, vink, vink, vink, vpw - 0.04f);
+                    _pageHits.Add((i, 0, lx, vpy, lx + vpw, vpy + vph));
                     break;
                 }
                 case PageItemKind.Buttons when it.Glyphs != null:
@@ -425,21 +517,16 @@ namespace OdySee.Convert
                     for (int k = 0; k < n; k++)
                     {
                         bool here = focus && k == _pageSub;
-                        float d = here ? 0.005f : 0.001f;
-                        if (here) Quad(IntPtr.Zero, 1, x, ty, x + tileW, ty + th, d, fade, 0.02f, 0.2f, 0.62f, 1, 1);
-                        else
-                        {
-                            Quad(IntPtr.Zero, 1, x, ty, x + tileW, ty + th, d, 0.16f * fade, 0.02f, 1, 1, 1, 1);
-                            Quad(IntPtr.Zero, 4, x, ty, x + tileW, ty + th, d, 0.5f * fade, 0.02f, 1, 1, 1, 0.25f, g1: 0.0015f);
-                        }
+                        float d = here ? 0.002f : 0;
+                        float ink = Btn(x, ty, x + tileW, ty + th, 0.02f, here, fade, disp: d);   // the convention: dark glass, white when focused
                         string g = k < it.Glyphs.Length ? it.Glyphs[k] : null;
                         if (!string.IsNullOrEmpty(g))
                         {
                             var gt = TextTex(g, Ts.IconBig); float gh = 0.045f, gw = gh * gt.w / gt.h / _A;
-                            Txt(g, Ts.IconBig, x + (tileW - gw) / 2, ty + 0.02f, gh, fade, d);
+                            Txt(g, Ts.IconBig, x + (tileW - gw) / 2, ty + 0.02f, gh, fade, d, ink, ink, ink);
                         }
                         var tt = TextTex(it.Options[k], Ts.Option); float oh = 0.026f, ow = Math.Min(oh * tt.w / tt.h / _A, tileW - 0.014f);
-                        Txt(it.Options[k], Ts.Option, x + (tileW - ow) / 2, ty + th - oh - 0.018f, oh, fade, d, 1, 1, 1, tileW - 0.014f);
+                        Txt(it.Options[k], Ts.Option, x + (tileW - ow) / 2, ty + th - oh - 0.018f, oh, fade, d, ink, ink, ink, tileW - 0.014f);
                         _pageHits.Add((i, k, x, ty, x + tileW, ty + th));
                         x += tileW + gap;
                     }
@@ -461,17 +548,11 @@ namespace OdySee.Convert
                         float oh = 0.03f, ow = oh * tt.w / tt.h / _A, w = choice ? tileW : ow + 0.04f;
                         if (!choice && x + w > x0 + colW + 0.001f && k > 0) break;   // no room left in the row
                         bool sel = choice && k == it.Selected, here = focus && k == _pageSub;
-                        float d = here ? 0.004f : sel ? 0.002f : 0;
-                        float rad = choice ? 0.016f : th / 2;
-                        if (sel || (here && !choice)) Quad(IntPtr.Zero, 1, x, ty, x + w, ty + th, d, fade, rad, 0.2f, 0.62f, 1, 1);   // chosen option / focused button: accent
-                        else
-                        {
-                            Quad(IntPtr.Zero, 1, x, ty, x + w, ty + th, d, (here ? 0.28f : 0.16f) * fade, rad, 1, 1, 1, 1);
-                            Quad(IntPtr.Zero, 4, x, ty, x + w, ty + th, d, 0.5f * fade, rad, 1, 1, 1, 0.25f, g1: 0.0015f);   // a fine border: glass
-                        }
-                        if (here) Quad(IntPtr.Zero, 4, x, ty, x + w, ty + th, d, fade, rad, 1, 1, 1, 0.95f, g1: 0.003f);
+                        float d = here ? 0.002f : 0;
+                        // the convention (LibraryView.Controls.cs): chosen or focused = white, focus on the chosen one = ringed
+                        float ink = Btn(x, ty, x + w, ty + th, th / 2, sel || here, fade, ring: sel && here, disp: d);
                         float tx = x + Math.Max(0.008f, (w - Math.Min(ow, w - 0.016f)) / 2);
-                        Txt(o, Ts.Option, tx, ty + (th - oh) / 2, oh, fade, d, 1, 1, 1, w - 0.016f);
+                        Txt(o, Ts.Option, tx, ty + (th - oh) / 2, oh, fade, d, ink, ink, ink, w - 0.016f);
                         _pageHits.Add((i, k, x, ty, x + w, ty + th));
                         x += w + gap;
                     }

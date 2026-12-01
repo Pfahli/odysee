@@ -11,8 +11,6 @@ namespace OdySee.Convert
     {
         private const int ShowW = 1600, ShowH = 300, ChipW = 1400, ChipH = 64, ChipPad = 22, ChipGap = 16;
         private IntPtr _showTex, _showSrv, _chipTex, _chipSrv, _clockTex, _clockSrv, _playSrv;
-        private readonly List<(int x0, int x1)> _chips = new();
-        private int _chipTotal;
         private string _clockText;
 
         private void EnsureShowcase()
@@ -48,24 +46,7 @@ namespace OdySee.Convert
                 Gdi.Delete(title); Gdi.Delete(body);
             });
             fixed (byte* p = px) D3D.UpdateSubresource(_ctx, _showTex, p, ShowW * 4);
-            var parts = (it.Meta ?? "").Split('·', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(s => s.Length > 0).Take(6).ToList();
-            _chips.Clear();
-            var cpx = Gdi.Render(ChipW, ChipH, dc =>
-            {
-                var f = Gdi.Font(30, 600, Gdi.Label); Gdi.Select(dc, f); Gdi.Tracking(dc, 2);
-                int x = 0;
-                foreach (var s in parts)
-                {
-                    string u = s.ToUpperInvariant();
-                    int w = Gdi.Measure(dc, u) + u.Length * 2 + ChipPad * 2;   // + letter spacing (not in the measured width)
-                    if (x + w > ChipW) break;
-                    Gdi.Text(dc, u, x + ChipPad, 0, w, ChipH, 0x4 | 0x20);
-                    _chips.Add((x, x + w)); x += w + ChipGap;
-                }
-                _chipTotal = Math.Max(0, x - ChipGap);
-                Gdi.Delete(f);
-            });
-            fixed (byte* p = cpx) D3D.UpdateSubresource(_ctx, _chipTex, p, ChipW * 4);
+            // the tags are drawn with DrawTags (LibraryView.Tags.cs), from _heroTags
         }
 
         private void UpdateClock()
@@ -108,7 +89,7 @@ namespace OdySee.Convert
             // logo (or the title as text), the short text under it
             float textTop;
             float sw = 0.44f, spx = sw * A / ShowW;                         // show texture: screen height per pixel
-            const float ly1 = 0.50f, LogoDisp = 0.006f;                    // logo bottom; the logo floats clearly in front of the art
+            const float ly1 = 0.50f, LogoDisp = 0;                         // logo bottom; the logo sits on the screen plane (in front it ghosted)
             if (f != null && f.LogoSrv != IntPtr.Zero)
             {
                 float la = f.LogoW / (float)Math.Max(1, f.LogoH);
@@ -130,12 +111,12 @@ namespace OdySee.Convert
             Quad(IntPtr.Zero, 1, Margin, by, Margin + bw, by + bh, 0.002f, 0.95f, bh / 2, 0.96f, 0.96f, 0.96f, 1);
             Quad(_playSrv, 2, Margin, by, Margin + bw, by + bh, 0.002f, 1, 0, 0.06f, 0.06f, 0.08f, 1);
             if (collect && f != null) _hits.Add((f, _fr, _fi, Margin, by, Margin + bw, by + bh));
-            if (_chips.Count > 0)
+            if (_heroTags.Count > 0)
             {
-                float chh = 0.046f, cpx = chh / ChipH / A;                   // chip texture: screen width per pixel
-                float cx0 = 1 - Margin - _chipTotal * cpx, cy = by + (bh - chh) / 2;
-                foreach (var (x0, x1) in _chips) Quad(IntPtr.Zero, 1, cx0 + x0 * cpx, cy, cx0 + x1 * cpx, cy + chh, 0.001f, 0.75f, 0.01f, 0.03f, 0.03f, 0.05f, 1);
-                Quad(_chipSrv, 2, cx0, cy, cx0 + ChipW * cpx, cy + chh, 0.001f, _heroFade, 0, 1, 1, 1, 1);
+                // the tags at the right of the play button's line, in the same look as everywhere (icons, SteamDB meter, store icon)
+                float chh = 0.046f, room = 1 - Margin - (Margin + bw + 0.04f);
+                float tw = MeasureTags(_heroTags, chh, room);
+                DrawTags(_heroTags, 1 - Margin - tw, by + (bh - chh) / 2, chh, _heroFade, room, 0.001f);
             }
 
             // the row: box art (2:3) along the bottom; the focused cover is bigger and stands in front of the others

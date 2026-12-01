@@ -34,7 +34,7 @@ namespace OdySee.Games.Pipelines
     public sealed class BuiltInPipeline : IStereoPipeline
     {
         public StereoModeType Type => StereoModeType.BuiltIn;
-        public string Description => "The game has Leia SR built in and weaves for the SR display itself";
+        public string Description => "The game has Leia SR built in and shows 3D on the Odyssey itself";
 
         public List<string> Check(PipelineContext c)
         {
@@ -47,7 +47,7 @@ namespace OdySee.Games.Pipelines
         public InstallJournal Prepare(PipelineContext c)
         {
             if (BuiltInStereo.Supports(c.Game, c.GameExe) && BuiltInStereo.OpenCimStereoMode() == 0)
-                c.Log("OpenCiM: Stereo 3D is off in its settings; turn it on in Settings > Graphics, OpenCiM then weaves for the Odyssey itself");
+                c.Log("OpenCiM: Stereo 3D is off in its settings; turn it on in Settings > Graphics, OpenCiM then shows 3D on the Odyssey itself");
             return null;   // nothing goes into the game folder
         }
 

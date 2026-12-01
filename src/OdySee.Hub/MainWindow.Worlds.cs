@@ -49,7 +49,11 @@ namespace OdySee.HubApp
         }
         internal void ApplyLibDepth(OdySee.Convert.LibraryOptions o) { o.Depth = (float)_cfg.LibraryDepth; o.Convergence = (float)_cfg.LibraryConvergence; }
 
-        private void LibHead_Click(object sender, RoutedEventArgs e) { _cfg.LibraryHeadTracking = ChkLibHead.IsChecked == true; _cfg.Save(); }
+        private void LibHead_Click(object sender, RoutedEventArgs e)
+        {
+            _cfg.LibraryHeadTracking = ChkLibHead.IsChecked == true; _cfg.Save();
+            foreach (var o in new[] { _v3?.Opt, _embedV?.Opt }) if (o != null) o.HeadTracking = _cfg.LibraryHeadTracking;   // the running views follow at once
+        }
         /// <summary>Autoplay background on / off; the running views follow at once.</summary>
         private void UiSounds_Click(object sender, RoutedEventArgs e)
         {
@@ -64,7 +68,12 @@ namespace OdySee.HubApp
             foreach (var o in new[] { _v3?.Opt, _embedV?.Opt }) if (o != null) o.BackgroundClips = _cfg.LibraryAutoplay;
         }
 
-        private void LibBack3D_Click(object sender, RoutedEventArgs e) { _cfg.LibraryBackdrop3D = ChkLibBack3D.IsChecked == true; _cfg.Save(); }
+        private void LibBack3D_Click(object sender, RoutedEventArgs e)
+        {
+            _cfg.LibraryBackdrop3D = ChkLibBack3D.IsChecked == true; _cfg.Save();
+            if (_cfg.LibraryBackdrop3D) _backDepth ??= OdySee.Convert.BackdropDepth.TryCreate();
+            foreach (var o in new[] { _v3?.Opt, _embedV?.Opt }) if (o != null) o.BackdropDepth = _cfg.LibraryBackdrop3D && _backDepth != null ? _backDepth.Run : null;   // the running views follow (new pictures)
+        }
 
         private OdySee.Convert.LibraryStyle CurrentLibraryStyle => (OdySee.Convert.LibraryStyle)Math.Clamp(_cfg.LibraryStyle, 0, 4);
 
@@ -73,6 +82,7 @@ namespace OdySee.HubApp
             if (!_worldsReady || CmbLibraryStyle.SelectedItem is not ComboBoxItem it) return;
             int v = (int)(OdySee.Convert.LibraryStyle)it.Tag;
             if (_cfg.LibraryStyle != v) { _cfg.LibraryStyle = v; _cfg.Save(); }
+            foreach (var o in new[] { _v3?.Opt, _embedV?.Opt }) if (o != null) o.Style = (OdySee.Convert.LibraryStyle)v;   // the running views switch at once
         }
 
         /// <summary>Called when the layout is switched inside a 3D view (S / controller X): remember it, update the picker.</summary>
@@ -92,6 +102,7 @@ namespace OdySee.HubApp
             if (!_worldsReady || CmbLibraryWorld.SelectedItem is not ComboBoxItem it) return;
             var w = (OdySee.Convert.LibraryWorld)it.Tag;
             if (_cfg.LibraryWorld != (int)w) { _cfg.LibraryWorld = (int)w; _cfg.Save(); }
+            if (WorldsEnabled) foreach (var o in new[] { _v3?.Opt, _embedV?.Opt }) if (o != null) o.World = w;   // the running views switch at once
             _ = ShowWorldPreviewAsync(w);
         }
 

@@ -43,7 +43,7 @@ namespace OdySee.HubApp
             public OdySee.Games.Compatibility.SupportInfo Support { get; init; }
             public string Title => Game.Title;
             public string Store => Game.Store.ToString();
-            public string Modes => Profile == null ? "(no profile: generic modes)" : string.Join(", ", Profile.Modes.Select(m => m.Type));
+            public string Modes => Profile == null ? Lang.T("(no profile: generic modes)") : string.Join(", ", Profile.Modes.Select(m => m.Type));
             public string Source => Profile?.Source ?? "";
             // support badge
             public string LayerLabel => Lang.T(OdySee.Games.Compatibility.SupportInfo.Label(Support?.Layer ?? OdySee.Games.Compatibility.SupportLayer.Unknown));
@@ -257,7 +257,7 @@ namespace OdySee.HubApp
             int gen = ++_artGeneration;
             var tasks = rows.Where(r => r.Cover == null || (r.ArtSteamId != null && r.RatingText == null)).Select(async r =>
             {
-                string file = await SteamInfo.CoverAsync(r.ArtKey);
+                string file = await SteamInfo.CoverAsync(r.ArtKey, r.Title);
                 if (file != null && r.Cover == null)
                 {
                     try
@@ -338,12 +338,12 @@ namespace OdySee.HubApp
                     if (t == null) continue;
                     CmbMode.Items.Add(new ModeItem { Mode = new StereoMode { Type = t.Value }, Label = (l == row.Support.Layer ? "Recommended: " : "Alternative: ") + OdySee.Games.Compatibility.SupportInfo.Label(l) });
                 }
-            foreach (var (path, label) in Wiz3dRenderPaths(row)) CmbMode.Items.Add(new ModeItem { Mode = new StereoMode { Type = StereoModeType.Wiz3D, Fix = path }, Label = "wiz3D render path: " + label });
+            foreach (var (path, label) in Wiz3dRenderPaths(row)) CmbMode.Items.Add(new ModeItem { Mode = new StereoMode { Type = StereoModeType.Wiz3D, Fix = path }, Label = Lang.T("wiz3D render path: ") + label });
             if (row.Profile != null)
                 foreach (var m in row.Profile.Modes) CmbMode.Items.Add(new ModeItem { Mode = m, Label = "Profile: " + m.Type + (m.Tier != null ? " (" + m.Tier + ")" : "") + (m.Notes != null ? ", " + m.Notes : "") });
-            CmbMode.Items.Add(new ModeItem { Mode = new StereoMode { Type = StereoModeType.ReshadeDepth, Shader = "Rendepth.fx" }, Label = "Generic: ReShade depth 3D (Rendepth)" });
+            CmbMode.Items.Add(new ModeItem { Mode = new StereoMode { Type = StereoModeType.ReshadeDepth, Shader = "Rendepth.fx" }, Label = Lang.T("Generic: ReShade depth 3D (Rendepth)") });
             // AI is always offered, but only as the very last entry and never pre-selected unless it is the only way
-            CmbMode.Items.Add(new ModeItem { Mode = new StereoMode { Type = StereoModeType.Ai2D }, Label = "Last resort (not recommended): AI 2D → 3D (estimated depth, lag)" });
+            CmbMode.Items.Add(new ModeItem { Mode = new StereoMode { Type = StereoModeType.Ai2D }, Label = Lang.T("Last resort (not recommended): 3D Conversion (AI) (estimated depth, lag)") });
             CmbMode.SelectedIndex = 0;
         }
 
@@ -378,25 +378,64 @@ namespace OdySee.HubApp
         {
             if ((CmbMode.SelectedItem as ModeItem)?.Mode.Type == StereoModeType.Ai2D)
             {
-                TxtGameInfo.Text = Lang.T("AI 2D → 3D: the game runs normally and OdySee's converter shows it in 3D (estimated depth). Run the game borderless at 3840×2160.\nexe: ") + (SelectedRow?.Exe ?? "not found");
+                TxtGameInfo.Text = Lang.T("3D Conversion (AI): the game runs normally and OdySee's converter shows it in 3D (estimated depth). Run the game borderless at 3840×2160.\nexe: ") + (SelectedRow?.Exe ?? Lang.T("not found"));
                 return;
             }
             var s = BuildSession(null); if (s == null) { TxtGameInfo.Text = ""; return; }
             var issues = s.Check();
-            TxtGameInfo.Text = $"{s.Pipeline.Description}\nexe: {s.Context.GameExe ?? "not found"}\nSR runtime: {s.Context.SrRuntime?.ToString() ?? "none"}\n" +
-                               (issues.Count == 0 ? "✔ ready" : "• " + string.Join("\n• ", issues));
+            TxtGameInfo.Text = $"{s.Pipeline.Description}\nexe: {s.Context.GameExe ?? Lang.T("not found")}\nSR runtime: {s.Context.SrRuntime?.ToString() ?? "none"}\n" +
+                               (issues.Count == 0 ? Lang.T("✔ ready") : "• " + string.Join("\n• ", issues));
+        }
+
+        private CancellationTokenSource _sessionCts;
+        private TaskCompletionSource _sessionEnded;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr h);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr h, int cmd);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool IsIconic(IntPtr h);
+
+        /// <summary>
+        /// Play while a session is on: when its game has already ended and the session only waits for a launcher relaunch, that
+        /// wait ends now and the new start goes ahead (true); when the game still runs, its window comes to the front (false).
+        /// </summary>
+        private async Task<bool> EndIdleSessionAsync()
+        {
+            var cur = _currentSession;
+            if (cur != null && cur.WaitingForRelaunch)
+            {
+                Log("game: the last game has ended; its session closes now for the new start");
+                _sessionCts?.Cancel();
+                var ended = _sessionEnded?.Task;
+                if (ended != null) await Task.WhenAny(ended, Task.Delay(20000));   // restoring the game folder takes a moment
+                return !_sessionRunning;
+            }
+            try
+            {
+                var p = cur?.GameProcess;
+                if (p != null && !p.HasExited && p.MainWindowHandle != IntPtr.Zero)
+                {
+                    if (IsIconic(p.MainWindowHandle)) ShowWindow(p.MainWindowHandle, 9);
+                    SetForegroundWindow(p.MainWindowHandle);
+                    Log("game: already running, brought to the front");
+                    return false;
+                }
+            }
+            catch { }
+            Log("a game session is already running (the game is starting)");
+            return false;
         }
 
         private async void PlayGame_Click(object sender, RoutedEventArgs e)
         {
-            if (_sessionRunning) { Log("a game session is already running"); return; }
+            if (_sessionRunning && !await EndIdleSessionAsync()) return;
+            if (_sessionRunning) return;
             if (!CheckOdysseyUsb("Play in 3D")) return;
             if ((CmbMode.SelectedItem as ModeItem)?.Mode.Type == StereoModeType.Ai2D)
             {
                 // last resort: start the game as it is and convert the screen with the AI depth converter
                 var exe = SelectedRow?.Exe; if (exe == null) { Log("game: exe not found"); return; }
-                var aiToast = new GameStartToast(SelectedRow?.Title, SelectedRow?.Cover, exe, false, null); aiToast.Show(); aiToast.LoadCover(SelectedRow?.ArtKey); aiToast.OnLog("starting ");
-                try { Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = true }); Log("game: started " + exe + " (AI 2D → 3D)"); }
+                var aiToast = new GameStartToast(SelectedRow?.Title, SelectedRow?.Cover, exe, false, null); aiToast.Show(); aiToast.LoadCover(SelectedRow?.ArtKey, SelectedRow?.Title); aiToast.OnLog("starting ");
+                try { Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = true }); Log("game: started " + exe + " (3D Conversion (AI))"); }
                 catch (Exception ex) { Log("game: " + ex.Message); aiToast.Failed(ex.Message); return; }
                 await Task.Delay(4000);
 #if HAS_ONNX
@@ -420,14 +459,16 @@ namespace OdySee.HubApp
                 _startToast?.CloseNow();
                 _startToast = new GameStartToast(result.Title, SelectedRow?.Cover, exe0, viaLauncher, Lang.T(launcher),
                     exe0 != null && s.Context.Mode.Type is StereoModeType.Wiz3D or StereoModeType.Geo11 or StereoModeType.ReshadeDepth && OdySee.Games.Compatibility.StoryMode.Applies(exe0) ? Lang.T(StoryModeNote) : null);
-                _startToast.Show(); _startToast.LoadCover(SelectedRow?.ArtKey);
+                _startToast.Show(); _startToast.LoadCover(SelectedRow?.ArtKey, SelectedRow?.Title);
             }
-            _sessionRunning = true; BtnPlay.IsEnabled = false;
+            _sessionRunning = true; BtnPlay.IsEnabled = true;   // a click again: brings the game to the front, or ends a finished session's wait
             bool force = ChkForce.IsChecked == true;   // read on the UI thread (the session runs on the thread pool)
             using var watch = new CancellationTokenSource();
+            var cts = _sessionCts = new CancellationTokenSource();
+            var endedTcs = _sessionEnded = new TaskCompletionSource();
             try
             {
-                var run = Task.Run(() => s.RunAsync(ignoreWarnings: force));
+                var run = Task.Run(() => s.RunAsync(cts.Token, ignoreWarnings: force));
                 NoteRecentlyPlayed("game:" + s.Context.Game.Key);
                 _gameKey = s.Context.Game.Key;
                 _currentSession = s;
@@ -437,14 +478,18 @@ namespace OdySee.HubApp
                 result.ExitCode = await run;
                 lock (result.Log) result.ProcessSeen = !result.Log.Any(l => l.Contains("game process not seen"));
             }
+            catch (OperationCanceledException) when (cts.IsCancellationRequested) { Log("game: session ended for a new start"); }
             catch (Exception ex) { Log("game: not started: " + ex.Message.Replace("\n", " | ")); Debug.WriteLine(ex); result.StartError = ex.Message.Replace("\n", " | "); _startToast?.Failed(ex.Message.Split('\n')[0]); }
             finally
             {
                 watch.Cancel(); StopGameWeave(); _geo11Session = null; _geo11Keys = null; _currentSession = null; _hooks?.SetKeyHook(false);
                 _sessionRunning = false; BtnPlay.IsEnabled = true; if (!(display is ProxyBackedDisplay)) display.Dispose();
+                if (_sessionCts == cts) _sessionCts = null;
                 result.End = DateTime.Now;
                 _startToast?.CloseNow(); _startToast = null;   // still "starting" when the session ended: gone (an error stays until it fades)
-                AskAfterGame(result);
+                endedTcs.TrySetResult();
+                bool forNewStart = cts.IsCancellationRequested; cts.Dispose();
+                if (!forNewStart) AskAfterGame(result);   // ended for a new start: no question in between
             }
         }
 
@@ -635,7 +680,7 @@ namespace OdySee.HubApp
 
         private void BrowseTool_Click(object sender, RoutedEventArgs e)
         {
-            var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Select folder" };
+            var dlg = new Microsoft.Win32.OpenFolderDialog { Title = Lang.T("Select folder") };
             if (dlg.ShowDialog() != true) return;
             switch ((sender as Button)?.Tag as string)
             {
@@ -773,20 +818,20 @@ namespace OdySee.HubApp
             if (TxtGeo11Status == null) return;
             bool ok = OdySee.Games.Compatibility.LayerPack.IsDownloaded;
             double mb = OdySee.Games.Compatibility.LayerPack.SizeBytes / 1048576.0;
-            TxtGeo11Status.Text = ok ? "3D layers are set up (Geo Gaming Hub " + OdySee.Games.Compatibility.LayerPack.Version + " packages: geo-11, OGL3D, VK3D, DX12_3D, dgVoodoo2). In Games, every game shows its layer; Play in 3D installs it and removes it afterwards."
-                : "Not set up yet. Download the 3D layer packages (Geo Gaming Hub " + OdySee.Games.Compatibility.LayerPack.Version + ", " + mb.ToString("0") + " MB from GitHub); everything else is automatic.";
+            TxtGeo11Status.Text = ok ? Lang.T("3D layers are set up (Geo Gaming Hub ") + OdySee.Games.Compatibility.LayerPack.Version + Lang.T(" packages: geo-11, OGL3D, VK3D, DX12_3D, dgVoodoo2). In Games, every game shows its layer; Play in 3D installs it and removes it afterwards.")
+                : Lang.T("Not set up yet. Download the 3D layer packages (Geo Gaming Hub ") + OdySee.Games.Compatibility.LayerPack.Version + ", " + mb.ToString("0") + Lang.T(" MB from GitHub); everything else is automatic.");
             BtnGeo11Download.Content = Lang.T(ok ? "Download again" : "Download 3D layers");
-            if (!OdySee.Proxy.HubInstallation.SrPlatformInstalled) TxtGeo11Status.Text += " Needs Samsung's Odyssey 3D Hub (LeiaSR runtime) for glasses-free 3D.";
+            if (!OdySee.Proxy.HubInstallation.SrPlatformInstalled) TxtGeo11Status.Text += Lang.T(" Needs Samsung's Odyssey 3D Hub (LeiaSR runtime) for glasses-free 3D.");
         }
 
         private async void Geo11Download_Click(object sender, RoutedEventArgs e)
         {
             double mb = OdySee.Games.Compatibility.LayerPack.SizeBytes / 1048576.0;
             var ask = MessageBox.Show(this,
-                "OdySee will download the Geo Gaming Hub " + OdySee.Games.Compatibility.LayerPack.Version + " release (" + mb.ToString("0") + " MB) from\n" + OdySee.Games.Compatibility.LayerPack.ReleaseUrl +
-                "\n\nIts packages belong to their authors and their licences apply: geo-11 (geo-11 team), Unity / UE4 Universal Fix (LOSTI and others), dgVoodoo2 (Dege), " +
-                "SRWeave, OGL3D and DX12_3D (MIT), VK3D (licence not stated), DXVK (zlib). Files go to " + OdySee.Games.Compatibility.LayerPack.ToolsRoot +
-                " and are copied into a game folder only while that game runs.\n\nDownload now?",
+                Lang.T("OdySee will download the Geo Gaming Hub ") + OdySee.Games.Compatibility.LayerPack.Version + Lang.T(" release (") + mb.ToString("0") + Lang.T(" MB) from\n") + OdySee.Games.Compatibility.LayerPack.ReleaseUrl +
+                Lang.T("\n\nIts packages belong to their authors and their licences apply: geo-11 (geo-11 team), Unity / UE4 Universal Fix (LOSTI and others), dgVoodoo2 (Dege), ") +
+                Lang.T("SRWeave, OGL3D and DX12_3D (MIT), VK3D (licence not stated), DXVK (zlib). Files go to ") + OdySee.Games.Compatibility.LayerPack.ToolsRoot +
+                Lang.T(" and are copied into a game folder only while that game runs.\n\nDownload now?"),
                 "Download 3D layers", MessageBoxButton.OKCancel, MessageBoxImage.Information);
             if (ask != MessageBoxResult.OK) return;
             BtnGeo11Download.IsEnabled = false; PrgGeo11.Visibility = Visibility.Visible; PrgGeo11.Value = 0;

@@ -43,7 +43,7 @@ namespace OdySee.Convert
         /// <summary>"Enter / A: play · Esc / B: back" into (keys, label); browse goes first, the 3D switch and the menu are added.</summary>
         private List<(List<string> keys, string label)> ParseHint(string hint)
         {
-            var list = new List<(List<string>, string)> { (new List<string> { "DPAD", "ARROWS" }, "Browse") };
+            var list = new List<(List<string>, string)> { (new List<string> { "DPAD", "ARROWS" }, "Navigate") };
             foreach (var part in hint.Split('·', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 int c = part.IndexOf(':');
@@ -159,11 +159,10 @@ namespace OdySee.Convert
                 for (int i = 0; i < HintH * HintH; i++) { t[i * 4] = t[i * 4 + 1] = t[i * 4 + 2] = 255; t[i * 4 + 3] = cov[i * 4 + 1]; }
                 _infoSrv = Srv(HintH, HintH, t, out _);
             }
-            float bw = ph / _A, bx1 = 1 - Margin + px, bx0 = bx1 - bw;
+            float bw = ph / _A, bx1 = 1 - Margin + px + 12f * Dpi / Math.Max(1, _outW), bx0 = bx1 - bw;   // 12 px further right (the 3D switch beside it follows)
             bool hover = _inside && _mouseX / (float)_outW >= bx0 && _mouseX / (float)_outW <= bx1 && _mouseY / (float)_outH >= y0 - py && _mouseY / (float)_outH <= y0 - py + ph;
-            Glass(bx0, y0 - py, bx1, y0 - py + ph, ph / 2);
-            Quad(IntPtr.Zero, 1, bx0, y0 - py, bx1, y0 - py + ph, 0, _hintOpen || hover ? 0.55f : 0.3f, ph / 2, _hintOpen ? 0.12f : 0.02f, _hintOpen ? 0.35f : 0.02f, _hintOpen ? 0.6f : 0.04f, 1);
-            Quad(_infoSrv, 7, bx0 + bw * 0.18f, y0 - py + ph * 0.18f, bx1 - bw * 0.18f, y0 - py + ph * 0.82f, 0, 0.95f);
+            Glass(bx0, y0 - py, bx0 + ph / _A, y0 - py + ph, ph / 2);   // frosted glass behind the round button, like the 3D switch
+            RoundBtn(bx0, y0 - py, ph, "", hover || _hintOpen, 1);   // info: a round button by the convention (LibraryView.Controls.cs)
             _infoRect = (bx0, y0 - py, bx1, y0 - py + ph);
             float left = bx0;
             // the shortcut row, unfolding to the left (fades in and out)
@@ -172,8 +171,7 @@ namespace OdySee.Convert
             if (open > 0.01f)
             {
                 float w = h * _hintW / HintH / _A, x1 = bx0 - 0.008f - px, x0 = x1 - w;
-                Glass(x0 - px, y0 - py, x1 + px, y0 + h + py, ph / 2, open);   // frosted glass behind the hint
-                Quad(IntPtr.Zero, 1, x0 - px, y0 - py, x1 + px, y0 + h + py, 0, 0.3f * open, ph / 2, 0.02f, 0.02f, 0.04f, 1);
+                Btn(x0 - px, y0 - py, x1 + px, y0 + h + py, ph / 2, false, open);   // the shortcut row on the same dark glass
                 Quad(_hintSrv, 7, x0, y0, x1, y0 + h, 0, 0.9f * open);
                 if (open > 0.5f) left = x0 - px;
             }
@@ -184,6 +182,12 @@ namespace OdySee.Convert
         private IntPtr _toggleSrv;
         private (float x0, float y0, float x1, float y1) _toggleRect;
         private double _toggledAt = -10;
+
+        /// <summary>A right click on the 3D switch: the host shows its 3D panel (depth, convergence).</summary>
+        public event System.Action DepthPanelRequested;
+
+        /// <summary>3D on or off from the host (the 3D panel); the same as a click on the switch.</summary>
+        public void Set3D(bool on) { if (_opt.Flat == on) Toggle3D(); }
 
         private void Toggle3D()
         {
@@ -212,8 +216,8 @@ namespace OdySee.Convert
             float on = _opt.Flat ? 1 - k : k;                                 // 0 = flat, 1 = 3D (animated)
             float th = ph * 0.52f, tw = th * 1.8f / _A, lw = ph * 1.1f / _A, pad = ph * 0.35f / _A;
             float x1 = xr, x0 = x1 - (pad + lw + tw + pad);
-            Glass(x0, y0, x1, y0 + ph, ph / 2);                          // and behind the 3D switch
-            Quad(IntPtr.Zero, 1, x0, y0, x1, y0 + ph, 0, 0.3f, ph / 2, 0.02f, 0.02f, 0.04f, 1);
+            Glass(x0, y0, x1, y0 + ph, ph / 2);                          // frosted glass behind it, like the buttons at the top right
+            Btn(x0, y0, x1, y0 + ph, ph / 2, false, 1);                 // a button by the convention; the switch inside shows the state (blue = on)
             Quad(_toggleSrv, 7, x0 + pad * 0.6f, y0 + ph * 0.15f, x0 + pad * 0.6f + lw, y0 + ph * 0.85f, 0, 0.9f);
             float tx0 = x1 - pad - tw, ty0 = y0 + (ph - th) / 2;
             float r = 0.35f + (0.20f - 0.35f) * on, g = 0.35f + (0.62f - 0.35f) * on, b = 0.38f + (1f - 0.38f) * on;

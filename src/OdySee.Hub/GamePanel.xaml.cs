@@ -15,13 +15,18 @@ namespace OdySee.HubApp
     /// <summary>The panel's view of OdySee's own 3D (2D → 3D, SBS for one app, 3D player): the Hub wires it to its converter.</summary>
     public sealed class ConverterPanelSource
     {
-        public string Title = "2D → 3D", Head = "DEPTH · 2D → 3D";
+        public string Title = "3D Conversion", Head = "DEPTH · 3D CONVERSION";
         public Func<string> Status = () => "";
         public Func<bool> Get3D = () => true; public Action<bool> Set3D = _ => { };
         public Func<bool> GetSwap = () => false; public Action<bool> SetSwap = _ => { };
         /// <summary>Depth/convergence of the depth AI; null for SBS input (the picture already carries its depth).</summary>
         public Func<(double strength, double convergence)> GetDepth;
         public Action<double, double> SetDepth = (_, __) => { };
+        /// <summary>The sliders' ranges and how their values read (the library uses 0..2 and −10..10).</summary>
+        public (double min, double max) DepthRange = (0, 0.06), ConvRange = (0, 1);
+        public Func<double, string> DepthText = v => v.ToString("0.000"), ConvText = v => v.ToString("0.00");
+        /// <summary>False: no "Swap eyes" (the library has none).</summary>
+        public bool HasSwap = true;
     }
 
     public partial class GamePanel : Window
@@ -95,8 +100,13 @@ namespace OdySee.HubApp
         private void Present(IntPtr target, bool wrapper = false)
         {
             _wrapperMode = wrapper;
+            _gameWindow = GetForegroundWindow() == target ? target : IntPtr.Zero;   // focus back on close only to a game that had it
             PnlWrapper.Visibility = wrapper ? Visibility.Visible : Visibility.Collapsed;
-            OverGame = FillsMonitor(target);
+            // Only exclusive full screen (Direct3D owns the screen) needs the panel without focus. Over a game in a window (also a
+            // frameless one at the screen's size, like GTA V with wiz3D) the panel takes the focus, so mouse, keyboard and the
+            // controller work the panel and not the game; closing it gives the focus back to the game.
+            OverGame = FillsMonitor(target) && ExclusiveFullScreen();
+            if (!OverGame) StartPad();
             ShowActivated = !OverGame;
             var h = new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
             int ex = GetWindowLong(h, GWL_EXSTYLE);
@@ -104,7 +114,101 @@ namespace OdySee.HubApp
             if (!IsVisible) Show();
             Place(target);
             Topmost = false; Topmost = true;   // back on top of the game
-            if (!OverGame) Activate();
+            if (!OverGame) TakeFocus();
+        }
+
+        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr pid);
+        [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint attach, uint to, bool on);
+        [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr h);
+
+        /// <summary>
+        /// The hotkey reaches OdySee through the keyboard hook in games that block registered hotkeys (GTA V), and then Windows does
+        /// not let a background program take the focus (Activate does nothing; the game kept mouse and keyboard). Joined to the
+        /// foreground window's input for a moment, the panel may take it.
+        /// </summary>
+        private void TakeFocus()
+        {
+            var h = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            uint fgThread = GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero), me = GetCurrentThreadId();
+            bool joined = fgThread != 0 && fgThread != me && AttachThreadInput(me, fgThread, true);
+            try { BringWindowToTop(h); SetForegroundWindow(h); Activate(); }
+            finally { if (joined) AttachThreadInput(me, fgThread, false); }
+            Focus();
+        }
+
+        [DllImport("shell32.dll")] private static extern int SHQueryUserNotificationState(out int state);
+        /// <summary>A Direct3D game in exclusive full screen (QUNS_RUNNING_D3D_FULL_SCREEN): any window activated over it minimizes it.</summary>
+        private static bool ExclusiveFullScreen() { try { return SHQueryUserNotificationState(out int s) == 0 && s == 3; } catch { return false; } }
+
+        // ---------------------------------------------------------------- the controller works the panel while it has the focus
+        private IntPtr _gameWindow;
+        private bool _closingActive;
+        private readonly OdySee.Convert.Gamepad _pad = new OdySee.Convert.Gamepad();
+        private DispatcherTimer _padTimer;
+        private FrameworkElement _padFocus;
+
+        private void StartPad()
+        {
+            if (_padTimer == null)
+            {
+                _padTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+                _padTimer.Tick += (_, __) => PadTick();
+                Closing += (_, __) => _closingActive = IsActive && !OverGame;
+                Closed += (_, __) =>
+                {
+                    _padTimer.Stop();
+                    if (_closingActive && _gameWindow != IntPtr.Zero) SetForegroundWindow(_gameWindow);   // back to the game
+                };
+            }
+            _pad.Poll();   // forget presses from before the panel opened (the button that is still down)
+            _padTimer.Start();
+        }
+
+        private void PadTick()
+        {
+            if (!IsVisible || !IsActive) return;   // the game has the focus (wiz3D's reload) or the panel is behind something
+            foreach (var a in _pad.Poll())
+            {
+                var focused = Keyboard.FocusedElement as FrameworkElement;
+                bool inside = focused != null && IsAncestorOf(focused);
+                if (!inside && a is OdySee.Convert.Gamepad.Action.Up or OdySee.Convert.Gamepad.Action.Down or OdySee.Convert.Gamepad.Action.Left or OdySee.Convert.Gamepad.Action.Right)
+                {
+                    MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); MarkPadFocus(); continue;
+                }
+                switch (a)
+                {
+                    case OdySee.Convert.Gamepad.Action.Up: focused.MoveFocus(new TraversalRequest(FocusNavigationDirection.Previous)); break;
+                    case OdySee.Convert.Gamepad.Action.Down: focused.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)); break;
+                    case OdySee.Convert.Gamepad.Action.Left:
+                    case OdySee.Convert.Gamepad.Action.Right:
+                        int dir = a == OdySee.Convert.Gamepad.Action.Right ? 1 : -1;
+                        if (focused is Slider s) s.Value = Math.Clamp(s.Value + dir * Math.Max(s.SmallChange, (s.Maximum - s.Minimum) / 50), s.Minimum, s.Maximum);
+                        else focused.MoveFocus(new TraversalRequest(dir > 0 ? FocusNavigationDirection.Right : FocusNavigationDirection.Left));
+                        break;
+                    case OdySee.Convert.Gamepad.Action.Accept:
+                        if (inside && focused is System.Windows.Controls.Primitives.ButtonBase b && b.IsEnabled)
+                        {
+                            if (b is System.Windows.Controls.Primitives.ToggleButton t) t.IsChecked = t.IsChecked != true;
+                            b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, b));
+                        }
+                        break;
+                    case OdySee.Convert.Gamepad.Action.Back:
+                    case OdySee.Convert.Gamepad.Action.OpenMenu:
+                        Close(); return;
+                }
+                MarkPadFocus();
+            }
+        }
+
+        /// <summary>WPF draws its focus frame only after keyboard input: the controller's choice gets a glow of its own.</summary>
+        private void MarkPadFocus()
+        {
+            if (_padFocus != null) _padFocus.Effect = null;
+            _padFocus = Keyboard.FocusedElement as FrameworkElement;
+            if (_padFocus != null && IsAncestorOf(_padFocus))
+                _padFocus.Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Color.FromRgb(0x4D, 0xA3, 0xFF), BlurRadius = 14, ShadowDepth = 0, Opacity = 1 };
         }
 
         private static bool FillsMonitor(IntPtr w)
@@ -124,7 +228,7 @@ namespace OdySee.HubApp
             PnlOffer.Visibility = PnlSwitches.Visibility = PnlGeo11.Visibility = PnlGeoKeys.Visibility = PnlReShade.Visibility = PnlWeave.Visibility = PnlConv.Visibility = PnlWiz3d.Visibility = Visibility.Collapsed;
             BtnSave.Visibility = Visibility.Collapsed;
             TxtGame.Text = gameName + " · " + Lang.T("Built-in 3D");
-            TxtStatus.Text = string.Format(Lang.T("{0} weaves for the Odyssey itself and has its own 3D options: {1}. OdySee does not change them."), gameName, whereOptions);
+            TxtStatus.Text = string.Format(Lang.T("{0} brings its own 3D for the Odyssey and has its own 3D options: {1}. OdySee does not change them."), gameName, whereOptions);
             TxtHint.Text = hotkeyText + " " + Lang.T("or Esc closes.");
             Present(gameWindow);
         }
@@ -141,7 +245,7 @@ namespace OdySee.HubApp
             BtnSave.Visibility = Visibility.Collapsed;   // the wrapper's own save (Ctrl+F7) writes into the game folder, which OdySee puts back after the session
             TxtWrapperHead.Text = Lang.T("DEPTH · ") + wrapperName;
             TxtGame.Text = gameName + " · " + wrapperName;
-            TxtStatus.Text = string.Format(Lang.T("{0} renders both eyes and weaves for the Odyssey."), wrapperName);
+            TxtStatus.Text = string.Format(Lang.T("{0} draws a picture for each eye and shows them in 3D on the Odyssey."), wrapperName);
             TxtHint.Text = hotkeyText + " " + Lang.T("or Esc closes. Changes apply at once and hold until the game ends.");
             Present(gameWindow, wrapper: true);
         }
@@ -165,7 +269,7 @@ namespace OdySee.HubApp
             keybd_event(vk, 0, KEYUP, UIntPtr.Zero);
             keybd_event(VK_CONTROL, 0x1D, KEYUP, UIntPtr.Zero);
             await Task.Delay(60);
-            if (OverGame) { Topmost = false; Topmost = true; } else Activate();
+            if (OverGame) { Topmost = false; Topmost = true; } else TakeFocus();
         }
 
         // ---------------------------------------------------------------- Geo-11 woven by SRWeave (32-bit games: no OdySee layer inside)
@@ -176,7 +280,7 @@ namespace OdySee.HubApp
             PnlOffer.Visibility = PnlSwitches.Visibility = PnlGeoKeys.Visibility = PnlReShade.Visibility = PnlWeave.Visibility = PnlConv.Visibility = PnlWiz3d.Visibility = Visibility.Collapsed;
             PnlGeo11.Visibility = Visibility.Visible; BtnSave.Visibility = Visibility.Visible;
             TxtGame.Text = gameName + " · Geo-11";
-            TxtStatus.Text = Lang.T("Geo-11 renders both eyes, SRWeave weaves them for the Odyssey.");
+            TxtStatus.Text = Lang.T("Geo-11 draws a picture for each eye; OdySee shows them in 3D on the Odyssey.");
             TxtHint.Text = hotkeyText + " " + Lang.T("or Esc closes. Changes apply at once; “Save” keeps them for the next start.");
             if (Geo11 != null)
             {
@@ -205,7 +309,7 @@ namespace OdySee.HubApp
             PnlSwitches.Visibility = PnlWiz3d.Visibility = Visibility.Visible;
             BtnSave.Visibility = Visibility.Collapsed;   // wiz3D's file is the save: kept for the next sessions
             TxtGame.Text = System.IO.Path.GetFileNameWithoutExtension(exeName) + " · wiz3D";
-            TxtStatus.Text = Lang.T("wiz3D renders both eyes and weaves for the Odyssey. Settings are kept for this game.");
+            TxtStatus.Text = Lang.T("wiz3D draws a picture for each eye and shows them in 3D on the Odyssey. Settings are kept for this game.");
             TxtHint.Text = hotkeyText + " " + Lang.T("or Esc closes.");
             ShowWizValues();
             Present(gameWindow);
@@ -288,7 +392,7 @@ namespace OdySee.HubApp
             keybd_event(VK_F5, 0x3F, KEYUP, UIntPtr.Zero);
             keybd_event(VK_CONTROL, 0x1D, KEYUP, UIntPtr.Zero);
             await Task.Delay(80);
-            if (OverGame) { Topmost = false; Topmost = true; } else Activate();   // over a full-screen game the game keeps the focus
+            if (OverGame) { Topmost = false; Topmost = true; } else TakeFocus();   // over a full-screen game the game keeps the focus
             return focused;
         }
 
@@ -307,11 +411,17 @@ namespace OdySee.HubApp
             PnlConv.Visibility = source.GetDepth != null ? Visibility.Visible : Visibility.Collapsed;
             TxtConvHead.Text = source.Head;
             TxtGame.Text = source.Title;
-            TxtHint.Text = hotkeyText + " or Esc closes. Changes apply at once (the same settings as on the 2D → 3D page).";
+            TxtHint.Text = hotkeyText + " or Esc closes. Changes apply at once (the same settings as on the 3D Conversion page).";
             _updating = true;
             Tgl3D.IsChecked = source.Get3D(); Txt3D.Text = Tgl3D.IsChecked == true ? "3D on" : "3D off";
             TglSwap.IsChecked = source.GetSwap();
-            if (source.GetDepth != null) { var (s, c) = source.GetDepth(); SldCStrength.Value = s; SldCConv.Value = c; TxtCStrength.Text = s.ToString("0.000"); TxtCConv.Text = c.ToString("0.00"); }
+            TglSwap.Visibility = source.HasSwap ? Visibility.Visible : Visibility.Collapsed;
+            if (source.GetDepth != null)
+            {
+                SldCStrength.Minimum = source.DepthRange.min; SldCStrength.Maximum = source.DepthRange.max; SldCConv.Minimum = source.ConvRange.min; SldCConv.Maximum = source.ConvRange.max;
+                SldCStrength.SmallChange = (source.DepthRange.max - source.DepthRange.min) / 60; SldCConv.SmallChange = (source.ConvRange.max - source.ConvRange.min) / 60;
+                var (s, c) = source.GetDepth(); SldCStrength.Value = s; SldCConv.Value = c; TxtCStrength.Text = source.DepthText(s); TxtCConv.Text = source.ConvText(c);
+            }
             _updating = false;
             Refresh();
             Present(window);
@@ -321,7 +431,7 @@ namespace OdySee.HubApp
         private void Conv_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (TxtCStrength == null || TxtCConv == null) return;
-            TxtCStrength.Text = SldCStrength.Value.ToString("0.000"); TxtCConv.Text = SldCConv.Value.ToString("0.00");
+            TxtCStrength.Text = _conv?.DepthText(SldCStrength.Value) ?? SldCStrength.Value.ToString("0.000"); TxtCConv.Text = _conv?.ConvText(SldCConv.Value) ?? SldCConv.Value.ToString("0.00");
             if (!_updating && _conv != null) _conv.SetDepth(SldCStrength.Value, SldCConv.Value);
         }
 
@@ -387,7 +497,7 @@ namespace OdySee.HubApp
             if (_staleTicks <= 16)
             {
                 string api = s.Api == 12 ? "Direct3D 12" : s.Api == 11 ? "Direct3D 11" : "waiting for the first frame";
-                string weave = s.Weaving ? "woven in the game" : s.SrStateText;
+                string weave = s.Weaving ? "3D in the game" : s.SrStateText;
                 TxtStatus.Text = $"{api} · {weave}" + (s.Width > 0 ? $" · {s.Width}×{s.Height}" : "") + (s.Fps > 0 ? $" · {s.Fps:0} fps" : "")
                     + (s.Weaving ? (s.LensOn ? " · lens 3D" : " · lens 2D") : "");
             }

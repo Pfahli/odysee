@@ -7,7 +7,7 @@ using OdySee.Games.Tuning;
 
 namespace OdySee.HubApp
 {
-    /// <summary>Tracking &amp; Weaving page: edits the LeiaSR product files through an elevated odysee.exe.</summary>
+    /// <summary>Eye tracking page: edits the LeiaSR product files through an elevated odysee.exe.</summary>
     public partial class MainWindow
     {
         private SrTuningFiles _tuneFiles;
@@ -20,8 +20,8 @@ namespace OdySee.HubApp
             try
             {
                 _tuneFiles = SrTuning.Locate("ET");
-                TxtTrackerFile.Text = _tuneFiles.TrackerIni ?? "ft_user.ini not found (LeiaSR runtime not installed?)";
-                TxtPlayerFile.Text = _tuneFiles.PlayerIni ?? "player.ini not found";
+                TxtTrackerFile.Text = _tuneFiles.TrackerIni ?? Lang.T("ft_user.ini not found (LeiaSR runtime not installed?)");
+                TxtPlayerFile.Text = _tuneFiles.PlayerIni ?? Lang.T("player.ini not found");
                 var v = _tuneFiles.PlayerExists || _tuneFiles.TrackerExists ? SrTuning.Read(_tuneFiles) : SrTuningValues.SamsungDefaults();
                 SldPredict.Value = v.PredictionTimeS ?? 0.0156;
                 SldLatency.Value = v.CameraLatencyS ?? 0.0207;
@@ -30,8 +30,8 @@ namespace OdySee.HubApp
                 TxtXa.Text = (v.XfactorA ?? 0.0).ToString("0.###", Inv);
                 CmbNotTracking.SelectedIndex = v.ShowLeftViewWhenNotTracking == true ? 1 : 0;
                 bool found = _tuneFiles.PlayerExists || _tuneFiles.TrackerExists; BtnTuneApply.IsEnabled = found;
-                TxtTuneState.Text = found ? "Loaded current values. Changes are written after one UAC prompt; a backup goes to " + SrTuning.BackupRoot
-                                          : "No LeiaSR runtime files found on this PC. Showing Samsung defaults; Apply is disabled until the runtime is installed.";
+                TxtTuneState.Text = found ? Lang.T("Loaded current values. Changes are written after one UAC prompt; a backup goes to ") + SrTuning.BackupRoot
+                                          : Lang.T("No LeiaSR runtime files found on this PC. Showing Samsung defaults; Apply is disabled until the runtime is installed.");
             }
             finally { _tuneLoading = false; Tune_Changed(null, null); }
         }
@@ -94,7 +94,7 @@ namespace OdySee.HubApp
 
         private void TuneDefaults_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("Restore Samsung's default tracking and weaving values?", "OdySee Hub", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            if (MessageBox.Show(Lang.T("Restore Samsung's default eye tracking and 3D values?"), "OdySee Hub", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             RunTuneElevated("srtune restore-defaults", "restore defaults");
         }
 

@@ -33,7 +33,7 @@ namespace OdySee.HubApp
         /// <summary>Fetches the games' covers into the cache (the setup does it once, so the views open quickly).</summary>
         private static async Task GameCoversAsync(IEnumerable<GameRow> rows)
         {
-            foreach (var r in rows.Distinct()) { try { await SteamInfo.CoverAsync(r.ArtKey); } catch { } }
+            foreach (var r in rows.Distinct()) { try { await SteamInfo.CoverAsync(r.ArtKey, r.Title); } catch { } }
         }
 
         /// <summary>A background in its own resolution (up to 3840 wide, the Odyssey's width) instead of a 1280 px copy. Blocking.</summary>
@@ -172,7 +172,7 @@ namespace OdySee.HubApp
                         v?.Rebuild();
                         return null;
                     case IpAddGame:
-                        Dispatcher.BeginInvoke(new Action(() => { SwitchFromLibraryView("PageGames"); AddGame_Click(); }));
+                        Dispatcher.BeginInvoke(new Action(() => { LeaveFullScreenTo("PageGames"); AddGame_Click(); }));   // the file dialog needs the window
                         return null;
                     case IpPick or IpDefault when ModeKind(_ipMode) is ArtKind k:
                     {
@@ -213,7 +213,7 @@ namespace OdySee.HubApp
         private PageModel BuildItemPage(LibraryItem it)
         {
             var opts = BuildOptionsPage(it);
-            return it.Tag is MediaLibrary.Entry e && _ipMode == "main" ? DetailsPage(it, e, opts) : opts;
+            return it.Tag is MediaLibrary.Entry e && _ipMode is "main" or "subs" ? DetailsPage(it, e, opts) : opts;   // subs: the film's subtitle page
         }
 
         private PageModel BuildOptionsPage(LibraryItem it)
@@ -239,14 +239,18 @@ namespace OdySee.HubApp
             m.Items.Add(new PageItem { Kind = PageItemKind.Header, Label = "Artwork" });
             m.Items.Add(new PageItem { Kind = PageItemKind.Buttons, Options = new[] { game ? "Cover" : "Poster", "Logo", "Background" }, Glyphs = new[] { "\uE8B9", "\uE8D2", "\uE91B" }, Id = IpArt });
             m.Items.Add(new PageItem { Kind = PageItemKind.Note, Text = game
-                ? (row.ArtSteamId != null ? "Pictures from the Steam client and Steam's store. The choice shows everywhere: tiles, this view, the start page." : "This game has no Steam app id: set one in the window (right-click it → Edit) to choose Steam pictures.")
-                : string.IsNullOrWhiteSpace(_cfg.TmdbApiKey) ? "No TMDB API key: add yours in the window (Tools → Online services) to choose other pictures." : entry.TmdbId <= 0 ? "Not matched on TMDB yet (Scan and match in the window)." : "Pictures from The Movie Database (TMDB)." + (entry.Kind == "tv" ? " The choice is for every episode." : "") });
+                ? (row.ArtSteamId != null
+                    ? (SteamGridDb.Enabled ? "Pictures from the Steam client, Steam's store and SteamGridDB. The choice shows everywhere: tiles, this view, the start page." : "Pictures from the Steam client and Steam's store. The choice shows everywhere: tiles, this view, the start page.")
+                    : SteamGridDb.Enabled ? "This game is not on Steam: pictures from SteamGridDB. The choice shows everywhere: tiles, this view, the start page."
+                    : row.IsManual ? "This game has no Steam app id: set one in the window (right-click it → Edit), or add a SteamGridDB key (Settings → Online services) for more pictures."
+                    : "This game is not on Steam: add a SteamGridDB key in the window (Settings → Online services) for its pictures.")
+                : string.IsNullOrWhiteSpace(_cfg.TmdbApiKey) ? "No TMDB API key: add yours in the window (Settings → Online services) to choose other pictures." : entry.TmdbId <= 0 ? "Not matched on TMDB yet (Scan and match in the window)." : Lang.T("Pictures from The Movie Database (TMDB).") + (entry.Kind == "tv" ? " " + Lang.T("The choice is for every episode.") : "") });
             m.Items.Add(new PageItem { Kind = PageItemKind.Header, Label = "Library" });
             // one row of tiles: hide / show, remove (games added by hand), the hidden list, add a game
             var acts = new List<(int id, string label, string glyph)> { (IpHide, hidden ? "Show again" : "Hide", hidden ? "\uE7B3" : "\uED1A") };
             if (game && GuideFor(row) != null) acts.Insert(0, (IpGuide, "Setup guide", "\uE7BE"));   // games that need work before 3D
             if (manual) acts.Add((IpRemove, "Remove", "\uE74D"));
-            if (hiddenCount > 0) acts.Add((IpHiddenList, (game ? "Hidden games" : "Hidden") + " (" + hiddenCount + ")", "\uE8FD"));
+            if (hiddenCount > 0) acts.Add((IpHiddenList, Lang.T(game ? "Hidden games" : "Hidden") + " (" + hiddenCount + ")", "\uE8FD"));
             if (game) acts.Add((IpAddGame, "Add a game", "\uE710"));
             _ipLibActions = acts.Select(a => a.id).ToList();
             m.Items.Add(new PageItem { Kind = PageItemKind.Buttons, Options = acts.Select(a => a.label).ToArray(), Glyphs = acts.Select(a => a.glyph).ToArray(), Id = IpLibrary });
@@ -262,7 +266,7 @@ namespace OdySee.HubApp
             var m = new PageModel { Title = (k == ArtKind.Cover && it.Tag is MediaLibrary.Entry ? "Poster" : ArtSource.KindLabel(k)) + " · " + name, Overline = "CHOOSE ARTWORK", BackId = IpBack };
             var t = src.Options(k);
             if (!t.IsCompleted) m.Items.Add(new PageItem { Kind = PageItemKind.Note, Text = "Looking for pictures …" });
-            else if (!t.IsCompletedSuccessfully) m.Items.Add(new PageItem { Kind = PageItemKind.Info, Text = t.Exception?.InnerException is InvalidOperationException io ? io.Message : "Could not load the pictures: " + t.Exception?.InnerException?.Message });
+            else if (!t.IsCompletedSuccessfully) m.Items.Add(new PageItem { Kind = PageItemKind.Info, Text = t.Exception?.InnerException is InvalidOperationException io ? io.Message : Lang.T("Could not load the pictures: ") + t.Exception?.InnerException?.Message });
             else if (t.Result.Count == 0) m.Items.Add(new PageItem { Kind = PageItemKind.Info, Text = "No other pictures found for this title." });
             else
             {
@@ -271,7 +275,7 @@ namespace OdySee.HubApp
                 int width = k == ArtKind.Hero ? 480 : 300;
                 m.Items.Add(new PageItem
                 {
-                    Kind = PageItemKind.Images, Label = list.Count + " pictures" + (cur == null ? " · the default is in use" : ""), Id = IpPick,
+                    Kind = PageItemKind.Images, Label = string.Format(Lang.T("{0} pictures"), list.Count) + (cur == null ? " · " + Lang.T("the default is in use") : ""), Id = IpPick,
                     Options = list.Select(o => o.Caption).ToArray(), ImageKeys = list.Select(o => o.Id).ToArray(),
                     Selected = list.FindIndex(o => o.Id == cur),
                     ImageAspect = k == ArtKind.Cover ? 2f / 3 : k == ArtKind.Hero ? 16f / 9 : 2.6f,

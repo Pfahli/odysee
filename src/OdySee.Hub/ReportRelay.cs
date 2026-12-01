@@ -18,7 +18,7 @@ namespace OdySee.HubApp
     public static class ReportRelay
     {
         /// <summary>The project's relay (set once it is deployed); empty: reports open on GitHub in the browser.</summary>
-        public const string DefaultUrl = "";
+        public const string DefaultUrl = "https://odysee-report-relay.odysee-hub.workers.dev";
 
         public sealed record Attachment(string Name, string ContentType, byte[] Data);
 

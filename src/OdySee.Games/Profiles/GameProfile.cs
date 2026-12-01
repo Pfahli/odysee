@@ -4,7 +4,7 @@ using OdySee.Games.Library;
 
 namespace OdySee.Games.Profiles
 {
-    /// <summary>Stereo technique for a game. See docs/08-hub-architecture.md Â§3.</summary>
+    /// <summary>Stereo technique for a game. See docs/08-hub-architecture.md §3.</summary>
     public enum StereoModeType { Wiz3D, Geo11, ReshadeDepth, NativeSbs, SamsungHub, SbsPlayer, Ogl3d, Vk3d, Dx12_3d, Ai2D, BuiltIn }
 
     public sealed class ProfileMatch
@@ -19,9 +19,9 @@ namespace OdySee.Games.Profiles
     public sealed class StereoMode
     {
         public StereoModeType Type { get; set; }
-        /// <summary>Geo-11: name of a fix folder inside the user's fix library (Settings â†’ Tools â†’ Geo-11 fixes).</summary>
+        /// <summary>Geo-11: name of a fix folder inside the user's fix library (Settings → Tools → Geo-11 fixes).</summary>
         public string Fix { get; set; }
-        /// <summary>Geo-11: d3dx.ini overrides, section â†’ key â†’ value.</summary>
+        /// <summary>Geo-11: d3dx.ini overrides, section → key → value.</summary>
         public Dictionary<string, Dictionary<string, string>> IniOverrides { get; set; }
         /// <summary>ReShade: effect file name (must exist in the user's ReShade shader folder), e.g. Rendepth.fx.</summary>
         public string Shader { get; set; }
@@ -54,7 +54,7 @@ namespace OdySee.Games.Profiles
         public ProfileMatch Match { get; set; } = new();
         public List<StereoMode> Modes { get; set; } = new();
         public GraphicsHints Graphics { get; set; } = new();
-        /// <summary>Where the data came from (own testing, community list, Samsung GameInfo metadata â€¦).</summary>
+        /// <summary>Where the data came from (own testing, community list, Samsung GameInfo metadata …).</summary>
         public string Source { get; set; }
         public string Notes { get; set; }
         /// <summary>Displays this profile was tested on, e.g. "Samsung Odyssey 3D G90XF".</summary>
@@ -85,7 +85,7 @@ namespace OdySee.Games.Profiles
         public IReadOnlyCollection<GameProfile> All => _byId.Values;
         public List<string> Errors { get; } = new();
 
-        /// <summary>Later folders override earlier ones (built-in â†’ community â†’ user).</summary>
+        /// <summary>Later folders override earlier ones (built-in → community → user).</summary>
         public static ProfileDatabase Load(params string[] folders)
         {
             var db = new ProfileDatabase();

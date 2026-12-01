@@ -27,10 +27,10 @@ namespace OdySee.HubApp
             if (_chkGamesHidden != null) return;
             if (ChkOnlyProfiled.Parent is Panel bar)
             {
-                var add = new Button { Style = (Style)FindResource("GhostButton"), Content = "Add game…", MinHeight = 34, ToolTip = "Add a game by its .exe (it shows in the list and the 3D library like the games found in your stores)" };
+                var add = new Button { Style = (Style)FindResource("GhostButton"), Content = Lang.T("Add game…"), MinHeight = 34, ToolTip = Lang.T("Add a game by its .exe (it shows in the list and the 3D library like the games found in your stores)") };
                 add.Click += (s, e) => AddGame_Click();
                 bar.Children.Insert(bar.Children.IndexOf(ChkOnlyProfiled), add);
-                _chkGamesHidden = new CheckBox { Content = "Show hidden", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), Visibility = Visibility.Collapsed, ToolTip = "Show the hidden games too (right-click one to show it in the library again)" };
+                _chkGamesHidden = new CheckBox { Content = Lang.T("Show hidden"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), Visibility = Visibility.Collapsed, ToolTip = Lang.T("Show the hidden games too (right-click one to show it in the library again)") };
                 _chkGamesHidden.Click += (s, e) => FilterGames_Changed(null, null);
                 bar.Children.Insert(bar.Children.IndexOf(ChkOnlyProfiled) + 1, _chkGamesHidden);
             }
@@ -73,16 +73,16 @@ namespace OdySee.HubApp
             m.Items.Clear();
             if (r != null)
             {
-                m.Items.Add(Item("Choose artwork…", () => OpenArtPicker(GameArtSource(r), ArtKind.Cover), ""));
-                m.Items.Add(IsHidden(r) ? Item("Show in the library again", () => SetGameHidden(r, false), "") : Item("Hide from the library", () => SetGameHidden(r, true), ""));
+                m.Items.Add(Item(Lang.T("Choose artwork…"), () => OpenArtPicker(GameArtSource(r), ArtKind.Cover), ""));
+                m.Items.Add(IsHidden(r) ? Item(Lang.T("Show in the library again"), () => SetGameHidden(r, false), "") : Item(Lang.T("Hide from the library"), () => SetGameHidden(r, true), ""));
                 if (r.IsManual)
                 {
-                    m.Items.Add(Item("Edit name and Steam id…", () => EditManualGame(r), ""));
-                    m.Items.Add(Item("Remove from the library", () => RemoveManualGame(r), ""));
+                    m.Items.Add(Item(Lang.T("Edit name and Steam id…"), () => EditManualGame(r), ""));
+                    m.Items.Add(Item(Lang.T("Remove from the library"), () => RemoveManualGame(r), ""));
                 }
                 m.Items.Add(new Separator());
             }
-            m.Items.Add(Item("Add a game…", AddGame_Click, ""));
+            m.Items.Add(Item(Lang.T("Add a game…"), AddGame_Click, ""));
         }
 
         // ---------------------------------------------------------------- hiding
@@ -109,7 +109,7 @@ namespace OdySee.HubApp
         private void InitLibEdits()
         {
             if (_chkLibHidden != null || BtnLibScan.Parent is not Panel p) return;
-            _chkLibHidden = new CheckBox { Content = "Show hidden", Margin = new Thickness(2, 10, 0, 0), Visibility = Visibility.Collapsed, ToolTip = "Show the hidden titles too (right-click one to show it again)" };
+            _chkLibHidden = new CheckBox { Content = Lang.T("Show hidden"), Margin = new Thickness(2, 10, 0, 0), Visibility = Visibility.Collapsed, ToolTip = Lang.T("Show the hidden titles too (right-click one to show it again)") };
             _chkLibHidden.Click += (s, e) => ShowLibraryGrid();
             p.Children.Add(_chkLibHidden);
         }
@@ -130,8 +130,8 @@ namespace OdySee.HubApp
             m.Opened += (s, a) =>
             {
                 m.Items.Clear();
-                m.Items.Add(Item("Choose artwork…", () => OpenArtPicker(MovieArtSource(e), ArtKind.Cover), ""));
-                m.Items.Add(e.Hidden ? Item("Show in the library again", () => SetEntryHidden(e, false), "") : Item("Hide from the library", () => SetEntryHidden(e, true), ""));
+                m.Items.Add(Item(Lang.T("Choose artwork…"), () => OpenArtPicker(MovieArtSource(e), ArtKind.Cover), ""));
+                m.Items.Add(e.Hidden ? Item(Lang.T("Show in the library again"), () => SetEntryHidden(e, false), "") : Item(Lang.T("Hide from the library"), () => SetEntryHidden(e, true), ""));
             };
             m.Items.Add(new MenuItem());   // WPF opens a menu only with an item in it
             return m;
@@ -152,9 +152,11 @@ namespace OdySee.HubApp
             return _artSources[r] = new ArtSource
             {
                 Title = r.Title,
-                List = k => r.ArtSteamId == null
-                    ? Task.FromException<List<ArtOption>>(new InvalidOperationException(r.IsManual ? "No Steam app id for this game: right-click it → Edit to set one, or use a picture from a file." : "Only Steam games have other pictures to choose from; use a picture from a file."))
-                    : SteamArt.OptionsAsync(r.ArtSteamId, k),
+                List = k => r.ArtSteamId == null && !SteamGridDb.Enabled
+                    ? Task.FromException<List<ArtOption>>(new InvalidOperationException(Lang.T(r.IsManual
+                        ? "No Steam app id for this game: right-click it → Edit to set one, add a SteamGridDB key (Settings → Online services), or use a picture from a file."
+                        : "This game is not on Steam: add a SteamGridDB key (Settings → Online services) for more pictures, or use a picture from a file.")))
+                    : GameArtOptionsAsync(r, k),
                 Thumb = SteamArt.Thumb,
                 CurrentId = k => SteamArt.ChosenId(r.ArtKey, k),
                 Choose = (k, o) => { if (o == null) { SteamArt.Reset(r.ArtKey, k); return true; } return SteamArt.Choose(r.ArtKey, k, o); },
@@ -163,12 +165,23 @@ namespace OdySee.HubApp
             };
         }
 
+        /// <summary>A game's pictures: Steam's (client and store) first, then SteamGridDB's (with the user's key).</summary>
+        private static async Task<List<ArtOption>> GameArtOptionsAsync(GameRow r, ArtKind k)
+        {
+            var steam = r.ArtSteamId != null ? SteamArt.OptionsAsync(r.ArtSteamId, k) : Task.FromResult(new List<ArtOption>());
+            var sgdb = SteamGridDb.OptionsAsync(r.ArtSteamId, r.Title, k);
+            await Task.WhenAll(steam, sgdb);
+            var list = steam.Result.Concat(sgdb.Result).ToList();
+            if (list.Count == 0 && r.ArtSteamId == null) throw new InvalidOperationException(Lang.T("SteamGridDB has no pictures for this title (or the key is wrong). Use a picture from a file."));
+            return list;
+        }
+
         private ArtSource MovieArtSource(MediaLibrary.Entry e)
         {
             if (_artSources.TryGetValue(e, out var s)) return s;
             return _artSources[e] = new ArtSource
             {
-                Title = e.Title + (e.Kind == "tv" ? " (all episodes)" : e.Year > 0 ? " (" + e.Year + ")" : ""),
+                Title = e.Title + (e.Kind == "tv" ? Lang.T(" (all episodes)") : e.Year > 0 ? " (" + e.Year + ")" : ""),
                 List = k => MediaLibrary.ImageOptionsAsync(_cfg.TmdbApiKey, e.Kind, e.TmdbId, k),
                 Thumb = MediaLibrary.Thumb,
                 CurrentId = k => k switch { ArtKind.Cover => e.PosterPath, ArtKind.Hero => e.BackdropPath, _ => e.LogoPath },
@@ -188,6 +201,16 @@ namespace OdySee.HubApp
             Refresh3DItems(r);
         }
 
+        /// <summary>After a new SteamGridDB key: the games still without a cover try again; the start page and 3D view follow.</summary>
+        private async void ReloadGameArt()
+        {
+            var rows = _rows.Where(r => r.Cover == null).ToList();
+            if (rows.Count == 0) return;
+            try { await LoadGameArtAsync(rows); } catch { }
+            foreach (var r in rows.Where(r => r.Cover != null)) { r.ArtVersion++; Refresh3DItems(r); }
+            _homeGamesSig = null; _homeRecentSig = null; RefreshHome();
+        }
+
         private void OnMovieArtChanged(MediaLibrary.Entry e, ArtKind k)
         {
             Log("library: " + e.Title + ": " + ArtSource.KindLabel(k).ToLowerInvariant() + " changed");
@@ -205,12 +228,12 @@ namespace OdySee.HubApp
 
         private async void AddGame_Click()
         {
-            var dlg = new Microsoft.Win32.OpenFileDialog { Title = "Add a game: its program file", Filter = "Programs|*.exe|All files|*.*" };
+            var dlg = new Microsoft.Win32.OpenFileDialog { Title = Lang.T("Add a game: its program file"), Filter = Lang.T("Programs|*.exe|All files|*.*") };
             if (dlg.ShowDialog(this) != true) return;
             string exe = dlg.FileName;
             if (_cfg.ManualGames.Any(m => string.Equals(m.Exe, exe, StringComparison.OrdinalIgnoreCase)) || _rows.Any(r => string.Equals(r.Exe, exe, StringComparison.OrdinalIgnoreCase)))
             {
-                MessageBox.Show(this, "This game is already in the library.", "Add game", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, Lang.T("This game is already in the library."), Lang.T("Add game"), MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             string name = null;
@@ -237,7 +260,7 @@ namespace OdySee.HubApp
 
         private async void RemoveManualGame(GameRow r)
         {
-            if (MessageBox.Show(this, "Remove " + r.Title + " from the library? The game itself stays where it is.", "Remove game", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+            if (MessageBox.Show(this, string.Format(Lang.T("Remove {0} from the library? The game itself stays where it is."), r.Title), Lang.T("Remove game"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
             RemoveManual(r);
             await ScanGamesAsync();
         }
@@ -258,20 +281,20 @@ namespace OdySee.HubApp
     {
         public ManualGameWindow(ManualGame m, bool adding)
         {
-            Title = adding ? "Add game" : "Edit game";
+            Title = adding ? Lang.T("Add game") : Lang.T("Edit game");
             Width = 560; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             object R(string k) => Application.Current?.TryFindResource(k);
             Background = R("Bg") as Brush ?? Brushes.Black; Foreground = R("Text") as Brush ?? Brushes.White;
             var sp = new StackPanel { Margin = new Thickness(24) };
-            sp.Children.Add(new TextBlock { Text = adding ? "ADD GAME" : "EDIT GAME", Style = R("Overline") as Style });
+            sp.Children.Add(new TextBlock { Text = adding ? Lang.T("ADD GAME") : Lang.T("EDIT GAME"), Style = R("Overline") as Style });
             sp.Children.Add(new TextBlock { Text = m.Exe, Style = R("Hint") as Style, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 14) });
             sp.Children.Add(new TextBlock { Text = "Name", Margin = new Thickness(0, 0, 0, 4) });
             var name = new TextBox { Text = m.Title ?? "", MinHeight = 30, Padding = new Thickness(6, 4, 6, 4) };
             sp.Children.Add(name);
-            sp.Children.Add(new TextBlock { Text = "Steam app id (optional: the game's cover, background and logo come from Steam)", Margin = new Thickness(0, 14, 0, 4), TextWrapping = TextWrapping.Wrap });
+            sp.Children.Add(new TextBlock { Text = Lang.T("Steam app id (optional: the game's cover, background and logo come from Steam)"), Margin = new Thickness(0, 14, 0, 4), TextWrapping = TextWrapping.Wrap });
             var row = new DockPanel();
-            var find = new Button { Content = "Find on Steam", Style = R("GhostButton") as Style, MinHeight = 30, Margin = new Thickness(8, 0, 0, 0) };
+            var find = new Button { Content = Lang.T("Find on Steam"), Style = R("GhostButton") as Style, MinHeight = 30, Margin = new Thickness(8, 0, 0, 0) };
             DockPanel.SetDock(find, Dock.Right); row.Children.Add(find);
             var id = new TextBox { Text = m.SteamAppId ?? "", MinHeight = 30, Padding = new Thickness(6, 4, 6, 4) };
             row.Children.Add(id);
@@ -287,10 +310,10 @@ namespace OdySee.HubApp
                 var hits = await SteamArt.SearchAsync(name.Text);
                 foreach (var (sid, n) in hits) found.Items.Add(new ListBoxItem { Content = n + "   (" + sid + ")", Tag = sid });
                 found.Visibility = hits.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-                status.Text = hits.Count == 0 ? "Nothing found under this name." : "Pick the game to use its Steam artwork.";
+                status.Text = hits.Count == 0 ? Lang.T("Nothing found under this name.") : Lang.T("Pick the game to use its Steam artwork.");
             };
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
-            var ok = new Button { Content = adding ? "Add" : "Save", Style = R("AccentButton") as Style, MinWidth = 100, MinHeight = 34, IsDefault = true };
+            var ok = new Button { Content = adding ? Lang.T("Add") : Lang.T("Save"), Style = R("AccentButton") as Style, MinWidth = 100, MinHeight = 34, IsDefault = true };
             var cancel = new Button { Content = "Cancel", Style = R("GhostButton") as Style, MinWidth = 100, MinHeight = 34, Margin = new Thickness(8, 0, 0, 0), IsCancel = true };
             ok.Click += (s, e) =>
             {

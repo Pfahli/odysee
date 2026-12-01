@@ -49,6 +49,25 @@ namespace OdySee.Convert
         public string Path { get; }
         public int Width { get; private set; }
         public int Height { get; private set; }
+        private int _storedW;
+
+        /// <summary>
+        /// The engine first reports the size stored in the file and, a moment later, the size it shows (a full side-by-side film
+        /// marked to show at half width: 3840×804, then 1921×804). Frames handed out keep the shown shape and get black bars in a
+        /// target of another shape. Call before handing out a frame: true when the size changed (the target must be made again).
+        /// The new size keeps the stored width (no detail lost) with the shown shape: 3840×1608.
+        /// </summary>
+        public bool RefreshSize()
+        {
+            uint w, h;
+            if (((delegate* unmanaged[Stdcall]<IntPtr, uint*, uint*, int>)Fn(_engine, 40))(_engine, &w, &h) < 0 || w == 0 || h == 0) return false;
+            int nw = (int)w, nh = (int)h;
+            if (nw < _storedW) { nh = (int)Math.Round(nh * (double)_storedW / nw); nw = _storedW; }   // the shown shape at the full stored width
+            if (Math.Abs(nw / (double)nh - Width / (double)Height) < 0.01) return false;
+            Width = nw; Height = nh;
+            return true;
+        }
+        public int StoredHeight { get; private set; }
         public bool HasAudio { get; private set; }
 
         private static void* Fn(IntPtr o, int slot) => D3D.Fn(o, slot);
@@ -90,7 +109,7 @@ namespace OdySee.Convert
             {
                 if (_notify.Error) throw new InvalidOperationException("cannot open the video (format not supported?)");
                 uint w, h;
-                if (((delegate* unmanaged[Stdcall]<IntPtr, uint*, uint*, int>)Fn(_engine, 40))(_engine, &w, &h) >= 0 && w > 0 && h > 0) { Width = (int)w; Height = (int)h; break; }
+                if (((delegate* unmanaged[Stdcall]<IntPtr, uint*, uint*, int>)Fn(_engine, 40))(_engine, &w, &h) >= 0 && w > 0 && h > 0) { Width = (int)w; Height = (int)h; _storedW = Width; break; }
                 Thread.Sleep(20);
             }
             if (Width == 0) throw new TimeoutException("video did not load (no video stream?)");
@@ -127,6 +146,37 @@ namespace OdySee.Convert
             uint border = 0xFF000000; // MFARGB black
             int hr = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, void*, D3D.RECT*, uint*, int>)Fn(_engine, 43))(_engine, texture, null, &rect, &border);
             return hr >= 0;
+        }
+
+        /// <summary>
+        /// Diagnostics: one frame of a file the way the 3D player gets it (Media Engine, video device), read back to the CPU as BGRA
+        /// at the video's full size. Null when nothing arrives within a few seconds.
+        /// </summary>
+        public static (byte[] bgra, int w, int h)? GrabFrame(string file, double seconds)
+        {
+            var (dev, ctx) = D3D.CreateDevice(IntPtr.Zero, 0x800 /*VIDEO_SUPPORT*/);
+            IntPtr tex = IntPtr.Zero, stage = IntPtr.Zero;
+            try
+            {
+                using var p = new MediaFilePlayer(dev, file) { Muted = true, Volume = 0 };
+                p.Seek(seconds); p.Play();
+                var settle = System.Diagnostics.Stopwatch.StartNew();
+                while (settle.ElapsedMilliseconds < 500) { p.RefreshSize(); Thread.Sleep(20); }
+                int w = p.Width, h = p.Height;
+                tex = D3D.CreateTexture2D(dev, new D3D.TEXTURE2D_DESC { Width = (uint)w, Height = (uint)h, MipLevels = 1, ArraySize = 1, Format = D3D.DXGI_FORMAT_B8G8R8A8_UNORM, SampleCount = 1, Usage = D3D.D3D11_USAGE_DEFAULT, BindFlags = D3D.BIND_RENDER_TARGET | D3D.BIND_SHADER_RESOURCE });
+                stage = D3D.CreateTexture2D(dev, new D3D.TEXTURE2D_DESC { Width = (uint)w, Height = (uint)h, MipLevels = 1, ArraySize = 1, Format = D3D.DXGI_FORMAT_B8G8R8A8_UNORM, SampleCount = 1, Usage = D3D.D3D11_USAGE_STAGING, CPUAccessFlags = D3D.CPU_ACCESS_READ });
+                var sw = System.Diagnostics.Stopwatch.StartNew(); bool got = false;
+                while (sw.Elapsed.TotalSeconds < 8) { if (p.TransferFrame(tex, w, h, out double pos) && pos >= seconds - 1) { got = true; Thread.Sleep(300); p.TransferFrame(tex, w, h, out _); break; } Thread.Sleep(30); }
+                p.Pause();
+                if (!got) return null;
+                D3D.CopyResource(ctx, stage, tex);
+                if (D3D.Map(ctx, stage, 1 /*READ*/, 0, out var m) < 0) return null;
+                var px = new byte[w * h * 4];
+                for (int y = 0; y < h; y++) System.Runtime.InteropServices.Marshal.Copy(m.pData + (int)(y * m.RowPitch), px, y * w * 4, w * 4);
+                D3D.Unmap(ctx, stage);
+                return (px, w, h);
+            }
+            finally { D3D.Release(stage); D3D.Release(tex); D3D.Release(ctx); D3D.Release(dev); }
         }
 
         public void Dispose()

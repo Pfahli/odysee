@@ -66,9 +66,9 @@ namespace OdySee.HubApp
         private void ShowSbsAppState()
         {
             if (TxtSbsAppState == null) return;
-            TxtSbsAppState.Text = _sbsAppName != null ? $"Weaving {_sbsAppName} side by side (full screen on the Odyssey)."
-                : _cfg.SbsAppsEnabled ? (_cfg.SbsApps.Count == 0 ? "Add an app first." : "Waiting: put " + string.Join(" / ", _cfg.SbsApps) + " in full screen on the Odyssey (F11 or the video's full-screen button).")
-                : "Off.";
+            TxtSbsAppState.Text = _sbsAppName != null ? string.Format(Lang.T("Showing {0} in 3D (left | right picture, full screen on the Odyssey)."), _sbsAppName)
+                : _cfg.SbsAppsEnabled ? (_cfg.SbsApps.Count == 0 ? Lang.T("Add an app first.") : Lang.T("Waiting: put ") + string.Join(" / ", _cfg.SbsApps) + Lang.T(" in full screen on the Odyssey (F11 or the video's full-screen button)."))
+                : Lang.T("Off.");
         }
 
         /// <summary>Is <paramref name="hwnd"/> covering a whole Odyssey 3D monitor? Returns that monitor's device name.</summary>

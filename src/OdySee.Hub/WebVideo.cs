@@ -37,7 +37,7 @@ namespace OdySee.HubApp
         {
             if (err.Contains("not a bot") || err.Contains("Sign in to confirm") || err.Contains("only works when logged-in") || err.Contains("logged-in"))
                 return string.IsNullOrWhiteSpace(CookiesBrowser)
-                    ? "The site asks for a sign-in for this video. Under Tools → Online services, choose the browser in which you are signed in on that site; OdySee then uses that sign-in."
+                    ? "The site asks for a sign-in for this video. Under Settings → Online services, choose the browser in which you are signed in on that site; OdySee then uses that sign-in."
                     : "The site still asks for a sign-in. Make sure you are signed in in " + CookiesBrowser + " (and close it if it is Chrome or Edge, which lock their cookies).";
             if (err.Contains("could not copy") && err.Contains("cookie")) return "The browser's cookie file is locked: close " + CookiesBrowser + " and try again.";
             return err;

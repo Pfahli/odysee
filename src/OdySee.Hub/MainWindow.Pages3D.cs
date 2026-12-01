@@ -20,8 +20,17 @@ namespace OdySee.HubApp
 
         private OdySee.Convert.PageModel PageAction3D(string page, int id, double value) => Dispatcher.Invoke(() =>
         {
+            if (_setActs.TryGetValue(page, out var acts) && BuildSettings3D(page) != null)   // a hand-written settings page
+            {
+                string go = null;
+                if (id >= 0 && id < acts.Count) { try { go = acts[id](value); } catch (Exception ex) { Log("settings: " + ex.Message); } }
+                return go != null ? new OdySee.Convert.PageModel { OpenSection = go } : BuildSettings3D(page);
+            }
             if (_pageControls.TryGetValue(page, out var list) && id >= 0 && id < list.Count)
             {
+                // a button that opens another settings page (Advanced → Diagnostics): that page opens in the view, not in the window
+                if (list[id] is Button[] links && (int)value >= 0 && (int)value < links.Length && links[(int)value].Tag is string target && SubPageParent(target) == page)
+                    return new OdySee.Convert.PageModel { OpenSection = target };
                 try { ApplyPageControl(list[id], value); }
                 catch (Exception ex) { Log("3D page: " + ex.Message); }
             }
@@ -45,12 +54,15 @@ namespace OdySee.HubApp
 
         private OdySee.Convert.PageModel BuildPage3D(string page)
         {
+            if (BuildSettings3D(page) is { } hand) return hand;   // the settings, written by hand (MainWindow.Settings3D.cs)
+            if (page == "PageGameSetup") UpdateGameLibState();
+            if (page == "PageGlasses") UpdateOdysseyDevice();
             var root = FindName(page == "PageLibrarySetup" ? "PageLibrary" : page) as FrameworkElement;
             var m = new OdySee.Convert.PageModel();
             var controls = new List<object>();
             _pageControls[page] = controls;
             if (root == null) { m.Title = page; return m; }
-            Style h1 = TryFindResource("H1") as Style, h2 = TryFindResource("H2") as Style, over = TryFindResource("Overline") as Style, hint = TryFindResource("Hint") as Style;
+            Style h1 = TryFindResource("H1") as Style, h2 = TryFindResource("H2") as Style, over = TryFindResource("Overline") as Style, hint = TryFindResource("Hint") as Style, h2Icon = TryFindResource("H2Icon") as Style;
             string lastHeader = null, pendingLabel = null;
             var done = new HashSet<object>();
             var sliderText = new Dictionary<Slider, TextBlock>();
@@ -74,10 +86,16 @@ namespace OdySee.HubApp
                 }
             }
             PairSliders(root);
-            m.Items.Add(new OdySee.Convert.PageItem { Kind = OdySee.Convert.PageItemKind.Buttons, Options = new[] { "Open in the window" }, Id = -1 });
 
-            void Add(OdySee.Convert.PageItem it, object control)
+            var captions = new HashSet<OdySee.Convert.PageItem>();   // small capital headings (window overlines), weaker than card titles
+            void Add(OdySee.Convert.PageItem it, object control, bool caption = false)
             {
+                if (it.Kind == OdySee.Convert.PageItemKind.Header && m.Items.Count > 0 && m.Items[^1].Kind == OdySee.Convert.PageItemKind.Header)
+                {
+                    if (caption && !captions.Contains(m.Items[^1])) return;   // a card title is enough: its field captions (typed in the window) are left out
+                    m.Items.RemoveAt(m.Items.Count - 1);                       // a heading with nothing under it
+                }
+                if (caption) captions.Add(it);
                 if (control != null) { it.Id = controls.Count; controls.Add(control); }
                 // a row named like the heading right above it: the heading is not needed twice
                 if (it.Label != null && m.Items.Count > 0 && m.Items[^1].Kind == OdySee.Convert.PageItemKind.Header && m.Items[^1].Label == it.Label) m.Items.RemoveAt(m.Items.Count - 1);
@@ -101,9 +119,16 @@ namespace OdySee.HubApp
                             {
                                 if (tb.Tag is string label) pendingLabel = Lang.T(label);   // a caption in capitals in the window (3D DEPTH): its readable label names the next slider
                                 else if (m.Title == null) m.Overline = t;
+                                else { lastHeader = t; pendingLabel = null; Add(new OdySee.Convert.PageItem { Kind = OdySee.Convert.PageItemKind.Header, Label = t }, null, caption: true); }   // a small capital heading inside the page
                                 break;
                             }
-                            if (tb.Style == h2) { lastHeader = t; pendingLabel = null; Add(new OdySee.Convert.PageItem { Kind = OdySee.Convert.PageItemKind.Header, Label = t }, null); break; }
+                            if (tb.Style == h2)
+                            {
+                                lastHeader = t; pendingLabel = null;
+                                string icon = LogicalTreeHelper.GetParent(tb) is Panel hp ? hp.Children.OfType<TextBlock>().FirstOrDefault(x => x.Style == h2Icon)?.Text : null;
+                                Add(new OdySee.Convert.PageItem { Kind = OdySee.Convert.PageItemKind.Header, Label = t, Icon = icon }, null);
+                                break;
+                            }
                             if (tb.FontFamily?.Source?.Contains("Icons") == true || t.Length <= 2) break;     // glyphs
                             if (!string.IsNullOrEmpty(tb.Name)) { Add(new OdySee.Convert.PageItem { Kind = OdySee.Convert.PageItemKind.Info, Text = t }, null); break; }   // status text
                             if (tb.Style == hint) { Add(new OdySee.Convert.PageItem { Kind = OdySee.Convert.PageItemKind.Note, Text = t }, null); break; }
@@ -149,7 +174,10 @@ namespace OdySee.HubApp
                             var row = LogicalTreeHelper.GetChildren(parent).OfType<Button>().Where(x => x.Visibility == Visibility.Visible && Readable(TextOf(x.Content))).ToArray();
                             foreach (var x in row) done.Add(x);
                             if (row.Length == 0) break;
-                            Add(new OdySee.Convert.PageItem { Kind = OdySee.Convert.PageItemKind.Buttons, Options = row.Select(x => TextOf(x.Content)).ToArray() }, row);
+                            // a button beside a text field (folder, key): the field's value is the row's name
+                            var field = LogicalTreeHelper.GetChildren(parent).OfType<TextBox>().FirstOrDefault(x => x.Visibility == Visibility.Visible);
+                            string blabel = field == null ? null : string.IsNullOrWhiteSpace(field.Text) ? Lang.T("Not set") : field.Text.Trim();
+                            Add(new OdySee.Convert.PageItem { Kind = OdySee.Convert.PageItemKind.Buttons, Label = blabel, Options = row.Select(x => TextOf(x.Content)).ToArray() }, row);
                             break;
                         }
                         case TextBox:
@@ -163,6 +191,14 @@ namespace OdySee.HubApp
                 }
             }
             Walk(root);
+            if (page == "PageLog")   // the log itself: its latest lines (the full log stays in the window)
+            {
+                m.Items.Add(new OdySee.Convert.PageItem { Kind = OdySee.Convert.PageItemKind.Header, Label = Lang.T("Latest entries") });
+                var lines = TxtLog.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r')).Where(l => !l.Contains(" bus <- ###")).TakeLast(40).Reverse();
+                foreach (var l in lines) m.Items.Add(new OdySee.Convert.PageItem { Kind = OdySee.Convert.PageItemKind.Note, Text = l.Length > 160 ? l[..160] + " …" : l });
+            }
+            while (m.Items.Count > 0 && m.Items[^1].Kind == OdySee.Convert.PageItemKind.Header) m.Items.RemoveAt(m.Items.Count - 1);   // nothing under the last heading
+            m.Items.Add(new OdySee.Convert.PageItem { Kind = OdySee.Convert.PageItemKind.Buttons, Options = new[] { "Open in the window" }, Id = -1 });   // last: typing (keys, folders) is done there
             m.Title ??= _opt3DTitle(page);
             return m;
         }

@@ -158,10 +158,10 @@ namespace OdySee.Convert
                     Quad(tt.srv, 7, px0, py0, px1, py1, d, a);
                 }
                 else Txt(ImageFailed(it, k) ? "not available" : "…", Ts.Option, bx0 + 0.01f, (by0 + by1) / 2 - 0.012f, 0.024f, a * 0.5f, d, maxW: bx1 - bx0 - 0.02f);
-                if (sel) Quad(IntPtr.Zero, 4, bx0, by0, bx1, by1, d, a, 0.012f, 0.2f, 0.62f, 1, 1, g1: 0.005f);
+                if (sel) Quad(IntPtr.Zero, 4, bx0, by0, bx1, by1, d, a, 0.012f, 1, 1, 1, 1, g1: 0.005f);   // in use: a white frame (chosen = white, LibraryView.Controls.cs)
                 if (here) Quad(IntPtr.Zero, 4, bx0 - 0.003f / _A, by0 - 0.003f, bx1 + 0.003f / _A, by1 + 0.003f, d, fade, 0.014f, 1, 1, 1, 0.95f, g1: 0.003f);
-                string cap = (sel ? "In use · " : "") + it.Options[k];
-                Txt(cap, Ts.Option, x, ty + th + 0.01f, 0.02f, a * (here || sel ? 0.95f : 0.6f), 0, sel ? 0.55f : 1, sel ? 0.8f : 1, 1, tw);
+                string cap = (sel ? Tr("In use") + " · " : "") + it.Options[k];
+                Txt(cap, Ts.Option, x, ty + th + 0.01f, 0.02f, a * (here || sel ? 0.95f : 0.6f), 0, 1, 1, 1, tw);
                 _pageHits.Add((row, k, bx0, by0, bx1, by1));
             }
             // position in a long strip

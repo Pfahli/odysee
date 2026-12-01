@@ -72,8 +72,8 @@ namespace OdySee.HubApp
                 _rows.Children.Add(Row("", Lang.T("Stop 3D for the window"), Lang.T("Back to the normal picture"), () => { _a.StopConversion(); return Task.CompletedTask; }));
             else
             {
-                _rows.Children.Add(Row("", Lang.T("2D → 3D for the active window"), Lang.T("Depth by AI for whatever is on the Odyssey"), () => { _a.StartConversion(); return Task.CompletedTask; }));
-                _rows.Children.Add(Row("", Lang.T("Enable SBS mode for the active window"), Lang.T("The window already shows side by side: woven for the lens"), () => { _a.StartSbs(); return Task.CompletedTask; }));
+                _rows.Children.Add(Row("", Lang.T("3D Conversion for the active window"), Lang.T("Depth by AI for whatever is on the Odyssey"), () => { _a.StartConversion(); return Task.CompletedTask; }));
+                _rows.Children.Add(Row("", Lang.T("Enable SBS mode for the active window"), Lang.T("The window already shows left | right: shown in 3D"), () => { _a.StartSbs(); return Task.CompletedTask; }));
             }
 
             // brightness

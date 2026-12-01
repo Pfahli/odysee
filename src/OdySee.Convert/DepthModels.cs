@@ -79,7 +79,7 @@ namespace OdySee.Convert
                 {
                     Id = id, Name = name, License = "Samsung (local use only)", Source = DepthModelSource.SamsungInstall, Path = p,
                     FixedWidth = w, FixedHeight = h, Available = have && key != null,
-                    Note = !have ? "Samsung Odyssey 3D Player not found" : "key file missing: " + SamsungKeyPathHint,
+                    Note = !have ? "Samsung Odyssey 3D Player not found" : key == null ? "key file missing: " + SamsungKeyPathHint : null,
                 });
             }
             return list;
@@ -163,6 +163,7 @@ namespace OdySee.Convert
                 }
                 catch { }
             }
+            roots.Add(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Odyssey 3D Hub", "Conversion", "model"));   // where the Hub installs its player
             roots.Add(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Samsung"));
             roots.Add(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Samsung"));
             roots.Add(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Samsung"));

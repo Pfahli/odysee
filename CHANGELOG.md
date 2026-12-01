@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.5.3 — new settings, 3D panel for the library, full side-by-side films
+
+![Settings: the list on the left, each page as one card](docs/images/0.5.3/settings-devices.png)
+
+### Settings, rebuilt
+- **Eight clear sections instead of fourteen**: General, 3D Display, Movie library, Game library, 3D Conversion, Devices, Online services, Advanced. Tools, Picture, Automation, Depth models and Eye tracking are gone as separate entries; their settings moved where you would look for them.
+- **Written for the 3D view**: the settings list stays on the left, each page is one card in the look of the in-game panel (Ctrl+Alt+O). Every row has an icon, its name and the current value; switches and sliders sit in the row, details open on a sub-page (›), and a line at the bottom says what the chosen row does. The gear at the top opens the settings directly.
+- **Devices**: the Samsung Odyssey 3D with its state (monitor, USB cable for eye tracking, 3D, Samsung's 3D software), Samsung's 3D Hub, eye-tracker fine-tuning, XR glasses with head sensors and virtual screen, and monitor controls, on one page.
+- **Online services**: all API keys in one place (TMDB, OpenSubtitles, SteamGridDB) with *Paste key*, which works in the 3D view too.
+- **Game library settings**: scan, add a game by hand, import the Samsung list, the question after a game, and the 3D tools (wiz3D, 3D layers, ReShade).
+- **Animations**: the settings slide in, pages change with their rows rising into place, buttons, pills and switches fade on hover and focus.
+- **Neutral background**: no title art or background video behind the settings any more.
+- **Mouse**: the focus no longer jumps with the pointer, the wheel scrolls freely, sliders can be dragged.
+- **"2D → 3D" is now called "3D Conversion"** everywhere.
+- **No technical words**: "weaving" is gone from the texts.
+
+![Settings: 3D Conversion](docs/images/0.5.3/settings-3d-conversion.png)
+
+### 3D panel (Ctrl+Alt+O)
+- **For the 3D library too**: depth and convergence of the library are no longer in the settings; Ctrl+Alt+O, a right click on the 3D switch, or **View + Menu on a controller** open the panel with 3D on/off, depth and convergence.
+- **Controller chord everywhere**: holding View + Menu opens the panel in games as well, like Ctrl+Alt+O.
+
+### 3D player
+- **Full side-by-side films** (e.g. 3840×804 marked 2.39:1): one eye was black. Windows' decoder reports the shown size only a moment after the file opens; the player now takes it and keeps the full resolution per eye.
+- **Right click on the 3D icon** chooses the 3D mode: detect, side by side, top / bottom, 2D video with the depth AI, or 2D.
+- **3D format from inside the film**: the player looks at pictures a fifth, a third and half way in instead of the first seconds (black, logos, titles); the library checks a picture 20 % in.
+- **Player page in the new design** in the 3D view: play a link from the clipboard, open a video, recently played, depth AI, subtitles, repeat.
+- **Samsung's depth models in the player's AI list** (when Samsung's Odyssey 3D Hub and its key are on the PC).
+
+### Library and games
+- **Film pages like a TV app**: a film opens its own page with backdrop, logo, details, episodes and subtitles; after a film the 3D view comes back.
+- **Pictures for games that are not on Steam**: with a free SteamGridDB key, Minecraft, Battle.net, EA and hand-added games get covers, backgrounds and logos; the artwork picker lists SteamGridDB's pictures after Steam's.
+- **Tags with icons**: store icons, a SteamDB rating meter, and tags stay readable in small windows; title logos keep their distance from the tags.
+- **OdySee Hub mark** at the top left, tabs renamed Home, Movies, Games.
+- **Background videos stop** while the settings or the menu are open; changing the library layout applies at once.
+- **Game won't start again after closing**: a click on Play while OdySee still waited for a launcher to restart the game did nothing; it now ends that wait and starts the game (or brings a running game to the front).
+- **GTA V with wiz3D**: frameless window at screen size; Ctrl+Alt+O takes input.
+- **Minecraft**: Sodium 0.9.3 and later break the StereoCraft mod (the game crashed when a world loaded); OdySee now downloads the Sodium version that matches and the setup guide warns about a mismatched one.
+
+### Other
+- **Bug reports without a GitHub account**: reports, crash reports and ratings go to GitHub through OdySee's report relay.
+- **German translation checked** throughout (about 300 new or corrected texts).
+
 ## 0.5.2 — setup guides, Planet Zoo, the 3D panel everywhere
 
 - **Setup guides with checks**: games that need manual steps (GTA V, Minecraft: Java Edition, OpenCiM) have a "Setup guide" tile on their page in the 3D library. Each step shows ✓ when OdySee sees it done, or what is still missing, with buttons for what OdySee can do itself (download wiz3D or the GTA V fix, download StereoCraft and Sodium for your Minecraft version, create the "OdySee 3D" launcher profile, start the game). Games with an open step say "Needs setup" in their description. The guides are Markdown files in the repository (docs/guides) and newer versions are fetched at start, so they can improve without a release.

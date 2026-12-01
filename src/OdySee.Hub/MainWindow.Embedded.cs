@@ -86,6 +86,7 @@ namespace OdySee.HubApp
             view.StyleChanged += OnViewStyleChanged;
             view.SectionRequested += id => Dispatcher.BeginInvoke(new Action(() => NavigateTo(id)));
             view.ReportBugRequested += () => Dispatcher.BeginInvoke(new Action(OpenBugReport));     // another section, or "Open in the window"
+            WireCorner(view);
             view.ThreeDChanged += on => Dispatcher.BeginInvoke(new Action(() => { if (on) { _fullIn3D = true; Open3D_Click(null, null); } }));   // 3D = full screen on the Odyssey, in 3D
             view.WindowCommand += cmd => Dispatcher.BeginInvoke(new Action(() =>
             {
@@ -142,7 +143,16 @@ namespace OdySee.HubApp
                 LstGames.SelectedItem = row; LstGameTiles.SelectedItem = row;
                 PlayGame_Click(null, null);
             }
-            else if (it.File != null) PlayFromLibrary(it.File, false);
+            else if (it.File != null)
+            {
+                // the film switches the Hub to the classic player page; afterwards the window view comes back on the page it was on
+                string page = CurrentNavPage();
+                PlayFromLibrary(it.File, false);
+                if (_playerConv != null) _embedReturnPage = page;
+            }
         }
+
+        /// <summary>The page whose window view started the film playing now (null: the film was started elsewhere).</summary>
+        private string _embedReturnPage;
     }
 }

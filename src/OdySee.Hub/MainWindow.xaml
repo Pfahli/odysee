@@ -141,18 +141,17 @@
           </StackPanel>
           <StackPanel x:Name="NavSettings" Visibility="Collapsed">
             <TextBlock Style="{StaticResource Overline}" Text="SETTINGS" Margin="12,0,0,8"/>
-            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageLibrarySetup" AutomationProperties.Name="Movie library" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE8F1;"/><TextBlock Text="Movie library" VerticalAlignment="Center"/></StackPanel></RadioButton>
-            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageConvert" AutomationProperties.Name="2D → 3D" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xF158;"/><TextBlock Text="2D → 3D" VerticalAlignment="Center"/></StackPanel></RadioButton>
+            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageGeneral" AutomationProperties.Name="General" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE713;"/><TextBlock Text="General" VerticalAlignment="Center"/></StackPanel></RadioButton>
             <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="Page3D" AutomationProperties.Name="3D Display" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE7F4;"/><TextBlock Text="3D Display" VerticalAlignment="Center"/></StackPanel></RadioButton>
-            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PagePicture" AutomationProperties.Name="Picture" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE790;"/><TextBlock Text="Picture" VerticalAlignment="Center"/></StackPanel></RadioButton>
-            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageTracking" AutomationProperties.Name="Tracking &amp; Weaving" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE7B3;"/><TextBlock Text="Tracking &amp; Weaving" VerticalAlignment="Center"/></StackPanel></RadioButton>
-            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageGlasses" AutomationProperties.Name="AR glasses" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE954;"/><TextBlock Text="AR glasses" VerticalAlignment="Center"/></StackPanel></RadioButton>
-            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageConvertSettings" AutomationProperties.Name="Depth models" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE896;"/><TextBlock Text="Depth models" VerticalAlignment="Center"/></StackPanel></RadioButton>
+            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageLibrarySetup" AutomationProperties.Name="Movie library" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE8F1;"/><TextBlock Text="Movie library" VerticalAlignment="Center"/></StackPanel></RadioButton>
+            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageGameSetup" AutomationProperties.Name="Game library" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE7FC;"/><TextBlock Text="Game library" VerticalAlignment="Center"/></StackPanel></RadioButton>
+            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageConvert" AutomationProperties.Name="3D Conversion" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xF158;"/><TextBlock Text="3D Conversion" VerticalAlignment="Center"/></StackPanel></RadioButton>
+            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageGlasses" AutomationProperties.Name="Devices" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE772;"/><TextBlock Text="Devices" VerticalAlignment="Center"/></StackPanel></RadioButton>
+            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageAccounts" AutomationProperties.Name="Online services" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE774;"/><TextBlock Text="Online services" VerticalAlignment="Center"/></StackPanel></RadioButton>
+            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" x:Name="NavLastItem" Tag="PageAdvanced" AutomationProperties.Name="Advanced" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE9F5;"/><TextBlock Text="Advanced" VerticalAlignment="Center"/></StackPanel></RadioButton>
             <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Visibility="Collapsed" Tag="PageGestureSettings" AutomationProperties.Name="Gesture profiles" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE8F1;"/><TextBlock Text="Gesture profiles" VerticalAlignment="Center"/></StackPanel></RadioButton>
-            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageAutomation" AutomationProperties.Name="Automation" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE8AB;"/><TextBlock Text="Automation" VerticalAlignment="Center"/></StackPanel></RadioButton>
-            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageTools" AutomationProperties.Name="Tools" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE90F;"/><TextBlock Text="Tools" VerticalAlignment="Center"/></StackPanel></RadioButton>
-            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageHub" AutomationProperties.Name="Official Hub" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE8A7;"/><TextBlock Text="Official Hub" VerticalAlignment="Center"/></StackPanel></RadioButton>
-            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Tag="PageLog" AutomationProperties.Name="Diagnostics" Checked="Nav_Checked" x:Name="NavLastItem"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE9D9;"/><TextBlock Text="Diagnostics" VerticalAlignment="Center"/></StackPanel></RadioButton>
+            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Visibility="Collapsed" Tag="PageHub" AutomationProperties.Name="Official Hub" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE8A7;"/><TextBlock Text="Official Hub" VerticalAlignment="Center"/></StackPanel></RadioButton>
+            <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Visibility="Collapsed" Tag="PageLog" AutomationProperties.Name="Diagnostics" Checked="Nav_Checked"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE9D9;"/><TextBlock Text="Diagnostics" VerticalAlignment="Center"/></StackPanel></RadioButton>
           </StackPanel>
         </StackPanel></ScrollViewer>
       </DockPanel>
@@ -236,7 +235,7 @@
                 <TextBlock x:Name="TxtDiscKind" Foreground="{StaticResource AccentText}" Margin="0,2,0,6"/>
                 <TextBlock x:Name="TxtDiscHint" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                 <StackPanel Orientation="Horizontal">
-                  <Button x:Name="BtnDiscPlay" Style="{StaticResource AccentButton}" Content="Play in 3D" MinHeight="32" Click="DiscPlay_Click"/>
+                  <Button x:Name="BtnDiscPlay" Style="{StaticResource AccentButton}" Content="View in 3D" MinHeight="32" Click="DiscPlay_Click"/>
                   <Button Style="{StaticResource GhostButton}" Content="Eject" MinHeight="32" Margin="8,0,0,0" Click="DiscEject_Click"/>
                 </StackPanel>
               </StackPanel>
@@ -340,11 +339,57 @@
         </StackPanel>
       </ScrollViewer>
 
+      <!-- General -->
+      <ScrollViewer x:Name="PageGeneral" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Overline}" Text="SETTINGS"/>
+          <TextBlock Style="{StaticResource H1}" Text="General" Margin="0,0,0,8"/>
+          <TextBlock Style="{StaticResource Explain}" Margin="0,0,0,16" Text="Language, starting with Windows, updates and sounds."/>
+          <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Language"/>
+              <ComboBox x:Name="CmbLanguage" MaxWidth="360" HorizontalAlignment="Left" Margin="0,4,0,6" SelectionChanged="Language_Changed">
+                <ComboBoxItem Content="Automatic (Windows language)" Tag="auto"/>
+                <ComboBoxItem Content="English" Tag="en"/>
+                <ComboBoxItem Content="Deutsch" Tag="de"/>
+              </ComboBox>
+              <TextBlock Style="{StaticResource Explain}" Text="Applies after a restart of OdySee."/>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Start and tray"/>
+              <CheckBox x:Name="ChkAutoStart" Content="Start OdySee Hub with Windows" Checked="AutoStart_Changed" Unchecked="AutoStart_Changed"/>
+              <CheckBox x:Name="ChkCloseToTray" Content="Closing the window keeps OdySee running in the tray" Checked="TrayCfg_Changed" Unchecked="TrayCfg_Changed"/>
+              <CheckBox x:Name="ChkStartInTray" Content="Start hidden in the tray" Checked="TrayCfg_Changed" Unchecked="TrayCfg_Changed"/>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Updates"/>
+              <DockPanel Margin="0,4,0,0">
+              <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Check now" MinHeight="32" Margin="8,0,0,0" Click="UpdateCheck_Click"/>
+              <CheckBox x:Name="ChkCheckUpdates" Content="Look for new versions on GitHub" VerticalAlignment="Center" Checked="UpdateCfg_Changed" Unchecked="UpdateCfg_Changed"/>
+              </DockPanel>
+              <TextBlock x:Name="TxtUpdateState" Style="{StaticResource Hint}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+              <Button Style="{StaticResource GhostButton}" Content="Run setup again" HorizontalAlignment="Left" Margin="0,10,0,0" Click="RunSetup_Click" ToolTip="Hardware check, what you want to do, libraries set up and prepared"/>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Sounds"/>
+              <CheckBox x:Name="ChkUiSounds" Content="Navigation sounds (controller and keyboard)" Margin="0,4,0,2" Click="UiSounds_Click" ToolTip="A light tick when moving, other sounds for select, back, sections, the menu and 3D on/off"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
       <!-- 3D Display -->
       <ScrollViewer x:Name="Page3D" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
         <StackPanel>
           <TextBlock Style="{StaticResource Overline}" Text="SETTINGS"/>
-          <TextBlock Style="{StaticResource H1}" Text="3D Display" Margin="0,0,0,18"/>
+          <TextBlock Style="{StaticResource H1}" Text="3D Display" Margin="0,0,0,8"/>
+          <TextBlock Style="{StaticResource Explain}" Margin="0,0,0,16" Text="How the Odyssey switches to 3D, its brightness and picture mode."/>
           <Border Style="{StaticResource CardStyle}">
             <StackPanel>
               <TextBlock Style="{StaticResource H2}" Text="How 3D is switched"/>
@@ -357,95 +402,21 @@
               <CheckBox x:Name="ChkUseSr" Visibility="Collapsed" Checked="Cfg_Changed" Unchecked="Cfg_Changed"/>
             </StackPanel>
           </Border>
-          <UniformGrid Columns="2">
-            <Border Style="{StaticResource CardStyle}" Margin="0,0,8,16">
-              <StackPanel>
-                <DockPanel><CheckBox x:Name="ChkKeepAlive" DockPanel.Dock="Right" Content="On" Checked="KeepAlive_Changed" Unchecked="KeepAlive_Changed"/><TextBlock Style="{StaticResource H2}" Text="Watchdog keep-alive"/></DockPanel>
-                <TextBlock Style="{StaticResource Hint}" Text="Keeps 3D alive while OdySee runs; if the app dies the monitor falls back to 2D." Margin="0,0,0,10"/>
-                <UniformGrid Columns="2">
-                  <StackPanel Margin="0,0,8,0"><TextBlock Style="{StaticResource Overline}" Text="KICK EVERY (ms)"/><TextBox x:Name="TxtWdPeriod" LostFocus="Cfg_Changed"/></StackPanel>
-                  <StackPanel><TextBlock Style="{StaticResource Overline}" Text="TIMEOUT (ms)"/><TextBox x:Name="TxtWdTimeout" LostFocus="Cfg_Changed"/></StackPanel>
-                </UniformGrid>
-              </StackPanel>
-            </Border>
-            <Border Style="{StaticResource CardStyle}" Margin="8,0,0,16">
-              <StackPanel>
-                <TextBlock Style="{StaticResource H2}" Text="Shortcut &amp; startup"/>
-                <TextBlock Style="{StaticResource Overline}" Text="TOGGLE 3D HOTKEY"/>
-                <DockPanel Margin="0,0,0,6"><Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Apply" MinHeight="36" Margin="8,0,0,0" Click="ApplyHotkey_Click"/><TextBox x:Name="TxtHotkey"/></DockPanel>
-                <TextBlock x:Name="TxtHotkeyState" Style="{StaticResource Hint}" Margin="0,0,0,8"/>
-                <CheckBox x:Name="ChkAutoProxy" Content="Start the MediaTek proxy automatically" Checked="Cfg_Changed" Unchecked="Cfg_Changed"/>
-                <CheckBox x:Name="ChkAutoStart" Content="Start OdySee Hub with Windows" Checked="AutoStart_Changed" Unchecked="AutoStart_Changed"/>
-                <TextBlock Style="{StaticResource Overline}" Text="UPDATES" Margin="0,12,0,0"/>
-                <DockPanel Margin="0,4,0,0">
-                  <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Check now" MinHeight="32" Margin="8,0,0,0" Click="UpdateCheck_Click"/>
-                  <CheckBox x:Name="ChkCheckUpdates" Content="Look for new versions on GitHub" VerticalAlignment="Center" Checked="UpdateCfg_Changed" Unchecked="UpdateCfg_Changed"/>
-                </DockPanel>
-                <TextBlock x:Name="TxtUpdateState" Style="{StaticResource Hint}" Margin="0,4,0,0" TextWrapping="Wrap"/>
-                <Button Style="{StaticResource GhostButton}" Content="Run setup again" HorizontalAlignment="Left" Margin="0,10,0,0" Click="RunSetup_Click" ToolTip="Hardware check, what you want to do, libraries set up and prepared"/>
-              </StackPanel>
-            </Border>
-          </UniformGrid>
           <Border Style="{StaticResource CardStyle}">
             <StackPanel>
-              <TextBlock Style="{StaticResource H2}" Text="Brightness &amp; tray"/>
-              <UniformGrid Columns="3">
-                <StackPanel Margin="0,0,8,0"><TextBlock Style="{StaticResource Overline}" Text="BRIGHTNESS UP HOTKEY"/><TextBox x:Name="TxtBrightUpKey" LostFocus="BrightKeys_Changed"/></StackPanel>
-                <StackPanel Margin="0,0,8,0"><TextBlock Style="{StaticResource Overline}" Text="BRIGHTNESS DOWN HOTKEY"/><TextBox x:Name="TxtBrightDownKey" LostFocus="BrightKeys_Changed"/></StackPanel>
-                <StackPanel><TextBlock Style="{StaticResource Overline}" Text="STEP (%)"/><TextBox x:Name="TxtBrightStep" LostFocus="BrightKeys_Changed"/></StackPanel>
-              </UniformGrid>
-              <TextBlock x:Name="TxtBrightKeyState" Style="{StaticResource Hint}" Margin="0,6,0,6"/>
-              <CheckBox x:Name="ChkBrightOsd" Content="Show an on-screen indicator when brightness changes" Checked="TrayCfg_Changed" Unchecked="TrayCfg_Changed"/>
-              <CheckBox x:Name="ChkCloseToTray" Content="Closing the window keeps OdySee running in the tray" Checked="TrayCfg_Changed" Unchecked="TrayCfg_Changed"/>
-              <CheckBox x:Name="ChkStartInTray" Content="Start hidden in the tray" Checked="TrayCfg_Changed" Unchecked="TrayCfg_Changed"/>
+              <TextBlock Style="{StaticResource H2}" Text="3D on and off"/>
+              <TextBlock Style="{StaticResource Overline}" Text="TOGGLE 3D HOTKEY"/>
+              <DockPanel Margin="0,0,0,6"><Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Apply" MinHeight="36" Margin="8,0,0,0" Click="ApplyHotkey_Click"/><TextBox x:Name="TxtHotkey"/></DockPanel>
+              <TextBlock x:Name="TxtHotkeyState" Style="{StaticResource Hint}" Margin="0,0,0,8"/>
+              <DockPanel Margin="0,12,0,0"><CheckBox x:Name="ChkKeepAlive" DockPanel.Dock="Right" Content="On" Checked="KeepAlive_Changed" Unchecked="KeepAlive_Changed"/><TextBlock Text="Keep 3D switched on" VerticalAlignment="Center"/></DockPanel>
+              <TextBlock Style="{StaticResource Hint}" Text="Keeps 3D alive while OdySee runs; if the app dies the monitor falls back to 2D." Margin="0,0,0,10"/>
             </StackPanel>
           </Border>
-          <Border Style="{StaticResource CardStyle}">
-            <StackPanel>
-              <TextBlock Style="{StaticResource H2}" Text="Manual control"/>
-              <WrapPanel Margin="0,0,0,12">
-                <Button Style="{StaticResource AccentButton}" Content="3D ON" Click="On3D_Click"/>
-                <Button Style="{StaticResource GhostButton}" Content="3D OFF" Click="Off3D_Click"/>
-                <Button Style="{StaticResource GhostButton}" Content="Query" Click="Query3D_Click"/>
-                <Button Style="{StaticResource GhostButton}" Content="Start proxy" Click="StartProxy_Click"/>
-                <Button Style="{StaticResource GhostButton}" Content="Stop proxy" Click="StopProxy_Click"/>
-              </WrapPanel>
-              <TextBlock Style="{StaticResource Overline}" Text="RAW BUS COMMAND (ADVANCED)"/>
-              <DockPanel>
-                <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Send" MinHeight="36" Margin="8,0,0,0" Click="SendRaw_Click"/>
-                <ComboBox x:Name="CmbRaw" IsEditable="True">
-                  <ComboBoxItem>PC2MON:CMD:Get3dFlag</ComboBoxItem>
-                  <ComboBoxItem>PC2MON:CMD:wakeupWDT</ComboBoxItem>
-                  <ComboBoxItem>PC2MON:CMD:wakeupWatchdog 5000 3</ComboBoxItem>
-                  <ComboBoxItem>DLL2DEVPROXY:CMD:CheckDevice</ComboBoxItem>
-                  <ComboBoxItem>DLL2DEVPROXY:CMD:CheckDeviceProxy</ComboBoxItem>
-                </ComboBox>
-              </DockPanel>
-            </StackPanel>
-          </Border>
-        </StackPanel>
-      </ScrollViewer>
-
-      <!-- Picture -->
-      <DockPanel x:Name="PagePicture" Visibility="Collapsed">
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
-            <ComboBox x:Name="CmbMonitor" Width="300" SelectionChanged="Monitor_Changed"/>
-            <Button Style="{StaticResource GhostButton}" Content="Rescan" MinHeight="34" Margin="8,0,0,0" Click="RescanDdc_Click"/>
-            <Button Style="{StaticResource GhostButton}" Content="Read all" MinHeight="34" Margin="8,0,0,0" Click="ReadAllDdc_Click"/>
-          </StackPanel>
-          <StackPanel><TextBlock Style="{StaticResource Overline}" Text="DDC/CI · MCCS 2.1"/><TextBlock Style="{StaticResource H1}" Text="Picture"/></StackPanel>
-        </DockPanel>
-        <Border DockPanel.Dock="Bottom" Background="{StaticResource Field}" BorderBrush="#2A303B" BorderThickness="1" CornerRadius="14" Padding="14" Margin="0,4,0,0">
-          <TextBlock x:Name="TxtCaps" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontFamily="Consolas" FontSize="11"/>
-        </Border>
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
-          <StackPanel>
             <Border Style="{StaticResource CardStyle}">
               <StackPanel>
                 <DockPanel>
-                  <ComboBox x:Name="CmbBrightTarget" DockPanel.Dock="Right" Width="320" SelectionChanged="BrightTarget_Changed"/>
-                  <TextBlock Style="{StaticResource H2}" Text="Brightness"/>
+                  <TextBlock DockPanel.Dock="Left" Style="{StaticResource H2}" Text="Brightness"/>
+                  <ComboBox x:Name="CmbBrightTarget" Width="320" HorizontalAlignment="Right" SelectionChanged="BrightTarget_Changed"/>
                 </DockPanel>
                 <DockPanel Margin="0,4,0,6">
                   <Path DockPanel.Dock="Left" Style="{StaticResource LineIcon}" Data="{StaticResource IconSunLow}" Stroke="{StaticResource Muted}" Width="18" Height="18" Margin="0,0,12,0"/>
@@ -456,6 +427,18 @@
                 <TextBlock x:Name="TxtBrightInfo" Style="{StaticResource Hint}"/>
               </StackPanel>
             </Border>
+          <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Brightness keys"/>
+              <UniformGrid Columns="3">
+              <StackPanel Margin="0,0,8,0"><TextBlock Style="{StaticResource Overline}" Text="BRIGHTNESS UP HOTKEY"/><TextBox x:Name="TxtBrightUpKey" LostFocus="BrightKeys_Changed"/></StackPanel>
+              <StackPanel Margin="0,0,8,0"><TextBlock Style="{StaticResource Overline}" Text="BRIGHTNESS DOWN HOTKEY"/><TextBox x:Name="TxtBrightDownKey" LostFocus="BrightKeys_Changed"/></StackPanel>
+              <StackPanel><TextBlock Style="{StaticResource Overline}" Text="STEP (%)"/><TextBox x:Name="TxtBrightStep" LostFocus="BrightKeys_Changed"/></StackPanel>
+              </UniformGrid>
+              <TextBlock x:Name="TxtBrightKeyState" Style="{StaticResource Hint}" Margin="0,6,0,6"/>
+              <CheckBox x:Name="ChkBrightOsd" Content="Show an on-screen indicator when brightness changes" Checked="TrayCfg_Changed" Unchecked="TrayCfg_Changed"/>
+            </StackPanel>
+          </Border>
             <Border Style="{StaticResource CardStyle}">
               <StackPanel>
                 <TextBlock Style="{StaticResource H2}" Text="Picture mode"/>
@@ -468,66 +451,6 @@
                 <TextBlock x:Name="TxtPmHint" Style="{StaticResource Hint}" Margin="0,10,0,0"/>
               </StackPanel>
             </Border>
-            <Border Style="{StaticResource CardStyle}">
-              <StackPanel x:Name="DdcPanel"/>
-            </Border>
-          </StackPanel>
-        </ScrollViewer>
-      </DockPanel>
-
-      <!-- Tracking & Weaving -->
-      <ScrollViewer x:Name="PageTracking" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-        <StackPanel>
-          <DockPanel Margin="0,0,0,18">
-            <Border DockPanel.Dock="Right" Style="{StaticResource Chip}" Background="#1AFDBA74" BorderBrush="#66FDBA74" VerticalAlignment="Bottom"><TextBlock Foreground="#FED7AA" FontSize="13" Text="Experimental · needs admin · backups kept"/></Border>
-            <StackPanel><TextBlock Style="{StaticResource Overline}" Text="LEIASR RUNTIME · PRODUCT ET"/><TextBlock Style="{StaticResource H1}" Text="Tracking &amp; Weaving"/></StackPanel>
-          </DockPanel>
-          <Border CornerRadius="20" Padding="22" Background="{StaticResource HeroBrush}" BorderBrush="#1E3A42" BorderThickness="1" Margin="0,0,0,16">
-            <StackPanel>
-              <TextBlock Style="{StaticResource H2}" Text="Refresh-rate preset"/>
-              <TextBlock Style="{StaticResource Explain}" Text="Samsung tuned eye-tracker prediction for 60 Hz. Pick your refresh rate to fill in a suggested prediction time (inferred, not yet validated on hardware)." Margin="0,0,0,12"/>
-              <UniformGrid Columns="4">
-                <RadioButton Style="{StaticResource Tile}" GroupName="hz" Tag="60" Content="60 Hz" Checked="Hz_Checked"/>
-                <RadioButton Style="{StaticResource Tile}" GroupName="hz" Tag="120" Content="120 Hz" Checked="Hz_Checked"/>
-                <RadioButton Style="{StaticResource Tile}" GroupName="hz" Tag="144" Content="144 Hz" Checked="Hz_Checked"/>
-                <RadioButton Style="{StaticResource Tile}" GroupName="hz" Tag="165" Content="165 Hz" Margin="0" Checked="Hz_Checked"/>
-              </UniformGrid>
-            </StackPanel>
-          </Border>
-          <UniformGrid Columns="2">
-            <Border Style="{StaticResource CardStyle}" Margin="0,0,8,16">
-              <StackPanel>
-                <TextBlock Style="{StaticResource H2}" Text="Eye tracker"/>
-                <TextBlock x:Name="TxtTrackerFile" Style="{StaticResource Hint}" FontFamily="Consolas" FontSize="11" Margin="0,0,0,10"/>
-                <DockPanel><TextBlock x:Name="TxtPredict" DockPanel.Dock="Right" Foreground="{StaticResource AccentText}"/><TextBlock Text="Prediction time" Foreground="{StaticResource Sub}"/></DockPanel>
-                <Slider x:Name="SldPredict" Minimum="0" Maximum="0.04" SmallChange="0.0005" ValueChanged="Tune_Changed"/>
-                <TextBlock Style="{StaticResource Hint}" FontSize="12" Text="Samsung default 15.6 ms" Margin="0,0,0,10"/>
-                <DockPanel><TextBlock x:Name="TxtLatency" DockPanel.Dock="Right" Foreground="{StaticResource AccentText}"/><TextBlock Text="Camera latency" Foreground="{StaticResource Sub}"/></DockPanel>
-                <Slider x:Name="SldLatency" Minimum="0" Maximum="0.06" SmallChange="0.0005" ValueChanged="Tune_Changed" Margin="0,0,0,10"/>
-                <TextBlock Style="{StaticResource Overline}" Text="MAX POSE FREQUENCY (Hz)"/>
-                <TextBox x:Name="TxtMaxPos"/>
-              </StackPanel>
-            </Border>
-            <Border Style="{StaticResource CardStyle}" Margin="8,0,0,16">
-              <StackPanel>
-                <TextBlock Style="{StaticResource H2}" Text="Weaver"/>
-                <TextBlock x:Name="TxtPlayerFile" Style="{StaticResource Hint}" FontFamily="Consolas" FontSize="11" Margin="0,0,0,10"/>
-                <TextBlock Style="{StaticResource Overline}" Text="CROSSTALK CORRECTION xfactor_dc"/>
-                <TextBox x:Name="TxtXdc" Margin="0,0,0,10"/>
-                <TextBlock Style="{StaticResource Overline}" Text="ANGULAR CORRECTION xfactor_a"/>
-                <TextBox x:Name="TxtXa" Margin="0,0,0,10"/>
-                <TextBlock Style="{StaticResource Overline}" Text="WHEN TRACKING IS LOST"/>
-                <ComboBox x:Name="CmbNotTracking"><ComboBoxItem Content="Keep 3D (no)"/><ComboBoxItem Content="Show left view (yes)"/></ComboBox>
-              </StackPanel>
-            </Border>
-          </UniformGrid>
-          <WrapPanel>
-            <Button x:Name="BtnTuneApply" Style="{StaticResource AccentButton}" Content="Apply (admin)" Click="TuneApply_Click"/>
-            <Button Style="{StaticResource GhostButton}" Content="Restore Samsung defaults" Click="TuneDefaults_Click"/>
-            <Button Style="{StaticResource GhostButton}" Content="Restore last backup" Click="TuneRestore_Click"/>
-            <Button Style="{StaticResource GhostButton}" Content="Reload" Click="TuneReload_Click"/>
-          </WrapPanel>
-          <TextBlock x:Name="TxtTuneState" Style="{StaticResource Hint}" Margin="0,12,0,0"/>
         </StackPanel>
       </ScrollViewer>
 
@@ -716,22 +639,92 @@
       <!-- Glasses -->
       <ScrollViewer x:Name="PageGlasses" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
         <StackPanel>
-          <TextBlock Style="{StaticResource Overline}" Text="XREAL · RAYNEO · VITURE · ROKID · ANY SBS GLASSES"/>
-          <TextBlock Style="{StaticResource H1}" Text="AR glasses" Margin="0,0,0,18"/>
+          <TextBlock Style="{StaticResource Overline}" Text="ODYSSEY 3D · XR GLASSES · MONITORS"/>
+          <TextBlock Style="{StaticResource H1}" Text="Devices" Margin="0,0,0,18"/>
+          <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Check again" Margin="0" Click="OdysseyRescan_Click"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Style="{StaticResource H2Icon}" Text="&#xE7F4;"/><TextBlock Style="{StaticResource H2}" Text="Samsung Odyssey 3D" VerticalAlignment="Center"/></StackPanel>
+              </DockPanel>
+              <TextBlock x:Name="TxtOdysseyDevice" Foreground="{StaticResource AccentText}" TextWrapping="Wrap" Margin="0,6,0,0" Text="…"/>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Samsung&apos;s 3D Hub"/>
+              <CheckBox x:Name="ChkManageSamsung" Checked="ManageSamsung_Changed" Unchecked="ManageSamsung_Changed"><TextBlock TextWrapping="Wrap" Text="Let OdySee manage Samsung's 3D Hub: turn off its full-screen auto detection and auto convert, video type Standard"/></CheckBox>
+              <TextBlock x:Name="TxtManageSamsung" Style="{StaticResource Hint}" Margin="28,6,0,0" TextWrapping="Wrap"/>
+              <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="28,10,0,0" Content="Apply now (restart Samsung Hub, admin prompt)" Click="SamsungApplyNow_Click"/>
+              <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="28,10,0,0" Content="Edit Samsung&apos;s settings file…" Tag="PageHub" Click="NavLink_Click"/>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Eye tracking"/>
+              <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,10" Text="Experimental · needs admin rights"/>
+              <Border CornerRadius="20" Padding="22" Background="{StaticResource HeroBrush}" BorderBrush="#1E3A42" BorderThickness="1" Margin="0,0,0,16">
+              <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Refresh-rate preset"/>
+              <TextBlock Style="{StaticResource Explain}" Text="Samsung tuned eye-tracker prediction for 60 Hz. Pick your refresh rate to fill in a suggested prediction time (inferred, not yet validated on hardware)." Margin="0,0,0,12"/>
+              <UniformGrid Columns="4">
+              <RadioButton Style="{StaticResource Tile}" GroupName="hz" Tag="60" Content="60 Hz" Checked="Hz_Checked"/>
+              <RadioButton Style="{StaticResource Tile}" GroupName="hz" Tag="120" Content="120 Hz" Checked="Hz_Checked"/>
+              <RadioButton Style="{StaticResource Tile}" GroupName="hz" Tag="144" Content="144 Hz" Checked="Hz_Checked"/>
+              <RadioButton Style="{StaticResource Tile}" GroupName="hz" Tag="165" Content="165 Hz" Margin="0" Checked="Hz_Checked"/>
+              </UniformGrid>
+              </StackPanel>
+              </Border>
+              <UniformGrid Columns="2">
+              <Border Style="{StaticResource CardStyle}" Margin="0,0,8,16">
+              <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Eye tracker"/>
+              <TextBlock x:Name="TxtTrackerFile" Style="{StaticResource Hint}" FontFamily="Consolas" FontSize="11" Margin="0,0,0,10"/>
+              <DockPanel><TextBlock x:Name="TxtPredict" DockPanel.Dock="Right" Foreground="{StaticResource AccentText}"/><TextBlock Text="Prediction time" Foreground="{StaticResource Sub}"/></DockPanel>
+              <Slider x:Name="SldPredict" Minimum="0" Maximum="0.04" SmallChange="0.0005" ValueChanged="Tune_Changed"/>
+              <TextBlock Style="{StaticResource Hint}" FontSize="12" Text="Samsung default 15.6 ms" Margin="0,0,0,10"/>
+              <DockPanel><TextBlock x:Name="TxtLatency" DockPanel.Dock="Right" Foreground="{StaticResource AccentText}"/><TextBlock Text="Camera latency" Foreground="{StaticResource Sub}"/></DockPanel>
+              <Slider x:Name="SldLatency" Minimum="0" Maximum="0.06" SmallChange="0.0005" ValueChanged="Tune_Changed" Margin="0,0,0,10"/>
+              <TextBlock Style="{StaticResource Overline}" Text="MAX POSE FREQUENCY (Hz)"/>
+              <TextBox x:Name="TxtMaxPos"/>
+              </StackPanel>
+              </Border>
+              <Border Style="{StaticResource CardStyle}" Margin="8,0,0,16">
+              <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="3D picture"/>
+              <TextBlock x:Name="TxtPlayerFile" Style="{StaticResource Hint}" FontFamily="Consolas" FontSize="11" Margin="0,0,0,10"/>
+              <TextBlock Style="{StaticResource Overline}" Text="CROSSTALK CORRECTION xfactor_dc"/>
+              <TextBox x:Name="TxtXdc" Margin="0,0,0,10"/>
+              <TextBlock Style="{StaticResource Overline}" Text="ANGULAR CORRECTION xfactor_a"/>
+              <TextBox x:Name="TxtXa" Margin="0,0,0,10"/>
+              <TextBlock Style="{StaticResource Overline}" Text="WHEN TRACKING IS LOST"/>
+              <ComboBox x:Name="CmbNotTracking"><ComboBoxItem Content="Keep 3D (no)"/><ComboBoxItem Content="Show left view (yes)"/></ComboBox>
+              </StackPanel>
+              </Border>
+              </UniformGrid>
+              <WrapPanel>
+              <Button x:Name="BtnTuneApply" Style="{StaticResource AccentButton}" Content="Apply (admin)" Click="TuneApply_Click"/>
+              <Button Style="{StaticResource GhostButton}" Content="Restore Samsung defaults" Click="TuneDefaults_Click"/>
+              <Button Style="{StaticResource GhostButton}" Content="Restore last backup" Click="TuneRestore_Click"/>
+              <Button Style="{StaticResource GhostButton}" Content="Reload" Click="TuneReload_Click"/>
+              </WrapPanel>
+              <TextBlock x:Name="TxtTuneState" Style="{StaticResource Hint}" Margin="0,12,0,0"/>
+            </StackPanel>
+          </Border>
           <Border Style="{StaticResource CardStyle}">
             <StackPanel>
               <DockPanel>
                 <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Rescan" Margin="0" Click="GlassesRescan_Click"/>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Style="{StaticResource H2Icon}" Text="&#xE954;"/><TextBlock Style="{StaticResource H2}" Text="Glasses on this PC" VerticalAlignment="Center"/></StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Style="{StaticResource H2Icon}" Text="&#xE954;"/><TextBlock Style="{StaticResource H2}" Text="XR glasses" VerticalAlignment="Center"/></StackPanel>
               </DockPanel>
               <TextBlock x:Name="TxtGlassesList" Foreground="{StaticResource AccentText}" TextWrapping="Wrap" Margin="0,6,0,0" Text="Scanning …"/>
               <TextBlock x:Name="TxtGlassesHint" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,6,0,0"/>
               <WrapPanel Margin="0,10,0,0">
-                <Button Style="{StaticResource AccentButton}" Content="Use glasses for 2D → 3D" Margin="0,0,8,0" Click="GlassesUseFor3D_Click"/>
+                <Button Style="{StaticResource AccentButton}" Content="Use glasses for 3D Conversion" Margin="0,0,8,0" Click="GlassesUseFor3D_Click"/>
                 <Button x:Name="BtnXreal3D" Style="{StaticResource GhostButton}" Content="XREAL: 3D mode (SBS 3840×1080)" Margin="0,0,8,0" Click="Xreal3D_Click"/>
                 <Button x:Name="BtnXreal2D" Style="{StaticResource GhostButton}" Content="XREAL: 2D mode" Click="Xreal2D_Click"/>
               </WrapPanel>
-              <TextBlock Style="{StaticResource Explain}" TextWrapping="Wrap" Margin="0,8,0,0" Text="In 3D mode the glasses show a 3840×1080 picture as one 1920×1080 image per eye (full side-by-side). OdySee's 2D → 3D output fills such a display with one full-resolution view per eye; on a 1920×1080 (half-SBS) display each view is squeezed to half width."/>
+              <TextBlock Style="{StaticResource Explain}" TextWrapping="Wrap" Margin="0,8,0,0" Text="In 3D mode the glasses show a 3840×1080 picture as one 1920×1080 image per eye (full side-by-side). OdySee's 3D Conversion output fills such a display with one full-resolution view per eye; on a 1920×1080 (half-SBS) display each view is squeezed to half width."/>
             </StackPanel>
           </Border>
           <Border Style="{StaticResource CardStyle}">
@@ -755,12 +748,12 @@
                 <TextBox x:Name="TxtOpenTrackPort" Grid.Row="1" Grid.Column="1" Margin="0,4" Width="120" HorizontalAlignment="Left" LostFocus="PoseSource_Changed"/>
               </Grid>
               <TextBlock x:Name="TxtPoseStatus" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,6,0,0"/>
-              <TextBlock Style="{StaticResource Explain}" TextWrapping="Wrap" Margin="0,6,0,0" Text="XREAL Air / Air 2 / Air 2 Pro / Air 2 Ultra are read directly (gyro + accelerometer fused; keep them still for one second after starting). RayNeo, VITURE and Rokid only offer closed vendor SDKs: run their bridge or OpenTrack and send &quot;UDP over network&quot; to 127.0.0.1 on the port above. OpenTrack's webcam face tracking also gives position (6DoF), which drives look-around on the 2D → 3D page."/>
+              <TextBlock Style="{StaticResource Explain}" TextWrapping="Wrap" Margin="0,6,0,0" Text="XREAL Air / Air 2 / Air 2 Pro / Air 2 Ultra are read directly (gyro + accelerometer fused; keep them still for one second after starting). RayNeo, VITURE and Rokid only offer closed vendor SDKs: run their bridge or OpenTrack and send &quot;UDP over network&quot; to 127.0.0.1 on the port above. OpenTrack's webcam face tracking also gives position (6DoF), which drives look-around on the 3D Conversion page."/>
             </StackPanel>
           </Border>
           <Border Style="{StaticResource CardStyle}">
             <StackPanel>
-              <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource H2Icon}" Text="&#xE7F4;"/><TextBlock Style="{StaticResource H2}" Text="Virtual screen for 2D → 3D"/></StackPanel>
+              <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource H2Icon}" Text="&#xE7F4;"/><TextBlock Style="{StaticResource H2}" Text="Virtual screen for 3D Conversion"/></StackPanel>
               <TextBlock Style="{StaticResource Explain}" TextWrapping="Wrap" Margin="0,0,0,8" Text="With head sensors, the converted 3D picture becomes a screen fixed in the room: turn your head and it stays where it is (anchored), or it slowly follows you back to the centre (follow). Each eye gets correct perspective; 6DoF sources also move the eye position."/>
               <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="170"/><ColumnDefinition Width="*"/><ColumnDefinition Width="70"/></Grid.ColumnDefinitions>
@@ -788,6 +781,24 @@
               <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource H2Icon}" Text="&#xEDA4;"/><TextBlock Style="{StaticResource H2}" Text="Hand tracking and gestures with glasses"/></StackPanel>
               <TextBlock Style="{StaticResource Explain}" TextWrapping="Wrap" Text="Glasses have no hand-tracking camera, so use a webcam: Camera page → pick the webcam → Start → Source: Camera hand model. The hand pointer, gestures and air writing then work exactly as with the Odyssey."/>
             </StackPanel>
+          </Border>
+          <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Monitor controls (DDC/CI)"/>
+              <TextBlock Style="{StaticResource Explain}" Margin="0,0,0,8" Text="Settings a monitor accepts over its video cable. For brightness and picture mode see 3D Display."/>
+              <WrapPanel Margin="0,0,0,8">
+              <ComboBox x:Name="CmbMonitor" Width="300" HorizontalAlignment="Left" SelectionChanged="Monitor_Changed"/>
+              <Button Style="{StaticResource GhostButton}" Content="Rescan" MinHeight="34" Margin="8,0,0,0" Click="RescanDdc_Click"/>
+              <Button Style="{StaticResource GhostButton}" Content="Read all" MinHeight="34" Margin="8,0,0,0" Click="ReadAllDdc_Click"/>
+              </WrapPanel>
+              <StackPanel x:Name="DdcPanel"/>
+              <Border Background="{StaticResource Field}" BorderBrush="#2A303B" BorderThickness="1" CornerRadius="14" Padding="14" Margin="0,4,0,0">
+              <TextBlock x:Name="TxtCaps" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontFamily="Consolas" FontSize="11"/>
+              </Border>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource CardStyle}">
+            <StackPanel><TextBlock Style="{StaticResource H2}" Text="Detected displays &amp; runtimes"/><TextBlock x:Name="TxtRuntime" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource Sub}"/></StackPanel>
           </Border>
         </StackPanel>
       </ScrollViewer>
@@ -824,7 +835,6 @@
                 </DockPanel>
                 <CheckBox x:Name="ChkLibHead" Content="Head tracking" Margin="0,4,0,2" Click="LibHead_Click" ToolTip="The 3D background follows your head (eye tracking of the Odyssey): look around in the world as through a window."/>
                 <CheckBox x:Name="ChkLibAutoplay" Content="Autoplay background (movies)" Margin="0,4,0,2" Click="LibAutoplay_Click" ToolTip="The selected video plays silently behind its title in the library (from 5 to 10 minutes in)."/>
-                <CheckBox x:Name="ChkUiSounds" Content="Navigation sounds (controller and keyboard)" Margin="0,4,0,2" Click="UiSounds_Click" ToolTip="A light tick when moving, other sounds for select, back, sections, the menu and 3D on/off"/>
                 <CheckBox x:Name="ChkLibBack3D" Content="Backgrounds in 3D (depth AI)" Margin="0,4,0,2" Click="LibBack3D_Click" ToolTip="The Steam key art behind a game (the picture SteamDB shows) and film backdrops are turned into 3D by the depth AI. Computed once per picture and cached."/>
                 <TextBlock x:Name="TxtWorldCredit" Style="{StaticResource Hint}" FontSize="10" MaxWidth="210" TextWrapping="Wrap" Visibility="Collapsed"
                            Text="Earth: NASA Blue Marble (public domain) · Moon map: Solar System Scope (CC BY 4.0)"/>
@@ -843,7 +853,7 @@
             <StackPanel>
               <TextBlock Style="{StaticResource H2}" Text="Folders"/>
               <ListBox x:Name="LstLibFolders" MinHeight="64" MaxHeight="120" Margin="0,0,0,8"/>
-              <TextBlock x:Name="TxtLibStatus" Style="{StaticResource Hint}" TextWrapping="Wrap" Text="Posters, summaries and ratings come from The Movie Database (TMDB) with your own API key (Tools → Online services)."/>
+              <TextBlock x:Name="TxtLibStatus" Style="{StaticResource Hint}" TextWrapping="Wrap" Text="Posters, summaries and ratings come from The Movie Database (TMDB) with your own API key (Settings → Online services)."/>
             </StackPanel>
           </DockPanel>
         </Border>
@@ -944,7 +954,7 @@
                     <StackPanel><Canvas Width="54" Height="30" HorizontalAlignment="Center"><Rectangle Width="54" Height="30" Stroke="{StaticResource Accent}" StrokeThickness="2" RadiusX="3" RadiusY="3" StrokeDashArray="3 2"/><TextBlock Text="A" FontWeight="Bold" Foreground="{StaticResource Accent}" Canvas.Left="22" Canvas.Top="5"/></Canvas><TextBlock Text="Auto" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel>
                   </RadioButton>
                   <RadioButton x:Name="RbFmt2D" Style="{StaticResource Tile}" GroupName="vfmt" Margin="0,0,0,8" ToolTip="A normal 2D video: the depth AI turns it into 3D">
-                    <StackPanel><Canvas Width="54" Height="30" HorizontalAlignment="Center"><Rectangle Width="54" Height="30" Stroke="{StaticResource Accent}" StrokeThickness="2" RadiusX="3" RadiusY="3"/><TextBlock FontFamily="{StaticResource Icons}" Text="&#xF158;" FontSize="16" Foreground="{StaticResource Accent}" Canvas.Left="19" Canvas.Top="7"/></Canvas><TextBlock Text="2D → 3D (AI)" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel>
+                    <StackPanel><Canvas Width="54" Height="30" HorizontalAlignment="Center"><Rectangle Width="54" Height="30" Stroke="{StaticResource Accent}" StrokeThickness="2" RadiusX="3" RadiusY="3"/><TextBlock FontFamily="{StaticResource Icons}" Text="&#xF158;" FontSize="16" Foreground="{StaticResource Accent}" Canvas.Left="19" Canvas.Top="7"/></Canvas><TextBlock Text="3D Conversion (AI)" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel>
                   </RadioButton>
                   <RadioButton x:Name="RbFmtSbs" Style="{StaticResource Tile}" GroupName="vfmt" Margin="0,0,8,0" ToolTip="Side by side: left eye | right eye (half or full SBS)">
                     <StackPanel><Canvas Width="54" Height="30" HorizontalAlignment="Center"><Rectangle Width="26" Height="30" Stroke="{StaticResource Accent}" StrokeThickness="2" RadiusX="3" RadiusY="3"/><Rectangle Width="26" Height="30" Canvas.Left="28" Stroke="{StaticResource Accent}" StrokeThickness="2" RadiusX="3" RadiusY="3"/><TextBlock Text="L" Foreground="{StaticResource AccentText}" Canvas.Left="9" Canvas.Top="6"/><TextBlock Text="R" Foreground="{StaticResource AccentText}" Canvas.Left="37" Canvas.Top="6"/></Canvas><TextBlock Text="Side by side" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel>
@@ -1040,15 +1050,13 @@
         </Border>
       </Grid>
 
-      <!-- Automation -->
       <!-- 2D → 3D conversion -->
       <ScrollViewer x:Name="PageConvert" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
         <StackPanel>
           <TextBlock Style="{StaticResource Overline}" Text="REAL-TIME AI CONVERSION"/>
           <DockPanel Margin="0,0,0,18">
             <Button x:Name="BtnConvStart" DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Start" Click="ConvStart_Click" MinWidth="110"/>
-            <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" VerticalAlignment="Center" Margin="0,0,10,0" Tag="PageConvertSettings" Click="NavLink_Click" ToolTip="Settings"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE713;" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="Models"/></StackPanel></Button>
-            <TextBlock Style="{StaticResource H1}" Text="2D → 3D"/>
+            <TextBlock Style="{StaticResource H1}" Text="3D Conversion"/>
           </DockPanel>
           <Border Style="{StaticResource CardStyle}">
             <StackPanel>
@@ -1070,7 +1078,7 @@
                 <ComboBox x:Name="CmbConvOutput" Grid.Row="3" Grid.Column="1" Margin="0,4"/>
                 <TextBlock Grid.Row="4" Text="Format" VerticalAlignment="Center"/>
                 <ComboBox x:Name="CmbConvFormat" Grid.Row="4" Grid.Column="1" Margin="0,4" SelectionChanged="ConvLive_Changed">
-                  <ComboBoxItem Content="Side by side (Odyssey SBS / weaver)"/>
+                  <ComboBoxItem Content="Side by side (Odyssey SBS)"/>
                   <ComboBoxItem Content="Anaglyph red/cyan (test without the Odyssey)"/>
                   <ComboBoxItem Content="Depth map (debug)"/>
                 </ComboBox>
@@ -1108,11 +1116,11 @@
                 <CheckBox x:Name="ChkConvCursor" Content="Draw cursor" IsChecked="True" Margin="0,0,18,0" Checked="ConvLive_Changed" Unchecked="ConvLive_Changed"/>
                 <CheckBox x:Name="ChkConvVsync" Content="VSync" IsChecked="True" Margin="0,0,18,0" Checked="ConvLive_Changed" Unchecked="ConvLive_Changed"/>
                 <CheckBox x:Name="ChkConvClickThrough" Content="Click-through full-screen output" IsChecked="True"/>
-                <CheckBox x:Name="ChkConvSbsInput" Margin="0,6,0,0" Content="Screen already shows side by side: weave it (SBS mode, no depth AI)"
-                          ToolTip="For anything that already outputs left | right (a game with Geo-11 or ReShade SBS, an SBS video in another player): OdySee weaves it on the Odyssey without estimating depth."/>
+                <CheckBox x:Name="ChkConvSbsInput" Margin="0,6,0,0" Content="The screen already shows left | right: show it in 3D directly (no depth AI)"
+                          ToolTip="For anything that already shows left | right (a game with Geo-11 or ReShade SBS, an SBS video in another player): OdySee shows it in 3D on the Odyssey without estimating depth."/>
                 <TextBlock Style="{StaticResource Overline}" Text="SBS FOR ONE APP" Margin="0,16,0,0"/>
-                <CheckBox x:Name="ChkSbsApp" Content="Weave these apps side by side only while they are full screen on the Odyssey" Click="SbsAppCfg_Changed"
-                          ToolTip="E.g. Firefox with an SBS video in full screen (F11 / the video's full-screen button): woven while it is full screen and in front; leave full screen or switch apps and the Odyssey is back in 2D. Nothing else is touched."/>
+                <CheckBox x:Name="ChkSbsApp" Content="Show these apps in 3D (left | right) only while they are full screen on the Odyssey" Click="SbsAppCfg_Changed"
+                          ToolTip="E.g. Firefox with an SBS video in full screen (F11 / the video's full-screen button): in 3D while it is full screen and in front; leave full screen or switch apps and the Odyssey is back in 2D. Nothing else is touched."/>
                 <DockPanel Margin="0,6,0,0">
                   <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="+ App in front (3 s)" MinHeight="32" Margin="8,0,0,0" Click="SbsAppAdd_Click"/>
                   <TextBox x:Name="TxtSbsApps" ToolTip="Program names, separated by commas (e.g. firefox, chrome, vlc)" LostFocus="SbsAppCfg_Changed"/>
@@ -1153,17 +1161,6 @@
               <TextBlock Style="{StaticResource Explain}" Margin="0,10,0,0" Text="The picture stays on the graphics card; only a small copy goes to the depth AI, which runs on its own. Both eye views are drawn from the full picture and the latest depth map, so the output keeps the display's refresh rate even when the AI is slower."/>
             </StackPanel>
           </Border>
-        </StackPanel>
-      </ScrollViewer>
-
-      <!-- Depth models &amp; head tracking (settings) -->
-      <ScrollViewer x:Name="PageConvertSettings" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-        <StackPanel>
-          <TextBlock Style="{StaticResource Overline}" Text="SETTINGS · 2D → 3D"/>
-          <DockPanel Margin="0,0,0,18">
-            <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" VerticalAlignment="Center" Tag="PageConvert" Click="NavLink_Click"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="{StaticResource Icons}" Text="&#xE768;" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="Open 2D → 3D"/></StackPanel></Button>
-            <TextBlock Style="{StaticResource H1}" Text="Depth models &amp; head tracking"/>
-          </DockPanel>
           <Border Style="{StaticResource CardStyle}">
             <StackPanel>
               <DockPanel>
@@ -1178,7 +1175,7 @@
                 <ComboBox x:Name="CmbConvHeadSource" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4" SelectionChanged="ConvHead_Changed">
                   <ComboBoxItem Content="Odyssey eye tracker (LeiaSR, runs alongside 3D)"/>
                   <ComboBoxItem Content="Simulated: mouse position = head (testing)"/>
-                  <ComboBoxItem Content="Head sensors from the AR glasses page (OpenTrack 6DoF / webcam)"/>
+                  <ComboBoxItem Content="Head sensors from the Devices page (OpenTrack 6DoF / webcam)"/>
                 </ComboBox>
                 <TextBlock Grid.Row="1" Text="Look-around strength" VerticalAlignment="Center"/>
                 <Slider x:Name="SldConvLook" Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="0.08" Value="0.03" ValueChanged="ConvSlider_Changed" VerticalAlignment="Center"/>
@@ -1203,13 +1200,6 @@
               <TextBlock x:Name="TxtDl" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,6,0,0"/>
             </StackPanel>
           </Border>
-        </StackPanel>
-      </ScrollViewer>
-
-      <ScrollViewer x:Name="PageAutomation" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-        <StackPanel>
-          <TextBlock Style="{StaticResource Overline}" Text="SETTINGS"/>
-          <TextBlock Style="{StaticResource H1}" Text="Automation" Margin="0,0,0,18"/>
           <Border Style="{StaticResource CardStyle}">
             <StackPanel>
               <DockPanel><Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="+ Add foreground app" Margin="0" Click="AddForeground_Click"/><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource H2Icon}" Text="&#xE8AB;"/><TextBlock Style="{StaticResource H2}" Text="Auto 3D per app"/></StackPanel></DockPanel>
@@ -1266,8 +1256,6 @@
               <TextBlock x:Name="TxtGamePanelHint" Style="{StaticResource Hint}" VerticalAlignment="Center" TextWrapping="Wrap"
                          Text="In the game: the hotkey opens OdySee's 3D settings (3D on/off, depth, convergence, eyes, ReShade shader settings)."/>
             </DockPanel>
-            <CheckBox x:Name="ChkAskAfterGames" Margin="0,12,0,0" Content="Ask how 3D worked after a game" Click="AskAfterGames_Changed"
-                      ToolTip="After a 3D game: a rating (shared on GitHub only if you want), and after a crash a report you can send on GitHub"/>
           </StackPanel>
         </Border>
         <Grid>
@@ -1350,16 +1338,44 @@
         </Grid>
       </DockPanel>
 
-      <!-- Tools -->
-      <ScrollViewer x:Name="PageTools" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+      <!-- Game library settings -->
+      <ScrollViewer x:Name="PageGameSetup" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
         <StackPanel>
-          <TextBlock Style="{StaticResource Overline}" Text="THIRD-PARTY TOOLS (YOUR OWN DOWNLOADS)"/>
-          <TextBlock Style="{StaticResource H1}" Text="Tools" Margin="0,0,0,8"/>
-          <TextBlock Style="{StaticResource Explain}" Margin="0,0,0,16" Text="OdySee ships no third-party binaries. Files go into a game folder only while it runs; every change is undone afterwards (crash-safe journal)."/>
+          <TextBlock Style="{StaticResource Overline}" Text="GAMES"/>
+          <TextBlock Style="{StaticResource H1}" Text="Game library" Margin="0,0,0,8"/>
+          <TextBlock Style="{StaticResource Explain}" Margin="0,0,0,16" Text="Which games OdySee finds, their pictures, and the free 3D tools it uses to play them in 3D."/>
+          <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Library"/>
+              <TextBlock x:Name="TxtGameLibState" TextWrapping="Wrap" Margin="0,0,0,8" Text="…"/>
+              <WrapPanel>
+                <Button Style="{StaticResource GhostButton}" Content="Scan again" MinHeight="34" Margin="0,0,8,0" Click="ScanGames_Click" ToolTip="Look for installed games in Steam, Epic, GOG, EA, Ubisoft, Battle.net, Xbox and the Samsung list"/>
+                <Button Style="{StaticResource GhostButton}" Content="Add a game…" MinHeight="34" Margin="0,0,8,0" Click="AddGameSetup_Click"/>
+                <Button Style="{StaticResource GhostButton}" Content="Import Samsung list" MinHeight="34" Margin="0,0,8,0" Click="ImportSamsung_Click"/>
+                <Button Style="{StaticResource GhostButton}" Content="Profiles folder" MinHeight="34" Click="OpenProfiles_Click"/>
+              </WrapPanel>
+              <CheckBox x:Name="ChkAskAfterGames" Margin="0,12,0,0" Content="Ask how 3D worked after a game" Click="AskAfterGames_Changed"
+              ToolTip="After a 3D game: a rating (shared on GitHub only if you want), and after a crash a report you can send on GitHub"/>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Pictures"/>
+              <TextBlock Style="{StaticResource Explain}" Margin="0,0,0,4" Text="Steam games bring their covers, backgrounds and logos. With a SteamGridDB key, games that are not on Steam (Minecraft, Battle.net, EA, games added by hand) get pictures too."/>
+              <DockPanel Margin="0,4,0,4">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                  <Button Style="{StaticResource GhostButton}" Content="Paste key" MinHeight="32" Margin="8,0,0,0" Tag="Sgdb" Click="KeyPaste_Click" ToolTip="Copy the key on the website, then click here"/>
+                  <Button Style="{StaticResource GhostButton}" Content="Remove key" MinHeight="32" Margin="8,0,0,0" Tag="Sgdb" Click="KeyRemove_Click"/>
+                </StackPanel>
+                <TextBlock x:Name="TxtKeyStateSgdb2" VerticalAlignment="Center" TextWrapping="Wrap" Text="…"/>
+              </DockPanel>
+              <TextBlock Style="{StaticResource Hint}"><Hyperlink NavigateUri="https://www.steamgriddb.com/profile/preferences/api" RequestNavigate="OpenLink_Click">Get a free key at steamgriddb.com (Preferences → API)</Hyperlink></TextBlock>
+            </StackPanel>
+          </Border>
           <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
             <StackPanel>
               <TextBlock Style="{StaticResource H2}" Text="wiz3D (first choice)"/>
-              <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Sub}" Margin="0,0,0,10" Text="A universal stereo wrapper that renders both eyes in the game and weaves for the Odyssey itself (DirectX 7-11, Vulkan, OpenGL, the games' own HD3D / 3D Vision). Per-game profiles for over 400 games; OdySee uses it first for every game wiz3D lists as working, before Geo-11. Per game you can pick another wiz3D render path on the Games page."/>
+              <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Sub}" Margin="0,0,0,10" Text="A universal stereo add-on that draws a picture for each eye in the game and shows them in 3D on the Odyssey (DirectX 7-11, Vulkan, OpenGL, the games' own HD3D / 3D Vision). Per-game profiles for over 400 games; OdySee uses it first for every game wiz3D lists as working, before Geo-11. Per game you can pick another wiz3D render path on the Games page."/>
               <DockPanel Margin="0,0,0,6">
                 <Button x:Name="BtnWiz3dDownload" DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Download wiz3D" Click="Wiz3dDownload_Click" Margin="10,0,0,0"/>
                 <StackPanel VerticalAlignment="Center">
@@ -1374,7 +1390,7 @@
           <Border Style="{StaticResource CardStyle}">
             <StackPanel>
               <TextBlock Style="{StaticResource H2}" Text="3D layers (Geo-11, OGL3D, VK3D, DX12_3D)"/>
-              <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Sub}" Margin="0,0,0,10" Text="Real stereo from the game's geometry, woven for the Odyssey inside the game. OdySee picks the layer per game: Native first, then geo-11 (DirectX 9/11, Unity, Unreal Engine 4), OGL3D (OpenGL), VK3D (Vulkan) or DX12_3D (DirectX 12); the AI 2D → 3D converter only as the last resort. Games with anti-cheat never get DLL wrappers."/>
+              <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Sub}" Margin="0,0,0,10" Text="Real stereo from the game's geometry, shown in 3D on the Odyssey from inside the game. OdySee picks the layer per game: Native first, then geo-11 (DirectX 9/11, Unity, Unreal Engine 4), OGL3D (OpenGL), VK3D (Vulkan) or DX12_3D (DirectX 12); 3D Conversion (AI) only as the last resort. Games with anti-cheat never get DLL wrappers."/>
               <DockPanel Margin="0,0,0,6">
                 <Button x:Name="BtnGeo11Download" DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Download 3D layers" Click="Geo11Download_Click" Margin="10,0,0,0"/>
                 <StackPanel VerticalAlignment="Center">
@@ -1397,32 +1413,63 @@
               <DockPanel Margin="0,0,0,8"><Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Browse" MinHeight="34" Margin="8,0,0,0" Tag="ReShadeDir" Click="BrowseTool_Click"/><TextBox x:Name="TxtReShadeDir" LostFocus="Tools_Changed"/></DockPanel>
               <TextBlock Style="{StaticResource Overline}" Text="SHADER FOLDER (.fx)"/>
               <DockPanel Margin="0,0,0,8"><Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Browse" MinHeight="34" Margin="8,0,0,0" Tag="ReShadeShaderDir" Click="BrowseTool_Click"/><TextBox x:Name="TxtShaderDir" LostFocus="Tools_Changed"/></DockPanel>
-              <TextBlock Style="{StaticResource Overline}" Text="ADD-ON FOLDER (SR WEAVER)"/>
+              <TextBlock Style="{StaticResource Overline}" Text="ADD-ON FOLDER (SR ADD-ON)"/>
               <DockPanel><Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Browse" MinHeight="34" Margin="8,0,0,0" Tag="ReShadeAddonDir" Click="BrowseTool_Click"/><TextBox x:Name="TxtAddonDir" LostFocus="Tools_Changed"/></DockPanel>
             </StackPanel>
           </Border>
-          <Border Style="{StaticResource CardStyle}">
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Online services: the user's own API keys (paste works in the 3D view too, where there is no typing) -->
+      <ScrollViewer x:Name="PageAccounts" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Overline}" Text="API KEYS AND SIGN-INS"/>
+          <TextBlock Style="{StaticResource H1}" Text="Online services" Margin="0,0,0,8"/>
+          <TextBlock Style="{StaticResource Explain}" Margin="0,0,0,16" Text="Free keys from the services OdySee uses for posters, artwork and subtitles. They are stored only in %APPDATA%\OdySee\hub.json on this PC. Copy a key on the website, then click Paste key."/>
+          <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
             <StackPanel>
-              <TextBlock Style="{StaticResource H2}" Text="Language"/>
-              <ComboBox x:Name="CmbLanguage" MaxWidth="360" HorizontalAlignment="Left" Margin="0,4,0,6" SelectionChanged="Language_Changed">
-                <ComboBoxItem Content="Automatic (Windows language)" Tag="auto"/>
-                <ComboBoxItem Content="English" Tag="en"/>
-                <ComboBoxItem Content="Deutsch" Tag="de"/>
-              </ComboBox>
-              <TextBlock Style="{StaticResource Explain}" Text="Applies after a restart of OdySee."/>
+              <TextBlock Style="{StaticResource H2}" Text="Films and series"/>
+              <TextBlock Style="{StaticResource Overline}" Text="TMDB (POSTERS, BACKGROUNDS, SUMMARIES)" Margin="0,12,0,0"/>
+              <DockPanel Margin="0,0,0,4">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                  <Button Style="{StaticResource GhostButton}" Content="Paste key" MinHeight="32" Margin="8,0,0,0" Tag="Tmdb" Click="KeyPaste_Click" ToolTip="Copy the key on the website, then click here"/>
+                  <Button Style="{StaticResource GhostButton}" Content="Remove key" MinHeight="32" Margin="8,0,0,0" Tag="Tmdb" Click="KeyRemove_Click"/>
+                </StackPanel>
+                <TextBlock x:Name="TxtKeyStateTmdb" VerticalAlignment="Center" TextWrapping="Wrap" Text="…"/>
+              </DockPanel>
+              <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,4"><Hyperlink NavigateUri="https://www.themoviedb.org/settings/api" RequestNavigate="OpenLink_Click">Get a free key at themoviedb.org/settings/api</Hyperlink> · This product uses the TMDB API but is not endorsed or certified by TMDB.</TextBlock>
+              <DockPanel Margin="0,0,0,4"><TextBlock DockPanel.Dock="Left" Foreground="{StaticResource Sub}" VerticalAlignment="Center" Margin="0,0,8,0" Text="Or type it:"/><PasswordBox x:Name="TxtTmdbKey" LostFocus="TmdbKey_Changed"/></DockPanel>
+              <TextBlock Style="{StaticResource Overline}" Text="OPENSUBTITLES.COM (SUBTITLE DOWNLOAD)" Margin="0,12,0,0"/>
+              <DockPanel Margin="0,0,0,4">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                  <Button Style="{StaticResource GhostButton}" Content="Paste key" MinHeight="32" Margin="8,0,0,0" Tag="OpenSubs" Click="KeyPaste_Click" ToolTip="Copy the key on the website, then click here"/>
+                  <Button Style="{StaticResource GhostButton}" Content="Remove key" MinHeight="32" Margin="8,0,0,0" Tag="OpenSubs" Click="KeyRemove_Click"/>
+                </StackPanel>
+                <TextBlock x:Name="TxtKeyStateOpenSubs" VerticalAlignment="Center" TextWrapping="Wrap" Text="…"/>
+              </DockPanel>
+              <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,4"><Hyperlink NavigateUri="https://www.opensubtitles.com/consumers" RequestNavigate="OpenLink_Click">Get a free key at opensubtitles.com/consumers</Hyperlink></TextBlock>
+              <DockPanel Margin="0,0,0,4"><TextBlock DockPanel.Dock="Left" Foreground="{StaticResource Sub}" VerticalAlignment="Center" Margin="0,0,8,0" Text="Or type it:"/><PasswordBox x:Name="TxtOpenSubsKey" LostFocus="SubSettings_Changed"/></DockPanel>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Games"/>
+              <TextBlock Style="{StaticResource Overline}" Text="STEAMGRIDDB (COVERS, BACKGROUNDS, LOGOS; ALSO FOR GAMES NOT ON STEAM)" Margin="0,12,0,0"/>
+              <DockPanel Margin="0,0,0,4">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                  <Button Style="{StaticResource GhostButton}" Content="Paste key" MinHeight="32" Margin="8,0,0,0" Tag="Sgdb" Click="KeyPaste_Click" ToolTip="Copy the key on the website, then click here"/>
+                  <Button Style="{StaticResource GhostButton}" Content="Remove key" MinHeight="32" Margin="8,0,0,0" Tag="Sgdb" Click="KeyRemove_Click"/>
+                </StackPanel>
+                <TextBlock x:Name="TxtKeyStateSgdb" VerticalAlignment="Center" TextWrapping="Wrap" Text="…"/>
+              </DockPanel>
+              <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,4"><Hyperlink NavigateUri="https://www.steamgriddb.com/profile/preferences/api" RequestNavigate="OpenLink_Click">Get a free key at steamgriddb.com (Preferences → API)</Hyperlink> · Covers, backgrounds and logos made by the SteamGridDB community.</TextBlock>
+              <DockPanel Margin="0,0,0,4"><TextBlock DockPanel.Dock="Left" Foreground="{StaticResource Sub}" VerticalAlignment="Center" Margin="0,0,8,0" Text="Or type it:"/><PasswordBox x:Name="TxtSgdbKey" LostFocus="SgdbKey_Changed"/></DockPanel>
             </StackPanel>
           </Border>
           <Border Style="{StaticResource CardStyle}">
             <StackPanel>
-              <TextBlock Style="{StaticResource H2}" Text="Online services"/>
-              <TextBlock Style="{StaticResource Explain}" Margin="0,0,0,10" Text="Your own API keys, stored only in %APPDATA%\OdySee\hub.json on this PC."/>
-              <TextBlock Style="{StaticResource Overline}" Text="OPENSUBTITLES.COM API KEY (SUBTITLE DOWNLOAD)"/>
-              <PasswordBox x:Name="TxtOpenSubsKey" LostFocus="SubSettings_Changed" Margin="0,0,0,4"/>
-              <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,4"><Hyperlink NavigateUri="https://www.opensubtitles.com/consumers" RequestNavigate="OpenLink_Click">Get a free key at opensubtitles.com/consumers</Hyperlink></TextBlock>
-              <TextBlock Style="{StaticResource Overline}" Text="TMDB API KEY (MEDIA LIBRARY: POSTERS, SUMMARIES)" Margin="0,12,0,0"/>
-              <PasswordBox x:Name="TxtTmdbKey" LostFocus="TmdbKey_Changed" Margin="0,0,0,4"/>
-              <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,4"><Hyperlink NavigateUri="https://www.themoviedb.org/settings/api" RequestNavigate="OpenLink_Click">Get a free key at themoviedb.org/settings/api</Hyperlink> · This product uses the TMDB API but is not endorsed or certified by TMDB.</TextBlock>
-              <TextBlock Style="{StaticResource Overline}" Text="VIDEO SITE SIGN-IN" Margin="0,12,0,0"/>
+              <TextBlock Style="{StaticResource H2}" Text="Video sites"/>
+              <TextBlock Style="{StaticResource Overline}" Text="VIDEO SITE SIGN-IN"/>
               <ComboBox x:Name="CmbYtCookies" SelectionChanged="SubSettings_Changed" Margin="0,0,0,4">
                 <ComboBoxItem Tag="" Content="Off (never use a browser sign-in)" IsSelected="True"/>
                 <ComboBoxItem Tag="firefox" Content="Use my sign-in from Firefox"/>
@@ -1433,8 +1480,50 @@
               <TextBlock Style="{StaticResource Explain}" TextWrapping="Wrap" Text="Only when a video site asks for a sign-in. yt-dlp then reads that browser's cookies on this PC to play the video as you; nothing is sent anywhere else."/>
             </StackPanel>
           </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Advanced -->
+      <ScrollViewer x:Name="PageAdvanced" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Overline}" Text="SETTINGS"/>
+          <TextBlock Style="{StaticResource H1}" Text="Advanced" Margin="0,0,0,8"/>
+          <TextBlock Style="{StaticResource Explain}" Margin="0,0,0,16" Text="For experts: manual control of the monitor and diagnostics."/>
           <Border Style="{StaticResource CardStyle}">
-            <StackPanel><TextBlock Style="{StaticResource H2}" Text="Detected displays &amp; runtimes"/><TextBlock x:Name="TxtRuntime" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource Sub}"/></StackPanel>
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Manual control"/>
+              <CheckBox x:Name="ChkAutoProxy" Content="Start the MediaTek proxy automatically" Checked="Cfg_Changed" Unchecked="Cfg_Changed" Margin="0,0,0,10"/>
+              <TextBlock Style="{StaticResource Overline}" Text="3D WATCHDOG TIMING"/>
+              <UniformGrid Columns="2" Margin="0,0,0,12">
+              <StackPanel Margin="0,0,8,0"><TextBlock Style="{StaticResource Overline}" Text="KICK EVERY (ms)"/><TextBox x:Name="TxtWdPeriod" LostFocus="Cfg_Changed"/></StackPanel>
+              <StackPanel><TextBlock Style="{StaticResource Overline}" Text="TIMEOUT (ms)"/><TextBox x:Name="TxtWdTimeout" LostFocus="Cfg_Changed"/></StackPanel>
+              </UniformGrid>
+              <WrapPanel Margin="0,0,0,12">
+                <Button Style="{StaticResource AccentButton}" Content="3D ON" Click="On3D_Click"/>
+                <Button Style="{StaticResource GhostButton}" Content="3D OFF" Click="Off3D_Click"/>
+                <Button Style="{StaticResource GhostButton}" Content="Query" Click="Query3D_Click"/>
+                <Button Style="{StaticResource GhostButton}" Content="Start proxy" Click="StartProxy_Click"/>
+                <Button Style="{StaticResource GhostButton}" Content="Stop proxy" Click="StopProxy_Click"/>
+              </WrapPanel>
+              <TextBlock Style="{StaticResource Overline}" Text="RAW BUS COMMAND (ADVANCED)"/>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Send" MinHeight="36" Margin="8,0,0,0" Click="SendRaw_Click"/>
+                <ComboBox x:Name="CmbRaw" IsEditable="True">
+                  <ComboBoxItem>PC2MON:CMD:Get3dFlag</ComboBoxItem>
+                  <ComboBoxItem>PC2MON:CMD:wakeupWDT</ComboBoxItem>
+                  <ComboBoxItem>PC2MON:CMD:wakeupWatchdog 5000 3</ComboBoxItem>
+                  <ComboBoxItem>DLL2DEVPROXY:CMD:CheckDevice</ComboBoxItem>
+                  <ComboBoxItem>DLL2DEVPROXY:CMD:CheckDeviceProxy</ComboBoxItem>
+                </ComboBox>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Diagnostics"/>
+              <TextBlock Style="{StaticResource Explain}" Text="What OdySee does, line by line: useful for a bug report."/>
+              <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,8,0,0" Content="Open diagnostics" Tag="PageLog" Click="NavLink_Click"/>
+            </StackPanel>
           </Border>
         </StackPanel>
       </ScrollViewer>
@@ -1446,13 +1535,6 @@
           <TextBlock Style="{StaticResource H1}" Text="Official Hub settings"/>
           <TextBlock Style="{StaticResource Explain}" Margin="0,6,0,0" Text="Raw SettingsInfo.json of the official Unity UI (hidden values included). Service pipe: \\.\pipe\Odyssey3DHubPipe (OH/cmd/sub/payload). Close the official UI before editing."/>
         </StackPanel>
-        <Border DockPanel.Dock="Top" Style="{StaticResource CardStyle}" Margin="0,0,0,12">
-          <StackPanel>
-            <CheckBox x:Name="ChkManageSamsung" Checked="ManageSamsung_Changed" Unchecked="ManageSamsung_Changed"><TextBlock TextWrapping="Wrap" Text="Let OdySee manage Samsung's 3D Hub: turn off its full-screen auto detection and auto convert, video type Standard"/></CheckBox>
-            <TextBlock x:Name="TxtManageSamsung" Style="{StaticResource Hint}" Margin="28,6,0,0" TextWrapping="Wrap"/>
-            <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="28,10,0,0" Content="Apply now (restart Samsung Hub, admin prompt)" Click="SamsungApplyNow_Click"/>
-          </StackPanel>
-        </Border>
         <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
           <Button Style="{StaticResource GhostButton}" Content="Reload" Click="HubReload_Click"/>
           <Button Style="{StaticResource AccentButton}" Content="Save file" Click="HubSave_Click"/>

@@ -25,7 +25,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>Assets\odysee.ico</ApplicationIcon>
     <AssemblyName>OdySeeHub</AssemblyName>
-    <Version>0.5.2</Version>
+    <Version>0.5.3</Version>
     <NoWarn>CA1416;WPF0001</NoWarn>
   </PropertyGroup>
 

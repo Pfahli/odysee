@@ -195,6 +195,9 @@ namespace OdySee.Games.Guides
                     case "minecraft.mods":
                     {
                         var (stereo, sodium) = MinecraftStereo.ModsPresent();
+                        string mc = MinecraftStereo.GameVersionOf(MinecraftStereo.FabricVersions().FirstOrDefault());
+                        if (stereo && sodium && MinecraftStereo.SodiumMismatch(mc))
+                            return new(false, "This Sodium version is too new for StereoCraft (Minecraft crashes when a world loads). Download the mods again: OdySee then takes the Sodium version that matches.");
                         return stereo && sodium ? new(true, "StereoCraft and Sodium are in the profile's mods folder.")
                             : new(false, (stereo ? "" : "StereoCraft ") + (!stereo && !sodium ? "and " : "") + (sodium ? "" : "Sodium ") + "missing in " + MinecraftStereo.ModsDir);
                     }

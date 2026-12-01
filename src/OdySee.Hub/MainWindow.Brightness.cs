@@ -125,10 +125,10 @@ namespace OdySee.HubApp
                 CmbBrightTarget.SelectedIndex = _bright.Current == null ? -1 : _bright.Targets.ToList().IndexOf(_bright.Current);
                 CmbBrightTarget.IsEnabled = SldBright.IsEnabled = _bright.Targets.Count > 0;
                 TxtBrightInfo.Text = _bright.Current == null
-                    ? "No display reports brightness. External monitors need DDC/CI enabled in their OSD; built-in laptop panels use Windows brightness."
+                    ? Lang.T("No display reports brightness. External monitors need DDC/CI enabled in their OSD; built-in laptop panels use Windows brightness.")
                     : _bright.Current.Kind == "DDC/CI"
-                        ? "Uses DDC/CI, the same channel Windows 11's brightness setting uses for external monitors. Changes made in Windows Settings or with the monitor buttons are picked up automatically."
-                        : "Uses Windows' own brightness control (same as the quick-settings slider and laptop Fn keys).";
+                        ? Lang.T("Uses DDC/CI, the same channel Windows 11's brightness setting uses for external monitors. Changes made in Windows Settings or with the monitor buttons are picked up automatically.")
+                        : Lang.T("Uses Windows' own brightness control (same as the quick-settings slider and laptop Fn keys).");
                 var p = _bright.Current?.GetPercent();
                 if (p.HasValue) ShowBrightness(p.Value); else TxtBright.Text = "—";
             }
@@ -193,7 +193,7 @@ namespace OdySee.HubApp
             if (int.TryParse(TxtBrightStep.Text, out int st) && st >= 1 && st <= 50) _cfg.BrightnessStep = st;
             bool up = _hooks.SetHotkey(Win32Hooks.HotkeyBrightnessUp, _cfg.BrightnessUpHotkey, allowRepeat: true);
             bool down = _hooks.SetHotkey(Win32Hooks.HotkeyBrightnessDown, _cfg.BrightnessDownHotkey, allowRepeat: true);
-            TxtBrightKeyState.Text = (up && down) ? "Brightness hotkeys registered." : "Could not register: " + (up ? "" : _cfg.BrightnessUpHotkey + " ") + (down ? "" : _cfg.BrightnessDownHotkey) + " (taken or invalid).";
+            TxtBrightKeyState.Text = (up && down) ? Lang.T("Brightness hotkeys registered.") : Lang.T("Could not register: ") + (up ? "" : _cfg.BrightnessUpHotkey + " ") + (down ? "" : _cfg.BrightnessDownHotkey) + Lang.T(" (taken or invalid).");
             if (sender != null) SaveCfg();
         }
 
@@ -212,7 +212,7 @@ namespace OdySee.HubApp
             _tray = new WinForms.NotifyIcon { Text = "OdySee Hub", Visible = true };
             var menu = new WinForms.ContextMenuStrip { ShowImageMargin = false, BackColor = Drawing.Color.FromArgb(19, 22, 29), ForeColor = Drawing.Color.FromArgb(232, 235, 240), Renderer = new DarkRenderer() };
             menu.Items.Add("Open OdySee Hub", null, (_, __) => ShowFromTray());
-            _tray3D = new WinForms.ToolStripMenuItem("3D mode", null, async (_, __) => await Toggle3DAsync("tray menu"));
+            _tray3D = new WinForms.ToolStripMenuItem(Lang.T("3D mode"), null, async (_, __) => await Toggle3DAsync("tray menu"));
             menu.Items.Add(_tray3D);
             var bright = new WinForms.ToolStripMenuItem("Brightness");
             foreach (var p in new[] { 0, 25, 50, 75, 100 }) { int v = p; bright.DropDownItems.Add(v + " %", null, (_, __) => SetBrightness(v, showOsd: true)); }
@@ -294,7 +294,7 @@ namespace OdySee.HubApp
         {
             if (_tray == null) return;
             var s = CurrentState;
-            string t = "OdySee Hub · " + (s.DeviceResponding != true ? "monitor not connected" : s.ThreeD == true ? "3D on" : "2D")
+            string t = "OdySee Hub · " + (s.DeviceResponding != true ? Lang.T("monitor not connected") : s.ThreeD == true ? Lang.T("3D on") : "2D")
                        + (_bright?.Percent is int b ? " · " + b + " %" : "");
             _tray.Text = t.Length > 63 ? t.Substring(0, 63) : t; // NotifyIcon limit
         }
@@ -323,7 +323,7 @@ namespace OdySee.HubApp
             WindowFrame.Margin = max ? new Thickness(7) : new Thickness(0);
             WindowFrame.BorderThickness = max || EmbedArea.Visibility == Visibility.Visible ? new Thickness(0) : new Thickness(1);   // no frame line while the window view shows
             BtnMax.Content = max ? "" : "";
-            BtnMax.ToolTip = max ? "Restore" : "Maximize";
+            BtnMax.ToolTip = max ? Lang.T("Restore") : Lang.T("Maximize");
         }
 
         private void OnClosing(object sender, CancelEventArgs e)
@@ -332,7 +332,7 @@ namespace OdySee.HubApp
             {
                 e.Cancel = true;
                 Hide();
-                if (!_trayHintShown) { _trayHintShown = true; _tray?.ShowBalloonTip(3000, "OdySee Hub", "Still running in the tray. Right-click the icon to quit.", WinForms.ToolTipIcon.None); }
+                if (!_trayHintShown) { _trayHintShown = true; _tray?.ShowBalloonTip(3000, "OdySee Hub", Lang.T("Still running in the tray. Right-click the icon to quit."), WinForms.ToolTipIcon.None); }
             }
         }
         private bool _trayHintShown;

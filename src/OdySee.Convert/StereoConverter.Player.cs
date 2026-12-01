@@ -231,6 +231,14 @@ namespace OdySee.Convert
                     }
                     break;
                 }
+                case 0x205: // right button up: on the 3D icon, the 3D modes
+                {
+                    long l = lp.ToInt64();
+                    var (u, v) = ClientToEye((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF));
+                    PlayerActivity(null);
+                    if (HitTest(u * EyeDisplayAspect(), v) == (int)Osd.Toggle3D) { try { ModeMenuRequested?.Invoke(); } catch { } }
+                    break;
+                }
                 case 0x20A: // wheel: volume
                 {
                     int delta = (short)((wp.ToInt64() >> 16) & 0xFFFF);
@@ -954,10 +962,75 @@ float4 PSOsd(V i) : SV_Target
         private double _anaNext, _anaStart = -1;
         private Task<DepthEngine> _pendingEngine;
 
+        /// <summary>
+        /// The 3D layout from pictures inside the film (a fifth, a third and half way in), read from the file beside the playback:
+        /// a film's first seconds are often black, a logo or the titles. Null when they are not clear (the live frames decide then).
+        /// </summary>
+        private Task<StereoInput?> _probeInside;
+
+        /// <summary>A right click on the 3D icon: the host shows the 3D modes (<see cref="Mode"/>, <see cref="RequestMode"/>).</summary>
+        public event System.Action ModeMenuRequested;
+
+        /// <summary>The 3D mode now: "Auto" while it is being detected, "2D", "SBS", "TB" or "AI" (2D turned into 3D by the depth AI).</summary>
+        public string Mode => _detecting ? "Auto" : _flat ? "2D" : _input switch { StereoInput.SideBySide => "SBS", StereoInput.TopBottom => "TB", _ => "AI" };
+
+        private volatile string _pendingMode;
+        /// <summary>Asks for another 3D mode ("Auto", "2D", "SBS", "TB", "AI"); applied on the render thread with the next frame.</summary>
+        public void RequestMode(string mode) => _pendingMode = mode;
+
+        private void ApplyMode(string mode)
+        {
+            void ThreeD(bool on) { if (_flat == on) { _flat = !on; SetWeaving(on); try { ThreeDChanged?.Invoke(on); } catch { } } }
+            switch (mode)
+            {
+                case "2D": ThreeD(false); _pendingToast = "2D"; return;
+                case "Auto":
+                    _probeInside = null; _anaScores.Clear(); _anaStart = -1; _anaNext = 0; _detecting = true; Stats.Backend = "detecting the 3D format";
+                    ThreeD(true); _pendingToast = "3D format: detecting"; return;
+            }
+            var input = mode == "SBS" ? StereoInput.SideBySide : mode == "TB" ? StereoInput.TopBottom : StereoInput.Mono2D;
+            _probeInside = null;
+            if (_detecting || _input != input)
+            {
+                if (input == StereoInput.Mono2D && _engine != null) { _detecting = false; _input = input; _eyeAspect = EyeAspectFor(input); Stats.Backend = "depth AI"; }
+                else FinishDetection(input);
+            }
+            ThreeD(true);
+            _pendingToast = mode == "SBS" ? "Side by side (3D video)" : mode == "TB" ? "Top / bottom (3D video)" : "2D video · 3D by the depth AI";
+        }
+
+        private static StereoInput? DetectInside(string file)
+        {
+            var scores = new List<(double sbs, double tb)>();
+            foreach (double f in new[] { 0.2, 0.35, 0.5 })
+            {
+                var fr = OdySee.Media.VideoFrameAt.Grab(file, f, AnaW * 2);
+                if (fr == null) continue;
+                var (px, w, h) = fr.Value;
+                var lum = new float[AnaW * AnaH];
+                for (int y = 0; y < AnaH; y++)
+                    for (int x = 0; x < AnaW; x++)
+                    {
+                        int sx = Math.Min(w - 1, x * w / AnaW), sy = Math.Min(h - 1, y * h / AnaH), o = (sy * w + sx) * 4;
+                        lum[y * AnaW + x] = (px[o + 2] + 2 * px[o + 1] + px[o]) * 0.25f;
+                    }
+                if (StereoDetect.Score(lum, AnaW, AnaH) is { } sc) scores.Add(sc);
+            }
+            if (scores.Count < 2) return null;
+            return StereoDetect.Decide(scores, 10);
+        }
+
         private void DetectStep(bool fresh)
         {
             double t = _clock.Elapsed.TotalSeconds;
-            if (_anaStart < 0) _anaStart = t;
+            if (_anaStart < 0) { _anaStart = t; string mf = _opt.MediaFile; if (mf != null && File.Exists(mf)) _probeInside = Task.Run(() => DetectInside(mf)); }
+            if (_probeInside != null)
+            {
+                if (!_probeInside.IsCompleted && t - _anaStart < 6) return;   // a moment: the film's inside decides
+                var inside = _probeInside.Status == TaskStatus.RanToCompletion ? _probeInside.Result : null; _probeInside = null;
+                if (inside != null) { FinishDetection(inside.Value); return; }
+                _anaStart = t;   // not clear: the live frames from now on
+            }
             if (fresh && t >= _anaNext && !(_player.IsPaused && _anaScores.Count > 0))
             {
                 _anaNext = t + 0.3;
